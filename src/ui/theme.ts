@@ -16,11 +16,11 @@ export const layoutStyles = {
     minHeight: "100vh",
     width: "100%",
     background: "linear-gradient(135deg, #eef4ff 0%, #fdf2ff 100%)",
-    padding: "2.5rem 1rem",
+    padding: "clamp(1.25rem, 6vw, 2.5rem) 1rem",
     boxSizing: "border-box",
     fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
     display: "flex",
-    alignItems: "center",
+    alignItems: "stretch",
     justifyContent: "center",
   },
   board: {
@@ -28,8 +28,8 @@ export const layoutStyles = {
     maxWidth: "980px",
     margin: "0 auto",
     backgroundColor: colors.board,
-    borderRadius: "28px",
-    padding: "2rem",
+    borderRadius: "24px",
+    padding: "clamp(1.1rem, 4vw, 2rem)",
     boxShadow: "0 30px 80px rgba(15, 23, 42, 0.12)",
     border: `1px solid ${colors.border}`,
     boxSizing: "border-box",
@@ -79,7 +79,7 @@ export const layoutStyles = {
     width: "100%",
     borderRadius: "22px",
     border: `1px solid ${colors.border}`,
-    padding: "1.5rem",
+    padding: "clamp(1rem, 3vw, 1.5rem)",
     backgroundColor: "#fdfdff",
     boxShadow: "0 20px 35px rgba(15, 23, 42, 0.08)",
     marginBottom: "1.5rem",
@@ -93,7 +93,7 @@ export const layoutStyles = {
     marginBottom: "1rem",
   },
   questionText: {
-    fontSize: "1.1rem",
+    fontSize: "clamp(1rem, 3vw, 1.1rem)",
     fontWeight: 600,
     color: colors.text,
     marginBottom: "0.5rem",
@@ -101,17 +101,18 @@ export const layoutStyles = {
   helperText: {
     color: colors.muted,
     marginBottom: "0.75rem",
-    fontSize: "0.95rem",
+    fontSize: "clamp(0.9rem, 2.6vw, 0.95rem)",
   },
 };
 
 export const buttonStyles = {
   base: {
-    padding: "0.55rem 1.2rem",
+    padding: "0.75rem 1.2rem",
+    minHeight: "44px",
     borderRadius: "999px",
     border: "1px solid transparent",
     fontWeight: 600,
-    fontSize: "0.95rem",
+    fontSize: "1rem",
     cursor: "pointer",
     transition: "transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease",
     display: "inline-flex",
@@ -200,7 +201,7 @@ export const summaryStatValueStyle = {
 };
 
 export const controlCardStyle = {
-  flex: "1 1 220px",
+  flex: "1 1 200px",
   backgroundColor: "#f8f9ff",
   borderRadius: "16px",
   border: `1px solid ${colors.border}`,
@@ -291,7 +292,7 @@ export const warningCardStyle = {
 };
 
 export const miniBinderContainerStyle = {
-  flex: "0 0 210px",
+  flex: "1 1 240px",
   display: "flex",
   flexDirection: "column",
   gap: "0.5rem",

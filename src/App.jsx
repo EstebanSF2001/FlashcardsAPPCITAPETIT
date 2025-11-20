@@ -16668,13 +16668,13 @@ export default function App() {
 
 
 
-            gap: "0.75rem",
+            gap: "clamp(0.5rem, 2vw, 0.75rem)",
 
 
 
 
 
-            marginBottom: "1.5rem",
+            marginBottom: "clamp(1rem, 3vw, 1.5rem)",
 
 
 
@@ -16896,7 +16896,7 @@ export default function App() {
 
 
 
-              <div style={layoutStyles.controlsBar}>
+              <div className="controls-bar" style={layoutStyles.controlsBar}>
 
 
 
@@ -17593,6 +17593,7 @@ export default function App() {
 
 
               <motion.div
+                className="study-card"
 
 
 
@@ -17616,7 +17617,7 @@ export default function App() {
 
 
 
-                  gap: "1.5rem",
+                  gap: "clamp(0.85rem, 3vw, 1.5rem)",
 
 
 
@@ -17880,7 +17881,7 @@ export default function App() {
 
 
 
-                        gap: "0.75rem",
+                        gap: "clamp(0.5rem, 2vw, 0.85rem)",
 
 
 
@@ -18480,7 +18481,7 @@ export default function App() {
 
 
 
-                <div style={miniBinderContainerStyle}>
+                <div className="mini-binder" style={miniBinderContainerStyle}>
 
 
 
