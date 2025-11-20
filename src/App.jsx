@@ -9414,6 +9414,7 @@ export default function App() {
 
 
         <div
+          className="view-switches"
 
 
 
@@ -14127,6 +14128,7 @@ export default function App() {
 
 
                     <div
+                      className="meta-grid"
 
 
 
@@ -16326,7 +16328,7 @@ export default function App() {
 
 
 
-    <div style={layoutStyles.appShell}>
+    <div className="app-shell" style={layoutStyles.appShell}>
 
 
 
@@ -16338,7 +16340,7 @@ export default function App() {
 
 
 
-      <div style={layoutStyles.board}>
+      <div className="board-shell" style={layoutStyles.board}>
 
 
 
