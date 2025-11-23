@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useCallback, useEffect, useRef, useState } from "react";
 
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -39,6 +39,7 @@ import {
 
   Flame,
 
+  RotateCcw,
 
   Crown,
 
@@ -128,6 +129,8 @@ import {
 
 
 import { STUDY_MODES, getModeLabel } from "./config/studyModes";
+import shuffle from "./utils/shuffle";
+import { compareListResponses } from "./utils/similarity";
 
 
 
@@ -218,6 +221,7 @@ const REACTION_GIFS = {
   neutral: "glep-smiling-friends.gif",
   success: "glep-dance.gif",
   failure: "enojado.gif",
+  partial: "glep-coffee.gif",
 };
 
 const MOJIBAKE_REPLACEMENTS = [];
@@ -1404,22 +1408,14 @@ function compareListAnswers(expectedItems, userItems) {
 
 
 
-function buildMixedOptionsForCard(currentCard, allDecks) {
+function buildMixedOptionsForCard(
+  currentCard,
+  allDecks,
+  shuffledCorrectItems = null
+) {
 
 
-  if (
-
-
-    !currentCard ||
-
-
-    !Array.isArray(currentCard.listItems) ||
-
-
-    currentCard.listItems.length === 0
-
-
-  ) {
+  if (!currentCard) {
 
 
     return [];
@@ -1428,10 +1424,22 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
   }
 
 
+  const correctItemsSource =
+    Array.isArray(shuffledCorrectItems) && shuffledCorrectItems.length > 0
+      ?shuffledCorrectItems
+      : currentCard.listItems;
 
 
+  if (!Array.isArray(correctItemsSource) || correctItemsSource.length === 0) {
 
-  const correctItems = currentCard.listItems;
+
+    return [];
+
+
+  }
+
+
+  const correctItems = correctItemsSource;
 
 
   const correctNorm = new Set(
@@ -1441,7 +1449,6 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
 
 
   );
-
 
 
 
@@ -1484,7 +1491,6 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
 
 
 
-
   const uniqueDistractors = [];
 
 
@@ -1511,15 +1517,7 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
 
 
 
-
-  const shuffledDistractors = [...uniqueDistractors].sort(
-
-
-    () => Math.random() - 0.5
-
-
-  );
-
+  const shuffledDistractors = shuffle(uniqueDistractors);
 
 
 
@@ -1532,15 +1530,12 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
 
 
 
-
   const options = [...correctItems, ...chosenDistractors];
 
 
 
 
-
-  const shuffledOptions = [...options].sort(() => Math.random() - 0.5);
-
+  const shuffledOptions = shuffle(options);
 
 
 
@@ -1549,9 +1544,6 @@ function buildMixedOptionsForCard(currentCard, allDecks) {
 
 
 }
-
-
-
 
 
 function getClozeTemplateForCard(card) {
@@ -1608,32 +1600,6 @@ function getCardBackText(card) {
 
 
 
-function shuffleArray(arr) {
-
-
-  const copy = Array.isArray(arr) ?[...arr] : [];
-
-
-  for (let i = copy.length - 1; i > 0; i--) {
-
-
-    const j = Math.floor(Math.random() * (i + 1));
-
-
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-
-
-  }
-
-
-  return copy;
-
-
-}
-
-
-
-
 
 /**
 
@@ -1656,7 +1622,7 @@ function buildInitialsHint(text) {
     .map((word) => {
 
 
-      const letters = word.replace(/[^A-Za-zÁ�?Í�?�?áéíóú�?ñ0-9]/g, "");
+      const letters = word.replace(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]/g, "");
 
 
       if (!letters) {
@@ -1674,7 +1640,7 @@ function buildInitialsHint(text) {
       const rest = letters.length > 1 ?"_".repeat(letters.length - 1) : "";
 
 
-      const punctMatch = word.match(/[^A-Za-zÁ�?Í�?�?áéíóú�?ñ0-9]+$/);
+      const punctMatch = word.match(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]+$/);
 
 
       const punct = punctMatch ?punctMatch[0] : "";
@@ -2571,6 +2537,7 @@ export default function App() {
 
 
   const [view, setView] = useState("study");
+  const prevViewRef = useRef("study");
   const [isMobile, setIsMobile] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
   const [tabsOpen, setTabsOpen] = useState(true);
@@ -2654,6 +2621,7 @@ export default function App() {
 
   const [listWrittenAnswer, setListWrittenAnswer] = useState("");
 
+  const [shuffledListItems, setShuffledListItems] = useState([]);
 
   const [listSlotsInputs, setListSlotsInputs] = useState([]);
 
@@ -2706,10 +2674,21 @@ export default function App() {
   const [deckError, setDeckError] = useState("");
 
 
+  const [cardQualities, setCardQualities] = useState({});
+
+
   const [seenCardIds, setSeenCardIds] = useState(() => new Set());
 
 
   const [binderPage, setBinderPage] = useState(0);
+
+  const [defectiveQueue, setDefectiveQueue] = useState([]);
+
+
+  const [isDefectiveRound, setIsDefectiveRound] = useState(false);
+
+
+  const [defectiveMessage, setDefectiveMessage] = useState("");
 
 
   const [showSuccessGRP, setShowSuccessGRP] = useState(false);
@@ -2733,7 +2712,21 @@ export default function App() {
   const isListDeck = activeDeck?.kind === "list";
 
 
-  const currentCard = cards[currentIndex];
+  const studyCards =
+    isDefectiveRound &&
+    Array.isArray(defectiveQueue) &&
+    defectiveQueue.length > 0
+      ?defectiveQueue
+      : cards;
+
+  const studyCardsLength = studyCards.length;
+
+
+  const currentCard = studyCards[currentIndex];
+
+  const currentCardId = currentCard?.id;
+
+  const currentListItems = currentCard?.listItems;
 
 
   const effectiveMode =
@@ -2750,6 +2743,144 @@ export default function App() {
 
   const modeOptions = isListDeck ?LIST_STUDY_MODES : STUDY_MODES;
 
+
+  const hasCompletedRound =
+    view === "study" && cards.length > 0 && seenCardIds.size >= cards.length;
+
+
+  const defectiveCards = cards.filter(
+
+
+    (card) => (cardQualities[card.id] ?? null) !== 5
+
+
+  );
+
+
+  const hasDefectiveCards = defectiveCards.length > 0;
+
+
+  const inDefectiveRound = isDefectiveRound && defectiveQueue.length > 0;
+
+
+  const reshuffleDeck = useCallback(
+    (deckId) => {
+
+
+      if (!deckId) return;
+
+
+      setDecks((prev) => {
+
+
+        const deck = prev.find((item) => item.id === deckId);
+
+
+        if (!deck) return prev;
+
+
+        const cardsToShuffle = Array.isArray(deck.cards) ?deck.cards : [];
+
+
+        const shuffledCards = shuffle(cardsToShuffle);
+
+
+        return prev.map((item) =>
+
+
+          item.id === deckId ?{ ...item, cards: shuffledCards } : item
+
+
+        );
+
+
+      });
+
+
+      if (deckId === activeDeckId) {
+
+
+        setCurrentIndex(0);
+
+
+      }
+
+
+    },
+
+
+    [activeDeckId]
+
+
+  );
+
+
+
+  useEffect(() => {
+
+
+    if (!activeDeckId) return;
+
+
+    reshuffleDeck(activeDeckId);
+
+
+  }, [activeDeckId, reshuffleDeck]);
+
+
+
+
+  useEffect(() => {
+
+
+    const previousView = prevViewRef.current;
+
+
+    if (previousView !== "study" && view === "study" && activeDeckId) {
+
+
+      reshuffleDeck(activeDeckId);
+
+
+    }
+
+
+    prevViewRef.current = view;
+
+
+  }, [view, activeDeckId, reshuffleDeck]);
+
+
+  useEffect(() => {
+
+
+    if (
+      !isListDeck ||
+      !currentCardId ||
+      !Array.isArray(currentListItems)
+    ) {
+
+
+      setShuffledListItems([]);
+
+
+      return;
+
+
+    }
+
+
+    setShuffledListItems(shuffle(currentListItems));
+
+
+  }, [
+    isListDeck,
+    currentCardId,
+    currentListItems,
+    activeDeckId,
+    view,
+    currentIndex,
+  ]);
 
 
 
@@ -3038,7 +3169,7 @@ export default function App() {
     setCurrentIndex((prev) => {
 
 
-      if (cards.length === 0) {
+      if (studyCardsLength === 0) {
 
 
         return 0;
@@ -3047,13 +3178,13 @@ export default function App() {
       }
 
 
-      return Math.min(prev, cards.length - 1);
+      return Math.min(prev, studyCardsLength - 1);
 
 
     });
 
 
-  }, [activeDeckId, cards.length]);
+  }, [activeDeckId, studyCardsLength, isDefectiveRound]);
 
 
 
@@ -3077,7 +3208,7 @@ export default function App() {
     }
 
 
-    const card = cards[currentIndex];
+    const card = currentCard;
 
 
     if (!card) return;
@@ -3113,7 +3244,7 @@ export default function App() {
     setCurrentRandomMode(available[randomIndex]);
 
 
-  }, [mode, currentIndex, cards]);
+  }, [mode, currentIndex, currentCard, studyCardsLength]);
 
 
 
@@ -3122,7 +3253,12 @@ export default function App() {
   useEffect(() => {
 
 
-    if (!isListDeck || !currentCard || !Array.isArray(currentCard.listItems)) {
+    if (
+      !isListDeck ||
+      !currentCard ||
+      !Array.isArray(currentCard.listItems) ||
+      shuffledListItems.length === 0
+    ) {
 
 
       setListSlotsInputs((prev) => (prev.length === 0 ?prev : []));
@@ -3134,19 +3270,10 @@ export default function App() {
     }
 
 
-    setListSlotsInputs((prev) => {
+    setListSlotsInputs(new Array(shuffledListItems.length).fill(""));
 
 
-      if (prev.length === currentCard.listItems.length) return prev;
-
-
-      return new Array(currentCard.listItems.length).fill("");
-
-
-    });
-
-
-  }, [isListDeck, currentCard]);
+  }, [isListDeck, currentCard, shuffledListItems]);
 
 
 
@@ -3158,7 +3285,7 @@ export default function App() {
   useEffect(() => {
 
 
-    const card = cards[currentIndex];
+    const card = currentCard;
 
 
 
@@ -3290,7 +3417,7 @@ export default function App() {
     if (effectiveMode === "choice" && view === "study") {
 
 
-      if (cards.length >= 3 && card) {
+      if (studyCardsLength >= 3 && card) {
 
 
         const correctText = getCardBackText(card);
@@ -3305,7 +3432,7 @@ export default function App() {
         } else {
 
 
-          const distractorPool = cards
+          const distractorPool = studyCards
 
 
             .filter((c) => c && c.id !== card.id)
@@ -3329,7 +3456,7 @@ export default function App() {
           if (distractorPool.length >= 2) {
 
 
-            const selectedDistractors = shuffleArray(distractorPool).slice(0, 2);
+            const selectedDistractors = shuffle(distractorPool).slice(0, 2);
 
 
             const options = [
@@ -3356,7 +3483,7 @@ export default function App() {
             ];
 
 
-            setChoiceOptions(shuffleArray(options));
+            setChoiceOptions(shuffle(options));
 
 
           } else {
@@ -3419,7 +3546,7 @@ export default function App() {
       }));
 
 
-      const shuffled = [...chunkObjects].sort(() => Math.random() - 0.5);
+      const shuffled = shuffle(chunkObjects);
 
 
       setReorderChunks(shuffled);
@@ -3443,7 +3570,7 @@ export default function App() {
     if (card && isListDeck && effectiveMode === "list-mixed") {
 
 
-      setMixedOptions(buildMixedOptionsForCard(card, decks));
+      setMixedOptions(buildMixedOptionsForCard(card, decks, shuffledListItems));
 
 
     }
@@ -3476,7 +3603,14 @@ export default function App() {
     }
 
 
-  }, [currentIndex, effectiveMode, cards, view, isListDeck]);
+  }, [
+    currentCardId,
+    effectiveMode,
+    view,
+    isListDeck,
+    shuffledListItems,
+    isDefectiveRound,
+  ]);
 
 
 
@@ -3489,6 +3623,21 @@ export default function App() {
 
 
       setSeenCardIds(new Set());
+
+
+      setCardQualities({});
+
+
+      setIsDefectiveRound(false);
+
+
+      setDefectiveQueue([]);
+
+
+      setDefectiveMessage("");
+
+
+      setCurrentIndex(0);
 
 
     }
@@ -3504,6 +3653,21 @@ export default function App() {
 
 
     setSeenCardIds(new Set());
+
+
+    setCardQualities({});
+
+
+    setIsDefectiveRound(false);
+
+
+    setDefectiveQueue([]);
+
+
+    setDefectiveMessage("");
+
+
+    setCurrentIndex(0);
 
 
   }, [activeDeckId]);
@@ -3746,6 +3910,18 @@ export default function App() {
     if (!currentCard || hasGradedCurrent) return;
 
 
+    setCardQualities((prev) => ({
+
+
+      ...prev,
+
+
+      [currentCard.id]: quality,
+
+
+    }));
+
+
     if (quality === 5) {
 
 
@@ -3779,7 +3955,7 @@ export default function App() {
     } else {
 
 
-      setAnswerMood("neutral");
+      setAnswerMood("partial");
 
 
     }
@@ -4016,10 +4192,13 @@ export default function App() {
   const goToNextCard = () => {
 
 
+    if (studyCardsLength === 0) return;
+
+
     setCurrentIndex((prev) =>
 
 
-      prev + 1 < cards.length ?prev + 1 : 0
+      prev + 1 < studyCardsLength ?prev + 1 : 0
 
 
     );
@@ -4028,6 +4207,106 @@ export default function App() {
   };
 
 
+  useEffect(() => {
+
+
+    if (!inDefectiveRound) return;
+
+
+    const remaining = defectiveQueue.filter(
+
+
+      (card) => (cardQualities[card.id] ?? null) !== 5
+
+
+    );
+
+
+    if (remaining.length === 0 && defectiveQueue.length > 0) {
+
+
+      setIsDefectiveRound(false);
+
+
+      setDefectiveQueue([]);
+
+
+      setCurrentIndex(0);
+
+
+      setDefectiveMessage("Has terminado la ronda de defectuosas de este mazo.");
+
+
+      return;
+
+
+    }
+
+
+    if (remaining.length !== defectiveQueue.length) {
+
+
+      setDefectiveQueue(remaining);
+
+
+      setCurrentIndex((prev) =>
+
+
+        remaining.length === 0 ?0 : Math.min(prev, remaining.length - 1)
+
+
+      );
+
+
+    }
+
+
+  }, [cardQualities, defectiveQueue, inDefectiveRound]);
+
+
+
+
+
+  const handleRepeatDefective = () => {
+
+
+    if (!hasDefectiveCards) {
+
+
+      setDefectiveMessage(
+
+
+        "No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!"
+
+
+      );
+
+
+      setIsDefectiveRound(false);
+
+
+      setDefectiveQueue([]);
+
+
+      return;
+
+
+    }
+
+
+    setDefectiveQueue(defectiveCards);
+
+
+    setIsDefectiveRound(true);
+
+
+    setCurrentIndex(0);
+
+
+    setDefectiveMessage("");
+
+
+  };
 
 
 
@@ -4160,13 +4439,16 @@ export default function App() {
             : [...existingCards, ...newCards];
 
 
+        const shuffledCards = shuffle(updatedCards);
+
+
         return {
 
 
           ...deck,
 
 
-          cards: updatedCards,
+          cards: shuffledCards,
 
 
         };
@@ -4181,7 +4463,7 @@ export default function App() {
 
 
 
-    if (bulkMergeMode === "replace" && bulkTargetDeckId === activeDeckId) {
+    if (bulkTargetDeckId === activeDeckId) {
 
 
       setCurrentIndex(0);
@@ -4568,15 +4850,6 @@ export default function App() {
       }
 
 
-      setTimeout(() => {
-
-
-        goToNextCard();
-
-
-      }, 1200);
-
-
     }
 
 
@@ -4605,21 +4878,6 @@ export default function App() {
 
 
       handleGrade(option.isCorrect ?5 : 1);
-
-
-    }
-
-
-    if (option.isCorrect) {
-
-
-      setTimeout(() => {
-
-
-        goToNextCard();
-
-
-      }, 900);
 
 
     }
@@ -4973,10 +5231,16 @@ export default function App() {
       ?"¡Respuesta correcta!"
 
 
-      : answerMood === "failure"
+    : answerMood === "failure"
 
 
       ?"¡Sigue intentando!"
+
+
+      : answerMood === "partial"
+
+
+      ? "Buen intento, repásala una vez más"
 
 
       : "Concentra tu energía";
@@ -4994,13 +5258,19 @@ export default function App() {
   if (currentCard) {
 
 
-    const listItems = Array.isArray(currentCard.listItems)
+    const rawListItems = Array.isArray(currentCard.listItems)
 
 
       ?currentCard.listItems
 
 
       : [];
+
+
+    const listItems =
+
+
+      shuffledListItems.length > 0 ?shuffledListItems : rawListItems;
 
 
 
@@ -5068,7 +5338,7 @@ export default function App() {
             .filter(Boolean);
 
 
-          const result = compareListAnswers(expectedItems, parts);
+          const result = compareListResponses(parts, expectedItems);
 
 
           setListFeedback(result);
@@ -5209,7 +5479,9 @@ export default function App() {
                   {expectedItems.map((item, idx) => (
 
 
-                    <li key={idx}>{item}</li>
+                    <li key={idx}>
+                      {highlightMatches(item, listSlotsInputs[idx] || "")}
+                    </li>
 
 
                   ))}
@@ -5246,6 +5518,24 @@ export default function App() {
 
 
                   <strong>{listFeedback.scorePercent}%</strong>)
+
+
+                  {typeof listFeedback.globalScore === "number" && (
+
+
+                    <>
+
+
+                      {" · "}Similitud global:{" "}
+
+
+                      <strong>{listFeedback.globalScore}%</strong>
+
+
+                    </>
+
+
+                  )}
 
 
                 </p>
@@ -5285,6 +5575,29 @@ export default function App() {
 
 
                 )}
+
+
+                {Array.isArray(listFeedback.matches) &&
+                  listFeedback.matches.length > 0 && (
+                    <div style={{ marginTop: "0.5rem" }}>
+                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
+                        Detalle de similitud
+                      </h5>
+                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
+                        {listFeedback.matches.map((match, idx) => (
+                          <li key={idx}>
+                            <strong>{match.user || "(vacío)"}</strong>
+                            {" → "}
+                            {match.official || "Sin coincidencia"}{" "}
+                            <span style={{ color: colors.muted }}>
+                              (Similitud: {Math.round(match.score)}%
+                              {match.correct ? " · aceptable" : " · bajo"})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
 
                 {renderEvaluationButtonsStandard()}
@@ -5332,7 +5645,238 @@ export default function App() {
         const handleCheckSlots = () => {
 
 
-          const result = compareListAnswers(expectedItems, listSlotsInputs);
+          const officialEntries = expectedItems.map((text, officialIndex) => ({
+
+
+            officialIndex,
+
+
+            official: text,
+
+
+          }));
+
+
+          const userEntries = listSlotsInputs
+
+
+            .map((text, userIndex) => ({
+
+
+              userIndex,
+
+
+              user: text || "",
+
+
+            }))
+
+
+            .filter((entry) => entry.user.trim().length > 0);
+
+
+          const pairs = [];
+
+
+          for (const o of officialEntries) {
+
+
+            for (const u of userEntries) {
+
+
+              const similarity = computeAnswerSimilarity(o.official, u.user);
+
+
+              const score = similarity?.score ?? 0;
+
+
+              pairs.push({
+
+
+                officialIndex: o.officialIndex,
+
+
+                official: o.official,
+
+
+                userIndex: u.userIndex,
+
+
+                user: u.user,
+
+
+                score,
+
+
+              });
+
+
+            }
+
+
+          }
+
+
+          pairs.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+
+          const usedOfficial = new Set();
+
+
+          const usedUser = new Set();
+
+
+          const matches = [];
+
+
+          for (const pair of pairs) {
+
+
+            if (usedOfficial.has(pair.officialIndex)) continue;
+
+
+            if (usedUser.has(pair.userIndex)) continue;
+
+
+            matches.push({
+
+
+              ...pair,
+
+
+              correct: (pair.score ?? 0) >= 80,
+
+
+            });
+
+
+            usedOfficial.add(pair.officialIndex);
+
+
+            usedUser.add(pair.userIndex);
+
+
+          }
+
+
+          const correctCount = matches.filter((m) => m.correct).length;
+
+
+          const totalExpected = expectedItems.length;
+
+
+          const scorePercent =
+
+
+            totalExpected > 0
+
+
+              ?Math.round((correctCount / totalExpected) * 100)
+
+
+              : 0;
+
+
+          const globalScore =
+
+
+            matches.length > 0
+
+
+              ?Math.round(
+
+
+                  matches.reduce((acc, m) => acc + (m.score || 0), 0) /
+
+
+                    Math.max(matches.length, 1)
+
+
+                )
+
+
+              : 0;
+
+
+          const missing = officialEntries
+
+
+            .filter(
+
+
+              (entry) =>
+
+
+                !matches.some(
+
+
+                  (m) =>
+
+
+                    m.officialIndex === entry.officialIndex && (m.score ?? 0) >= 80
+
+
+                )
+
+
+            )
+
+
+            .map((entry) => entry.official);
+
+
+          const extra = userEntries
+
+
+            .filter(
+
+
+              (entry) =>
+
+
+                !matches.some(
+
+
+                  (m) =>
+
+
+                    m.userIndex === entry.userIndex && (m.score ?? 0) >= 80
+
+
+                )
+
+
+            )
+
+
+            .map((entry) => entry.user);
+
+
+          const result = {
+
+
+            matches,
+
+
+            correctCount,
+
+
+            totalExpected,
+
+
+            scorePercent,
+
+
+            globalScore,
+
+
+            missing,
+
+
+            extra,
+
+
+          };
 
 
           setListFeedback(result);
@@ -5359,7 +5903,7 @@ export default function App() {
               <p style={layoutStyles.helperText}>
 
 
-                Completa cada casilla con el elemento correcto en el orden adecuado.
+                Completa cada casilla con los elementos correctos. El orden no importa; la aplicación se encarga de emparejar tus respuestas con la lista oficial.
 
 
               </p>
@@ -5383,25 +5927,30 @@ export default function App() {
                 if (listSlotsChecked) {
 
 
-                  const correct =
+                  const matchInfo = listFeedback?.matches?.find(
+                    (m) => m.userIndex === index
+                  );
+                  const score = matchInfo?.score ?? 0;
+                  const isAcceptable = matchInfo?.correct;
+                  const isAlmost = !isAcceptable && score >= 40;
+                  const hasUser = userValue.trim().length > 0;
 
 
-                    normalizeListItem(userValue) === normalizeListItem(item);
-
-
-                  slotStyle = {
-
-
-                    ...slotStyle,
-
-
-                    borderColor: correct ?"#16a34a" : "#dc2626",
-
-
-                    backgroundColor: correct ?"#ecfdf3" : "#fef2f2",
-
-
-                  };
+                  if (hasUser) {
+                    slotStyle = {
+                      ...slotStyle,
+                      borderColor: isAcceptable
+                        ?"#16a34a"
+                        : isAlmost
+                        ?"#f59e0b"
+                        : "#dc2626",
+                      backgroundColor: isAcceptable
+                        ?"#ecfdf3"
+                        : isAlmost
+                        ?"#fffbeb"
+                        : "#fef2f2",
+                    };
+                  }
 
 
                 }
@@ -5560,13 +6109,17 @@ export default function App() {
                 <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
 
 
-                  {expectedItems.map((item, idx) => (
-
-
-                    <li key={idx}>{item}</li>
-
-
-                  ))}
+                  {expectedItems.map((item, officialIndex) => {
+                    const match = listFeedback?.matches?.find(
+                      (m) => m.officialIndex === officialIndex
+                    );
+                    const userText = match?.user || "";
+                    return (
+                      <li key={officialIndex}>
+                        {highlightMatches(item, userText)}
+                      </li>
+                    );
+                  })}
 
 
                 </ul>
@@ -5600,6 +6153,24 @@ export default function App() {
 
 
                   <strong>{listFeedback.scorePercent}%</strong>)
+
+
+                  {typeof listFeedback.globalScore === "number" && (
+
+
+                    <>
+
+
+                      {" · "}Similitud global:{" "}
+
+
+                      <strong>{listFeedback.globalScore}%</strong>
+
+
+                    </>
+
+
+                  )}
 
 
                 </p>
@@ -5639,6 +6210,33 @@ export default function App() {
 
 
                 )}
+
+
+                {Array.isArray(listFeedback.matches) &&
+                  listFeedback.matches.length > 0 && (
+                    <div style={{ marginTop: "0.5rem" }}>
+                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
+                        Detalle de similitud
+                      </h5>
+                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
+                        {listFeedback.matches.map((match, idx) => (
+                          <li key={idx}>
+                            <strong>{match.user || "(vacío)"}</strong>
+                            {" → "}
+                            {match.official || "Sin coincidencia"}{" "}
+                            <span style={{ color: colors.muted }}>
+                              (Similitud: {Math.round(match.score ?? 0)}%
+                              {match.correct
+                                ? " · aceptable"
+                                : match.score >= 40
+                                ? " · casi"
+                                : " · bajo"})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
 
                 {renderEvaluationButtonsStandard()}
@@ -6679,7 +7277,7 @@ export default function App() {
                             style={inputStyle}
 
 
-                            placeholder="[â�?�¦]"
+                            placeholder="[...]"
 
 
                           />
@@ -7574,7 +8172,7 @@ export default function App() {
         setReorderChunks((prev) =>
 
 
-          [...prev, ...reorderUserOrder].sort(() => Math.random() - 0.5)
+          shuffle([...prev, ...reorderUserOrder])
 
 
         );
@@ -8186,7 +8784,7 @@ export default function App() {
           <p style={layoutStyles.helperText}>
 
 
-            Importa nuevas tarjetas desde "Ingreso de preguntarios" o elige otro
+            Importa nuevas tarjetas desde "Ingreso de cuestionarios" o elige otro
 
 
             mazo.
@@ -8997,7 +9595,7 @@ export default function App() {
                               )
 
 
-                            : "â�?��?�"}
+                            : "Sin fecha"}
 
 
                         </div>
@@ -9366,6 +9964,9 @@ export default function App() {
                         const seen = seenCardIds.has(card.id);
 
 
+                        const quality = cardQualities[card.id];
+
+
                         const isCurrent =
 
 
@@ -9373,6 +9974,48 @@ export default function App() {
 
 
                         const isOverflowSlot = extra > 0 && index === maxSlots - 1;
+
+
+                        let bgColor;
+
+
+                        if (isOverflowSlot) {
+
+
+                          bgColor = "linear-gradient(135deg, #111827, #020617)";
+
+
+                        } else if (quality === 5) {
+
+
+                          bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
+
+
+                        } else if (quality === 3) {
+
+
+                          bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
+
+
+                        } else if (quality === 1) {
+
+
+                          bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
+
+
+                        } else if (seen) {
+
+
+                          bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
+
+
+                        } else {
+
+
+                          bgColor = "#f3f4f6";
+
+
+                        }
 
 
 
@@ -9393,19 +10036,7 @@ export default function App() {
                                 ...miniBinderCardInnerStyle,
 
 
-                                background: isOverflowSlot
-
-
-                                  ?"linear-gradient(135deg, #111827, #020617)"
-
-
-                                  : seen
-
-
-                                  ?"linear-gradient(135deg, #60a5fa, #38bdf8)"
-
-
-                                  : "#f3f4f6",
+                                background: bgColor,
 
 
                                 boxShadow:
@@ -9504,37 +10135,204 @@ export default function App() {
 
 
 
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "0.75rem",
+                flexWrap: "wrap",
+              }}
+            >
 
 
-              <motion.button
+              {inDefectiveRound && (
 
 
-                className="study-btn primary"
+                <div
 
 
-                style={getButtonStyle("primary")}
+                  style={{
 
 
-                onClick={goToNextCard}
+                    display: "inline-flex",
 
 
-                whileTap={{ scale: 0.95 }}
+                    alignItems: "center",
+
+
+                    gap: "0.35rem",
+
+
+                    background:
+
+
+                      "linear-gradient(135deg, rgba(248,113,113,0.2), rgba(234,179,8,0.18))",
+
+
+                    color: "#fefce8",
+
+
+                    padding: "0.35rem 0.65rem",
+
+
+                    borderRadius: "999px",
+
+
+                    fontSize: "0.85rem",
+
+
+                    fontWeight: 700,
+
+
+                    border: "1px solid rgba(251,191,36,0.5)",
+
+
+                  }}
+
+
+                >
+
+
+                  <Flame size={16} />
+
+
+                  Ronda de defectuosas
+
+
+                </div>
+
+
+              )}
+
+
+              <div
+
+
+                style={{
+
+
+                  display: "flex",
+
+
+                  gap: "0.5rem",
+
+
+                  alignItems: "center",
+
+
+                  marginLeft: "auto",
+
+
+                  flexWrap: "wrap",
+
+
+                }}
 
 
               >
 
 
-                <Play size={18} />
+                {hasCompletedRound && (
 
 
-                Siguiente tarjeta
+                  <motion.button
 
 
-              </motion.button>
+                    className="study-btn secondary"
+
+
+                    style={getButtonStyle("secondary", !hasDefectiveCards)}
+
+
+                    onClick={handleRepeatDefective}
+
+
+                    whileTap={{ scale: 0.95 }}
+
+
+                    disabled={!hasDefectiveCards}
+
+
+                  >
+
+
+                    <RotateCcw size={18} />
+
+
+                    Repetir defectuosas
+
+
+                  </motion.button>
+
+
+                )}
+
+
+                <motion.button
+
+
+                  className="study-btn primary"
+
+
+                  style={getButtonStyle("primary")}
+
+
+                  onClick={goToNextCard}
+
+
+                  whileTap={{ scale: 0.95 }}
+
+
+                >
+
+
+                  <Play size={18} />
+
+
+                  Siguiente tarjeta
+
+
+                </motion.button>
+
+
+              </div>
 
 
             </div>
+
+
+            {defectiveMessage && (
+
+
+              <div
+
+
+                style={{
+
+
+                  marginTop: "0.5rem",
+
+
+                  color: colors.muted,
+
+
+                  fontSize: "0.9rem",
+
+
+                }}
+
+
+              >
+
+
+                {defectiveMessage}
+
+
+              </div>
+
+
+            )}
 
 
           </>
@@ -9552,7 +10350,7 @@ export default function App() {
           <section style={layoutStyles.studyCard}>
 
 
-            <div style={layoutStyles.sectionTitle}>Ingreso de preguntarios</div>
+            <div style={layoutStyles.sectionTitle}>Ingreso de cuestionarios</div>
 
 
             <h2
@@ -10269,7 +11067,7 @@ export default function App() {
               <label style={{ fontWeight: 600, color: colors.text }}>
 
 
-                Pegado del preguntario
+                Pegado del cuestionario
 
 
               </label>
@@ -10332,7 +11130,7 @@ export default function App() {
               >
 
 
-                Procesar preguntario e importar tarjetas
+                Procesar cuestionario e importar tarjetas
 
 
               </button>
@@ -10424,8 +11222,8 @@ export default function App() {
 
               Cada carta se colorea según tu precisión histórica. Las cartas plateadas y
 
-
               doradas representan definiciones perfectas repetidas en días distintos.
+
 
 
             </p>
@@ -10440,7 +11238,7 @@ export default function App() {
               <p style={{ color: colors.muted }}>
 
 
-                Este mazo aún no tiene cartas. Importa un preguntario para empezar.
+                Este mazo aún no tiene cartas. Importa un cuestionario para empezar.
 
 
               </p>
@@ -11431,6 +12229,8 @@ export default function App() {
 
 
 }
+
+
 
 
 
