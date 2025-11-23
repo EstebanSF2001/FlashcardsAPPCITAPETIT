@@ -2744,6 +2744,60 @@ export default function App() {
   const modeOptions = isListDeck ?LIST_STUDY_MODES : STUDY_MODES;
 
 
+  useEffect(() => {
+
+
+    const updateIsMobile = () => {
+
+
+      if (typeof window === "undefined") return;
+
+
+      const mobile = window.innerWidth <= 768;
+
+
+      setIsMobile(mobile);
+
+
+      setControlsOpen(!mobile);
+
+
+      setTabsOpen(!mobile);
+
+
+    };
+
+
+    updateIsMobile();
+
+
+    if (typeof window !== "undefined") {
+
+
+      window.addEventListener("resize", updateIsMobile);
+
+
+    }
+
+
+    return () => {
+
+
+      if (typeof window !== "undefined") {
+
+
+        window.removeEventListener("resize", updateIsMobile);
+
+
+      }
+
+
+    };
+
+
+  }, []);
+
+
   const hasCompletedRound =
     view === "study" && cards.length > 0 && seenCardIds.size >= cards.length;
 
@@ -9061,9 +9115,29 @@ export default function App() {
             <section style={{ marginBottom: "0.9rem" }}>
 
 
-              <div style={layoutStyles.sectionTitle}>Barra de controles</div>
+              <div
+                style={{
+                  ...layoutStyles.sectionTitle,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.5rem",
+                }}
+              >
+                <span>Barra de controles</span>
+                {isMobile && (
+                  <button
+                    className="study-btn secondary"
+                    style={{ ...getButtonStyle("secondary"), padding: "0.35rem 0.75rem", fontSize: "0.85rem" }}
+                    onClick={() => setControlsOpen((prev) => !prev)}
+                  >
+                    {controlsOpen ? "Ocultar" : "Mostrar"}
+                  </button>
+                )}
+              </div>
 
 
+              {(!isMobile || controlsOpen) && (
               <div style={layoutStyles.controlsBar}>
 
 
@@ -9161,6 +9235,7 @@ export default function App() {
 
 
               </div>
+              )}
 
 
             </section>
@@ -9173,81 +9248,48 @@ export default function App() {
 
 
               <div
-
-
                 style={{
-
-
                   display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.75rem",
-
-
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: "0.4rem",
+                  gap: "0.5rem",
                 }}
-
-
               >
+                <span style={{ fontWeight: 700, color: colors.text }}>
+                  Resumen de sesión
+                </span>
+                {isMobile && (
+                  <button
+                    className="study-btn secondary"
+                    style={{
+                      ...getButtonStyle("secondary"),
+                      padding: "0.35rem 0.75rem",
+                      fontSize: "0.85rem",
+                    }}
+                    onClick={() => setTabsOpen((prev) => !prev)}
+                  >
+                    {tabsOpen ? "Ocultar" : "Mostrar"}
+                  </button>
+                )}
+              </div>
 
 
-                <div style={summaryStatItemStyle}>
-
-
-                  <span style={summaryStatLabelStyle}>Tarjetas estudiadas hoy</span>
-
-
-                  <span style={summaryStatValueStyle}>{studiedToday}</span>
-
-
-                </div>
-
-
-                <div style={summaryStatItemStyle}>
-
-
-                  <span style={summaryStatLabelStyle}>Tarjetas vencidas para hoy</span>
-
-
-                  <span style={summaryStatValueStyle}>{dueCount}</span>
-
-
-                </div>
-
-
-                <div style={summaryStatItemStyle}>
-
-
-                  <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
-
-
-                  <span style={summaryStatValueStyle}>{cards.length}</span>
-
-
-                </div>
-
-
-                <div style={summaryStatItemStyle}>
-
-
-                  <span style={summaryStatLabelStyle}>Modo seleccionado</span>
-
-
-                  <span
+              {(!isMobile || tabsOpen) && (
+                <>
+                  <div
 
 
                     style={{
 
 
-                      ...summaryStatValueStyle,
+                      display: "flex",
 
 
-                      fontSize: "1.15rem",
+                      flexWrap: "wrap",
 
 
-                      color: colors.primaryDark,
+                      gap: "0.75rem",
 
 
                     }}
@@ -9256,25 +9298,139 @@ export default function App() {
                   >
 
 
-                    {getModeLabel(mode)}
+                    <div style={summaryStatItemStyle}>
 
 
-                  </span>
+                      <span style={summaryStatLabelStyle}>Tarjetas estudiadas hoy</span>
 
 
-                  {mode === "random" && currentRandomMode && (
+                      <span style={summaryStatValueStyle}>{studiedToday}</span>
 
 
-                    <span
+                    </div>
+
+
+                    <div style={summaryStatItemStyle}>
+
+
+                      <span style={summaryStatLabelStyle}>Tarjetas vencidas para hoy</span>
+
+
+                      <span style={summaryStatValueStyle}>{dueCount}</span>
+
+
+                    </div>
+
+
+                    <div style={summaryStatItemStyle}>
+
+
+                      <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
+
+
+                      <span style={summaryStatValueStyle}>{cards.length}</span>
+
+
+                    </div>
+
+
+                    <div style={summaryStatItemStyle}>
+
+
+                      <span style={summaryStatLabelStyle}>Modo seleccionado</span>
+
+
+                      <span
+
+
+                        style={{
+
+
+                          ...summaryStatValueStyle,
+
+
+                          fontSize: "1.15rem",
+
+
+                          color: colors.primaryDark,
+
+
+                        }}
+
+
+                      >
+
+
+                        {getModeLabel(mode)}
+
+
+                      </span>
+
+
+                      {mode === "random" && currentRandomMode && (
+
+
+                        <span
+
+
+                          style={{
+
+
+                            fontSize: "0.68rem",
+
+
+                            color: colors.muted,
+
+
+                          }}
+
+
+                        >
+
+
+                          Esta tarjeta se muestra como {getModeLabel(effectiveMode)}
+
+
+                        </span>
+
+
+                      )}
+
+
+                    </div>
+
+
+                  </div>
+
+
+                  {studiedToday >= 10 && (
+
+
+                    <div
 
 
                       style={{
 
 
-                        fontSize: "0.68rem",
+                        marginTop: "0.5rem",
 
 
-                        color: colors.muted,
+                        display: "inline-flex",
+
+
+                        alignItems: "center",
+
+
+                        gap: "0.3rem",
+
+
+                        color: colors.primaryDark,
+
+
+                        fontSize: "0.85rem",
+
+
+                        fontWeight: 600,
 
 
                       }}
@@ -9283,121 +9439,72 @@ export default function App() {
                     >
 
 
-                      Esta tarjeta se muestra como {getModeLabel(effectiveMode)}
+                      <Flame size={14} />
 
 
-                    </span>
+                      <span>Racha de estudio activa</span>
+
+
+                    </div>
 
 
                   )}
 
 
-                </div>
+                  <div style={{ marginTop: "0.6rem" }}>
 
 
-              </div>
+                    <div
 
 
-              {studiedToday >= 10 && (
+                      style={{
 
 
-                <div
+                        fontSize: "0.7rem",
 
 
-                  style={{
+                        color: colors.muted,
 
 
-                    marginTop: "0.5rem",
+                        marginBottom: "0.2rem",
 
 
-                    display: "inline-flex",
+                      }}
 
 
-                    alignItems: "center",
+                    >
 
 
-                    gap: "0.3rem",
+                      Progreso frente a tarjetas vencidas hoy
 
 
-                    color: colors.primaryDark,
+                    </div>
 
 
-                    fontSize: "0.85rem",
+                    <div style={progressTrackStyle}>
 
 
-                    fontWeight: 600,
+                      <motion.div
 
 
-                  }}
+                        style={progressFillStyle}
 
 
-                >
+                        animate={{ width: `${Math.round(progressRatio * 100)}%` }}
 
 
-                  <Flame size={14} />
+                        transition={{ duration: 0.35, ease: "easeOut" }}
 
 
-                  <span>Racha de estudio activa</span>
+                      />
 
 
-                </div>
+                    </div>
 
 
+                  </div>
+                </>
               )}
-
-
-              <div style={{ marginTop: "0.6rem" }}>
-
-
-                <div
-
-
-                  style={{
-
-
-                    fontSize: "0.7rem",
-
-
-                    color: colors.muted,
-
-
-                    marginBottom: "0.2rem",
-
-
-                  }}
-
-
-                >
-
-
-                  Progreso frente a tarjetas vencidas hoy
-
-
-                </div>
-
-
-                <div style={progressTrackStyle}>
-
-
-                  <motion.div
-
-
-                    style={progressFillStyle}
-
-
-                    animate={{ width: `${Math.round(progressRatio * 100)}%` }}
-
-
-                    transition={{ duration: 0.35, ease: "easeOut" }}
-
-
-                  />
-
-
-                </div>
-
-
-              </div>
 
 
             </section>
@@ -11313,10 +11420,12 @@ export default function App() {
                         display: "grid",
 
 
-                        gridTemplateColumns: "repeat(3, 1fr)",
+                        gridTemplateColumns: isMobile
+                          ? "repeat(2, minmax(0, 1fr))"
+                          : "repeat(3, minmax(0, 1fr))",
 
 
-                        gap: "1rem",
+                        gap: isMobile ? "0.75rem" : "1rem",
 
 
                       }}
@@ -11430,7 +11539,7 @@ export default function App() {
                               width: "100%",
 
 
-                              paddingTop: "140%",
+                              paddingTop: isMobile ? "180%" : "140%",
 
 
                               borderRadius: "18px",
@@ -11841,7 +11950,7 @@ export default function App() {
                                   style={{
 
 
-                                    fontSize: "0.9rem",
+                                    fontSize: isMobile ? "0.66rem" : "0.72rem",
 
 
                                     fontWeight: 800,
@@ -11856,7 +11965,7 @@ export default function App() {
                                     textAlign: "center",
 
 
-                                    lineHeight: 1.3,
+                                    lineHeight: 1.25,
 
 
                                     marginBottom: "0.5rem",
@@ -11875,6 +11984,11 @@ export default function App() {
 
 
                                     padding: "0 4px",
+
+                                    whiteSpace: isMobile ? "normal" : "nowrap",
+
+
+                                    textOverflow: isMobile ? "unset" : "ellipsis",
 
 
                                   }}
@@ -11901,7 +12015,7 @@ export default function App() {
                                     marginTop: "auto",
 
 
-                                    fontSize: "0.62rem",
+                                    fontSize: isMobile ? "0.6rem" : "0.62rem",
 
 
                                     color: "#0f172a",
@@ -12229,6 +12343,8 @@ export default function App() {
 
 
 }
+
+
 
 
 
