@@ -9902,7 +9902,7 @@ export default function App() {
                         flex: "1 1 360px",
 
 
-                        display: "grid",
+                        display: "none",
 
 
                         gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
@@ -10070,10 +10070,10 @@ export default function App() {
                         style={{
 
 
-                          width: "170px",
+                          width: "220px",
 
 
-                          height: "140px",
+                          height: "180px",
 
 
                           borderRadius: "12px",
