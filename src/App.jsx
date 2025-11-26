@@ -2750,18 +2750,6 @@ export default function App() {
 
   const [autoRecommendation, setAutoRecommendation] = useState(null);
 
-  const hasKeywordDetail =
-    autoScoreDetail &&
-    typeof autoScoreDetail.keywordScoreRatio === "number" &&
-    Array.isArray(currentCard?.keywords) &&
-    currentCard.keywords.length > 0;
-
-  const keywordTotal = hasKeywordDetail ? currentCard.keywords.length : 0;
-
-  const keywordMatched = hasKeywordDetail
-    ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * keywordTotal)
-    : 0;
-
   // Estados para MAZO LISTA
 
 
@@ -2873,6 +2861,36 @@ export default function App() {
   const currentCardId = currentCard?.id;
 
   const currentListItems = currentCard?.listItems;
+
+  const hasKeywordDetail =
+    autoScoreDetail &&
+    typeof autoScoreDetail.keywordScoreRatio === "number" &&
+    Array.isArray(currentCard?.keywords) &&
+    currentCard.keywords.length > 0;
+
+  const keywordTotal = hasKeywordDetail ? currentCard.keywords.length : 0;
+
+  const keywordMatched = hasKeywordDetail
+    ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * keywordTotal)
+    : 0;
+
+  const keywordDisplayMatched = hasKeywordDetail
+    ? keywordMatched
+    : autoScoreDetail?.matchedCount ?? 0;
+
+  const keywordDisplayTotal = hasKeywordDetail
+    ? keywordTotal
+    : autoScoreDetail?.totalRefWords ?? 0;
+
+  const keywordPercent = autoScoreDetail
+    ? hasKeywordDetail
+      ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * 100)
+      : Math.round((autoScoreDetail.presenceRatio ?? 0) * 100)
+    : 0;
+
+  const orderPercent = autoScoreDetail
+    ? Math.round((autoScoreDetail.orderRatio ?? 0) * 100)
+    : 0;
 
 
   const effectiveMode =
@@ -7236,74 +7254,15 @@ export default function App() {
 
                   <div style={{ marginTop: "0.25rem", color: colors.muted }}>
 
-
                     {hasKeywordDetail
-
-
                       ? "Palabras clave recuperadas:"
-
-
                       : "Palabras coincidentes:"}{" "}
-
-
                     <strong>
-
-
-                      {hasKeywordDetail
-
-
-                        ? keywordMatched
-
-
-                        : autoScoreDetail.matchedCount} /{" "}
-
-
-                      {hasKeywordDetail
-
-
-                        ? keywordTotal
-
-
-                        : autoScoreDetail.totalRefWords}
-
-
+                      {keywordDisplayMatched} / {keywordDisplayTotal}
                     </strong>{" "}
-
-
-                    (
-
-                      hasKeywordDetail
-
-
-                        ? Math.round(
-
-
-                            (autoScoreDetail.keywordScoreRatio ?? 0) * 100
-
-
-                          )
-
-
-                        : Math.round(autoScoreDetail.presenceRatio * 100)
-
-
-                    )% · Orden
-
-
-                    aproximado:{" "}
-
-
-                    <strong>
-
-
-                      {Math.round(autoScoreDetail.orderRatio * 100)}%
-
-
-                    </strong>
-
-
+                    ({keywordPercent}%) - Orden aproximado:{" "}
+                    <strong>{orderPercent}%</strong>
                   </div>
-
 
                   {autoRecommendation && (
 
