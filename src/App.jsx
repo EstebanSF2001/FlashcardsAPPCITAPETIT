@@ -2494,7 +2494,7 @@ export default function App() {
       id: "civil-arrendamiento",
 
 
-      name: "Derecho Civil · Arrendamiento",
+      name: "Mazo Civil Base",
 
 
       kind: "normal",
@@ -12343,7 +12343,6 @@ export default function App() {
 
 
 }
-
 
 
 
