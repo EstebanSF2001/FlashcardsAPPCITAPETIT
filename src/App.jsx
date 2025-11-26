@@ -131,6 +131,7 @@ import {
 import { STUDY_MODES, getModeLabel } from "./config/studyModes";
 import shuffle from "./utils/shuffle";
 import { compareListResponses } from "./utils/similarity";
+import baseDeckText from "./config/baseDeck.txt?raw";
 
 
 
@@ -1020,6 +1021,50 @@ function computeAnswerSimilarity(correctText, userText) {
 
 
 
+function computeKeywordScore(userText, keywords) {
+
+  if (!Array.isArray(keywords) || keywords.length === 0) return null;
+
+  if (!userText) return 0;
+
+  const userTokens = tokenizeForSimilarity(userText);
+
+  if (userTokens.length === 0) return 0;
+
+  let matchedCount = 0;
+
+  for (const keyword of keywords) {
+
+    const normKw = normalizeWord(keyword);
+
+    if (!normKw) continue;
+
+    const hasMatch = userTokens.some(
+
+      (token) =>
+
+        token === normKw ||
+
+        token.startsWith(normKw) ||
+
+        normKw.startsWith(token)
+
+    );
+
+    if (hasMatch) {
+
+      matchedCount += 1;
+
+    }
+
+  }
+
+  if (matchedCount === 0) return 0;
+
+  return matchedCount / keywords.length;
+
+}
+
 function mapScoreToRecommendation(score) {
 
 
@@ -1792,6 +1837,46 @@ function updateCardWithQuality(card, quality) {
 
 
 
+function extractKeywordsFromDefinition(rawDefinition) {
+
+
+  const keywordRegex = /\[([^\]]+)\]/g;
+
+
+  const keywords = [];
+
+
+  let match;
+
+
+  while ((match = keywordRegex.exec(rawDefinition)) !== null) {
+
+
+    const keyword = match[1].trim();
+
+
+    if (keyword) {
+
+
+      keywords.push(keyword);
+
+
+    }
+
+
+  }
+
+
+  const cleanDefinition = rawDefinition.replace(keywordRegex, "$1");
+
+
+  return { cleanDefinition, keywords };
+
+
+}
+
+
+
 /* ========= Utilidad de importación masiva ========= */
 
 
@@ -1891,6 +1976,14 @@ function parseBulkQuestions(text) {
 
 
 
+    const { cleanDefinition, keywords } =
+
+
+      extractKeywordsFromDefinition(answer);
+
+
+
+
     newCards.push({
 
 
@@ -1900,13 +1993,16 @@ function parseBulkQuestions(text) {
       front: question,
 
 
-      back: answer,
+      back: cleanDefinition,
 
 
       clozeBack: null,
 
 
       tags: [],
+
+
+      keywords,
 
 
       nextReview: new Date().toISOString(),
@@ -2090,6 +2186,9 @@ function parseBulkListQuestions(text) {
 
 
       tags: [],
+
+
+      keywords: [],
 
 
       nextReview: new Date().toISOString(),
@@ -2476,6 +2575,50 @@ function SuccessGRP({ mode }) {
 
 
 
+function createInitialDecks() {
+
+  const safeText =
+
+    typeof baseDeckText === "string" && baseDeckText.trim().length > 0
+
+      ? baseDeckText
+
+      : "";
+
+  const { newCards } = parseBulkQuestions(safeText);
+
+  const cards =
+
+    Array.isArray(newCards) && newCards.length > 0
+
+      ? newCards
+
+      : Array.isArray(initialCards)
+
+      ? initialCards
+
+      : [];
+
+  return [
+
+    {
+
+      id: "civil-arrendamiento",
+
+      name: "Mazo Civil Base",
+
+      kind: "normal",
+
+      cards,
+
+    },
+
+  ];
+
+}
+
+
+
 /* ========= Componente principal ========= */
 
 
@@ -2485,28 +2628,7 @@ function SuccessGRP({ mode }) {
 export default function App() {
 
 
-  const [decks, setDecks] = useState([
-
-
-    {
-
-
-      id: "civil-arrendamiento",
-
-
-      name: "Mazo Civil Base",
-
-
-      kind: "normal",
-
-
-      cards: initialCards,
-
-
-    },
-
-
-  ]);
+  const [decks, setDecks] = useState(() => createInitialDecks());
 
 
   const [activeDeckId, setActiveDeckId] = useState("civil-arrendamiento");
@@ -4835,7 +4957,28 @@ export default function App() {
     setShowOfficialBack(true);
 
 
-    const trimmedAnswer = writtenAnswer.trim();
+    const trimmedAnswer = (writtenAnswer || "").trim();
+
+
+    if (!trimmedAnswer) {
+
+
+      setAnswerMood("neutral");
+
+
+      setAutoScore(null);
+
+
+      setAutoScoreDetail(null);
+
+
+      setAutoRecommendation(null);
+
+
+      return;
+
+
+    }
 
 
     const result = computeAnswerSimilarity(
@@ -4850,25 +4993,109 @@ export default function App() {
     );
 
 
-    setAutoScore(result.score);
+    const BASE_WEIGHT = 0.3;
 
 
-    setAutoScoreDetail(result);
+    const KEYWORD_WEIGHT = 0.7;
 
 
-    const recommendation = mapScoreToRecommendation(result.score);
+    let finalScore = result.score;
+
+
+    let finalDetail = { ...result };
+
+
+    if (
+
+
+      !isListDeck &&
+
+
+      Array.isArray(currentCard.keywords) &&
+
+
+      currentCard.keywords.length > 0
+
+
+    ) {
+
+
+      const keywordScoreRatio = computeKeywordScore(
+
+
+        trimmedAnswer,
+
+
+        currentCard.keywords
+
+
+      );
+
+
+      if (keywordScoreRatio != null) {
+
+
+        const keywordScore = Math.round(keywordScoreRatio * 100);
+
+
+        const combinedScore = Math.round(
+
+
+          KEYWORD_WEIGHT * keywordScore + BASE_WEIGHT * result.score
+
+
+        );
+
+
+        finalScore = combinedScore;
+
+
+        finalDetail = {
+
+
+          ...result,
+
+
+          baseScore: result.score,
+
+
+          keywordScore,
+
+
+          keywordScoreRatio,
+
+
+          combinedScore,
+
+
+        };
+
+
+      }
+
+
+    }
+
+
+    setAutoScore(finalScore);
+
+
+    setAutoScoreDetail(finalDetail);
+
+
+    const recommendation = mapScoreToRecommendation(finalScore);
 
 
     setAutoRecommendation(recommendation);
 
 
-    if (result.score >= 80) {
+    if (finalScore >= 80) {
 
 
       setAnswerMood("success");
 
 
-    } else if (result.score <= 40) {
+    } else if (finalScore < 40) {
 
 
       setAnswerMood("failure");
@@ -4883,7 +5110,7 @@ export default function App() {
     }
 
 
-    if (result.score >= 80 || (recommendation && recommendation.quality === 5)) {
+    if (finalScore >= 80 || (recommendation && recommendation.quality === 5)) {
 
 
       triggerSuccessGRP("written");
@@ -4892,7 +5119,7 @@ export default function App() {
     }
 
 
-    if (result.score >= 95) {
+    if (finalScore >= 95) {
 
 
       if (!hasGradedCurrent) {
@@ -12343,6 +12570,7 @@ export default function App() {
 
 
 }
+
 
 
 
