@@ -1976,10 +1976,26 @@ function parseBulkQuestions(text) {
 
 
 
-    const { cleanDefinition, keywords } =
+    let cleanDefinition = answer;
 
 
-      extractKeywordsFromDefinition(answer);
+    let keywords = [];
+
+
+
+    if (answer.includes("[") && answer.includes("]")) {
+
+
+      const extracted = extractKeywordsFromDefinition(answer);
+
+
+      cleanDefinition = extracted.cleanDefinition;
+
+
+      keywords = extracted.keywords;
+
+
+    }
 
 
 
@@ -2734,9 +2750,17 @@ export default function App() {
 
   const [autoRecommendation, setAutoRecommendation] = useState(null);
 
+  const hasKeywordDetail =
+    autoScoreDetail &&
+    typeof autoScoreDetail.keywordScoreRatio === "number" &&
+    Array.isArray(currentCard?.keywords) &&
+    currentCard.keywords.length > 0;
 
+  const keywordTotal = hasKeywordDetail ? currentCard.keywords.length : 0;
 
-
+  const keywordMatched = hasKeywordDetail
+    ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * keywordTotal)
+    : 0;
 
   // Estados para MAZO LISTA
 
@@ -7213,22 +7237,57 @@ export default function App() {
                   <div style={{ marginTop: "0.25rem", color: colors.muted }}>
 
 
-                    Palabras clave recuperadas:{" "}
+                    {hasKeywordDetail
+
+
+                      ? "Palabras clave recuperadas:"
+
+
+                      : "Palabras coincidentes:"}{" "}
 
 
                     <strong>
 
 
-                      {autoScoreDetail.matchedCount} /{" "}
+                      {hasKeywordDetail
 
 
-                      {autoScoreDetail.totalRefWords}
+                        ? keywordMatched
+
+
+                        : autoScoreDetail.matchedCount} /{" "}
+
+
+                      {hasKeywordDetail
+
+
+                        ? keywordTotal
+
+
+                        : autoScoreDetail.totalRefWords}
 
 
                     </strong>{" "}
 
 
-                    ({Math.round(autoScoreDetail.presenceRatio * 100)}%) · Orden
+                    (
+
+                      hasKeywordDetail
+
+
+                        ? Math.round(
+
+
+                            (autoScoreDetail.keywordScoreRatio ?? 0) * 100
+
+
+                          )
+
+
+                        : Math.round(autoScoreDetail.presenceRatio * 100)
+
+
+                    )% · Orden
 
 
                     aproximado:{" "}
