@@ -292,14 +292,16 @@ export const warningCardStyle = {
 };
 
 export const miniBinderContainerStyle = {
-  flex: "1 1 240px",
+  flex: "0 0 260px",
   display: "flex",
   flexDirection: "column",
   gap: "0.5rem",
   alignSelf: "flex-start",
+  maxHeight: "420px",
+  overflow: "hidden",
   background: "linear-gradient(145deg, #020617, #0f172a)",
   borderRadius: "14px",
-  padding: "1rem",
+  padding: "1rem 1rem 1.25rem",
   boxShadow: "inset 0 0 25px rgba(0,0,0,0.6), 0 20px 35px rgba(2,6,23,0.8)",
   border: "1px solid rgba(15,23,42,0.7)",
 };
@@ -308,7 +310,7 @@ export const miniBinderGridStyle = {
   display: "grid",
   gridTemplateColumns: "repeat(3, 1fr)",
   gap: "6px",
-  maxHeight: "220px",
+  maxHeight: "320px",
   overflow: "hidden",
 };
 

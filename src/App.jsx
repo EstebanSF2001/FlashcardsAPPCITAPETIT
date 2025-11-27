@@ -4413,13 +4413,28 @@ export default function App() {
     if (studyCardsLength === 0) return;
 
 
-    setCurrentIndex((prev) =>
+    setCurrentIndex((prev) => {
 
 
-      prev + 1 < studyCardsLength ?prev + 1 : 0
+      if (studyCardsLength === 1) return 0;
 
 
-    );
+      let next = prev;
+
+
+      while (next === prev) {
+
+
+        next = Math.floor(Math.random() * studyCardsLength);
+
+
+      }
+
+
+      return next;
+
+
+    });
 
 
   };
@@ -10034,34 +10049,35 @@ export default function App() {
                     <div
 
 
-                      style={{
+                      style={{ 
 
 
-                        flex: "0 0 190px",
+                        flex: "1 1 520px", 
 
 
-                        display: "flex",
+                        display: "flex", 
 
 
-                        flexDirection: "column",
+                        flexDirection: "column", 
 
 
-                        alignItems: "center",
+                        alignItems: "stretch", 
 
 
-                        justifyContent: "flex-start",
+                        justifyContent: "flex-start", 
 
 
-                        gap: "0.35rem",
+                        gap: "0.35rem", 
 
 
-                        minWidth: "170px",
+                        minWidth: "170px", 
+
+                        width: "100%",
+
+                      }} 
 
 
-                      }}
-
-
-                    >
+                    > 
 
 
                       <div
@@ -10070,10 +10086,10 @@ export default function App() {
                         style={{
 
 
-                          width: "220px",
+                          width: "100%",
 
 
-                          height: "180px",
+                          height: "250px",
 
 
                           borderRadius: "12px",
@@ -10136,7 +10152,7 @@ export default function App() {
                             height: "100%",
 
 
-                            objectFit: "cover",
+                            objectFit: "contain",
 
 
                           }}
@@ -10295,7 +10311,7 @@ export default function App() {
                     {(() => {
 
 
-                      const maxSlots = 12;
+                      const maxSlots = Math.min(cards.length, 15);
 
 
                       const total = cards.length;
