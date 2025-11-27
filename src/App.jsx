@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -2837,30 +2837,43 @@ export default function App() {
 
 
 
-  const activeDeck = decks.find((deck) => deck.id === activeDeckId) || decks[0];
+  const activeDeck = useMemo(
+    () => decks.find((deck) => deck.id === activeDeckId) || decks[0],
+    [activeDeckId, decks]
+  );
 
 
-  const cards = activeDeck ?activeDeck.cards : [];
+  const cards = useMemo(() => activeDeck ?activeDeck.cards : [], [activeDeck]);
 
 
   const isListDeck = activeDeck?.kind === "list";
 
 
-  const studyCards =
-    isDefectiveRound &&
-    Array.isArray(defectiveQueue) &&
-    defectiveQueue.length > 0
-      ?defectiveQueue
-      : cards;
+  const studyCards = useMemo(() => {
+    if (
+      isDefectiveRound &&
+      Array.isArray(defectiveQueue) &&
+      defectiveQueue.length > 0
+    ) {
+      return defectiveQueue;
+    }
+    return cards;
+  }, [cards, defectiveQueue, isDefectiveRound]);
 
   const studyCardsLength = studyCards.length;
 
 
-  const currentCard = studyCards[currentIndex];
+  const currentCard = useMemo(
+    () => studyCards[currentIndex],
+    [currentIndex, studyCards]
+  );
 
   const currentCardId = currentCard?.id;
 
-  const currentListItems = currentCard?.listItems;
+  const currentListItems = useMemo(
+    () => currentCard?.listItems,
+    [currentCard]
+  );
 
   const hasKeywordDetail =
     autoScoreDetail &&
@@ -2905,7 +2918,10 @@ export default function App() {
   const isListTarget = targetDeck?.kind === "list";
 
 
-  const modeOptions = isListDeck ?LIST_STUDY_MODES : STUDY_MODES;
+  const modeOptions = useMemo(
+    () => (isListDeck ?LIST_STUDY_MODES : STUDY_MODES),
+    [isListDeck]
+  );
 
 
   useEffect(() => {
@@ -3978,37 +3994,22 @@ export default function App() {
 
 
 
-  const today = new Date();
-
-
-  const dueCount = cards.filter(
-
-
-    (c) => new Date(c.nextReview) <= today
-
-
-  ).length;
+  const dueCount = useMemo(() => {
+    if (!Array.isArray(cards)) return 0;
+    const today = new Date();
+    return cards.filter((c) => new Date(c.nextReview) <= today).length;
+  }, [cards]);
 
 
 
 
 
-  const progressRatio =
-
-
-    dueCount === 0
-
-
-      ?studiedToday > 0
-
-
-        ?1
-
-
-        : 0
-
-
-      : Math.min(studiedToday / dueCount, 1);
+  const progressRatio = useMemo(() => {
+    if (dueCount === 0) {
+      return studiedToday > 0 ?1 : 0;
+    }
+    return Math.min(studiedToday / dueCount, 1);
+  }, [dueCount, studiedToday]);
 
 
 
