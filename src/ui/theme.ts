@@ -315,15 +315,15 @@ export const miniBinderContainerStyle = {
 
 export const miniBinderGridStyle = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(48px, 1fr))",
-  gap: "5px",
+  gridTemplateColumns: "repeat(auto-fill, minmax(50px, 1fr))",
+  gap: "6px",
   maxHeight: "560px",
   overflow: "auto",
 };
 
 export const miniBinderCardStyle = {
   width: "100%",
-  paddingTop: "80%",
+  paddingTop: "140%",
   position: "relative",
   borderRadius: "10px",
   background: "linear-gradient(150deg, #0f172a, #1e293b)",

@@ -6908,7 +6908,7 @@ export default function App() {
                   };
 
 
-                    if (mixedChecked) {
+                  if (mixedChecked) {
 
 
                     if (isActuallyCorrect && isSelected) {
@@ -10052,15 +10052,15 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                   >
 
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: isMobile
-                        ? "repeat(3, minmax(0, 1fr))"
-                        : "repeat(auto-fill, minmax(120px, 1fr))",
-                      gap: isMobile ? "0.6rem" : "0.75rem",
-                    }}
-                  >
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: isMobile
+                          ? "repeat(3, minmax(0, 1fr))"
+                          : "repeat(auto-fill, minmax(120px, 1fr))",
+                        gap: isMobile ? "0.6rem" : "0.75rem",
+                      }}
+                    >
 
 
                       {pageCards.map((card) => {
@@ -10151,84 +10151,38 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
 
 
                         return (
-
-
-                          <motion.div
-
-
+                          <div
                             key={card.id}
-
-
-                            style={{
-                              position: "relative",
-                              width: "100%",
-                              paddingTop: isMobile ? "95%" : "90%",
-                              borderRadius: "12px",
-                              background: rarityFrame,
-                              boxShadow: finalShadow,
-                              overflow: "hidden",
-                              cursor: "pointer",
-                            }}
-
-
-                            whileHover={{ y: -4, scale: 1.02 }}
-
-
-                            transition={{ type: "spring", stiffness: 220, damping: 18 }}
-
-                            onClick={() => openBinderPreview(card)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                openBinderPreview(card);
-                              }
-                            }}
-
-
+                            style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}
                           >
-
-
-                            <div
+                            <motion.div
 
 
                               style={{
-
-
-                                position: "absolute",
-
-
-                                inset: "6px",
-
-
-                                borderRadius: "14px",
-
-
-                                background:
-
-
-                                  "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
-
-
-                                padding: "4px",
-
-
-                                display: "flex",
-
-
-                                flexDirection: "column",
-
-
-                                justifyContent: "space-between",
-
-
-                                boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
-
-
+                                position: "relative",
+                                width: "100%",
+                                paddingTop: isMobile ? "135%" : "125%",
+                                borderRadius: "12px",
+                                background: rarityFrame,
+                                boxShadow: finalShadow,
                                 overflow: "hidden",
+                                cursor: "pointer",
+                              }}
 
 
+                              whileHover={{ y: -4, scale: 1.02 }}
+
+
+                              transition={{ type: "spring", stiffness: 220, damping: 18 }}
+
+                              onClick={() => openBinderPreview(card)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openBinderPreview(card);
+                                }
                               }}
 
 
@@ -10244,187 +10198,19 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                   position: "absolute",
 
 
-                                  inset: "12px",
+                                  inset: "6px",
 
 
-                                  borderRadius: "16px",
-
-
-                                  border: "1px dashed rgba(255,255,255,0.25)",
-
-
-                                  opacity: 0.6,
-
-
-                                  pointerEvents: "none",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  width: "120px",
-
-
-                                  height: "120px",
-
-
-                                  top: "-60px",
-
-
-                                  right: "-40px",
-
-
-                                  borderRadius: "50%",
+                                  borderRadius: "14px",
 
 
                                   background:
 
 
-                                    "radial-gradient(circle, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 70%)",
+                                    "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
 
 
-                                  opacity: 0.5,
-
-
-                                  pointerEvents: "none",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  width: "140px",
-
-
-                                  height: "140px",
-
-
-                                  bottom: "-70px",
-
-
-                                  left: "-50px",
-
-
-                                  borderRadius: "50%",
-
-
-                                  background:
-
-
-                                    "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(251,191,36,0) 75%)",
-
-
-                                  opacity: rarity === "legendary" ? 0.7 : 0.35,
-
-
-                                  pointerEvents: "none",
-
-
-                                  filter: "blur(2px)",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  top: "6px",
-
-
-                                  right: "6px",
-
-
-                                  zIndex: 2,
-
-
-                                }}
-
-
-                              >
-
-
-                                {rarity === "legendary" && (
-
-
-                                  <Crown size={16} color="#facc15" />
-
-
-                                )}
-
-
-                                {rarity === "epic" && (
-
-
-                                  <Star size={14} color="#e5e7eb" />
-
-
-                                )}
-
-
-                              </div>
-
-
-                              {/* stickers removidos */}
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "relative",
-
-
-                                  borderRadius: "10px",
-
-
-                                  background: bg,
-
-
-                                  backgroundColor: "rgba(255,255,255,0.02)",
-
-
-                                  border: "1px solid rgba(255,255,255,0.1)",
-
-
-                                  backdropFilter: "blur(0.5px)",
-
-
-                                  flex: 1,
+                                  padding: "4px",
 
 
                                   display: "flex",
@@ -10433,189 +10219,19 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                   flexDirection: "column",
 
 
-                                  padding: "6px",
+                                  justifyContent: "space-between",
 
 
-                                  boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
+                                  boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
+
+
+                                  overflow: "hidden",
 
 
                                 }}
 
 
                               >
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    fontSize: isMobile ? "0.66rem" : "0.72rem",
-
-
-                                    fontWeight: 800,
-
-
-                                    color: "#0f172a",
-
-
-                                    textShadow: "0 1px 3px rgba(255,255,255,0.75)",
-
-
-                                    textAlign: "center",
-
-
-                                    lineHeight: 1.25,
-
-
-                                    marginBottom: "0.5rem",
-
-
-                                    display: "flex",
-
-
-                                    alignItems: "center",
-
-
-                                    justifyContent: "center",
-
-
-                                    minHeight: "48px",
-
-
-                                    padding: "0 4px",
-
-                                    whiteSpace: isMobile ? "normal" : "nowrap",
-
-
-                                    textOverflow: isMobile ? "unset" : "ellipsis",
-
-
-                                  }}
-
-
-                                  title={card.front}
-
-
-                                >
-
-
-                                  {card.front}
-
-
-                                </div>
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    marginTop: "auto",
-
-
-                                    fontSize: isMobile ? "0.6rem" : "0.62rem",
-
-
-                                    color: "#0f172a",
-
-
-                                    display: "flex",
-
-
-                                    justifyContent: "space-between",
-
-
-                                    alignItems: "center",
-
-
-                                  }}
-
-
-                                >
-
-
-                                  <span>{Math.round(progressValue)}%</span>
-
-
-                                  <span
-
-
-                                    style={{
-
-
-                                      display: "inline-flex",
-
-
-                                      alignItems: "center",
-
-
-                                      gap: "0.2rem",
-
-
-                                    }}
-
-
-                                  >
-
-
-                                    <Sparkles size={12} />
-
-
-                                    {(card.perfectDays ?? []).length}
-
-
-                                  </span>
-
-
-                                </div>
-
-
-                                {rarity !== "normal" && (
-
-
-                                  <div
-
-
-                                    style={{
-
-
-                                      fontSize: "0.58rem",
-
-
-                                      textAlign: "right",
-
-
-                                      fontWeight: 700,
-
-
-                                      color: "#0f172a",
-
-
-                                      marginTop: "0.2rem",
-
-
-                                    }}
-
-
-                                  >
-
-
-                                    {rarity === "legendary" ? "DORADA" : "PLATEADA"}
-
-
-                                  </div>
-
-
-                                )}
-
-
-                              </div>
-
-
-                              {hasMvpBadge && (
 
 
                                 <div
@@ -10627,37 +10243,130 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                     position: "absolute",
 
 
-                                    bottom: "10px",
+                                    inset: "12px",
 
 
-                                    left: "10px",
+                                    borderRadius: "16px",
 
 
-                                    padding: "0.2rem 0.45rem",
+                                    border: "1px dashed rgba(255,255,255,0.25)",
 
 
-                                    borderRadius: "999px",
+                                    opacity: 0.6,
 
 
-                                    background: "rgba(15,23,42,0.85)",
+                                    pointerEvents: "none",
 
 
-                                    color: "#e5e7eb",
+                                  }}
 
 
-                                    display: "flex",
+                                />
 
 
-                                    alignItems: "center",
+                                <div
 
 
-                                    gap: "0.25rem",
+                                  style={{
 
 
-                                    fontSize: "0.6rem",
+                                    position: "absolute",
 
 
-                                    fontWeight: 700,
+                                    width: "120px",
+
+
+                                    height: "120px",
+
+
+                                    top: "-60px",
+
+
+                                    right: "-40px",
+
+
+                                    borderRadius: "50%",
+
+
+                                    background:
+
+
+                                      "radial-gradient(circle, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 70%)",
+
+
+                                    opacity: 0.5,
+
+
+                                    pointerEvents: "none",
+
+
+                                  }}
+
+
+                                />
+
+
+                                <div
+
+
+                                  style={{
+
+
+                                    position: "absolute",
+
+
+                                    width: "140px",
+
+
+                                    height: "140px",
+
+
+                                    bottom: "-70px",
+
+
+                                    left: "-50px",
+
+
+                                    borderRadius: "50%",
+
+
+                                    background:
+
+
+                                      "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(251,191,36,0) 75%)",
+
+
+                                    opacity: rarity === "legendary" ? 0.7 : 0.35,
+
+
+                                    pointerEvents: "none",
+
+
+                                    filter: "blur(2px)",
+
+
+                                  }}
+
+
+                                />
+
+
+                                <div
+
+
+                                  style={{
+
+
+                                    position: "absolute",
+
+
+                                    top: "6px",
+
+
+                                    right: "6px",
+
+
+                                    zIndex: 2,
 
 
                                   }}
@@ -10666,24 +10375,329 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                 >
 
 
-                                  <Trophy size={12} />
+                                  {rarity === "legendary" && (
 
 
-                                  MVP
+                                    <Crown size={16} color="#facc15" />
+
+
+                                  )}
+
+
+                                  {rarity === "epic" && (
+
+
+                                    <Star size={14} color="#e5e7eb" />
+
+
+                                  )}
 
 
                                 </div>
 
 
-                              )}
+                                {/* stickers removidos */}
 
 
+                                <div
+
+
+                                  style={{
+
+
+                                    position: "relative",
+
+
+                                    borderRadius: "10px",
+
+
+                                    background: bg,
+
+
+                                    backgroundColor: "rgba(255,255,255,0.02)",
+
+
+                                    border: "1px solid rgba(255,255,255,0.1)",
+
+
+                                    backdropFilter: "blur(0.5px)",
+
+
+                                    flex: 1,
+
+
+                                    display: "flex",
+
+
+                                    flexDirection: "column",
+
+
+                                    padding: "6px",
+
+
+                                    boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
+
+
+                                  }}
+
+
+                                >
+
+
+                                  <div
+
+
+                                    style={{
+
+
+                                      fontSize: isMobile ? "0.66rem" : "0.72rem",
+
+
+                                      fontWeight: 800,
+
+
+                                      color: "#0f172a",
+
+
+                                      textShadow: "0 1px 3px rgba(255,255,255,0.75)",
+
+
+                                      textAlign: "center",
+
+
+                                      lineHeight: 1.25,
+
+
+                                      marginBottom: "0.5rem",
+
+
+                                      display: "flex",
+
+
+                                      alignItems: "center",
+
+
+                                      justifyContent: "center",
+
+
+                                      minHeight: "48px",
+
+
+                                      padding: "0 4px",
+
+                                      whiteSpace: isMobile ? "normal" : "nowrap",
+
+
+                                      textOverflow: isMobile ? "unset" : "ellipsis",
+
+
+                                    }}
+
+
+                                    title={card.front}
+
+
+                                  >
+
+
+                                    {card.front}
+
+
+                                  </div>
+
+
+                                  <div
+
+
+                                    style={{
+
+
+                                      marginTop: "auto",
+
+
+                                      fontSize: isMobile ? "0.6rem" : "0.62rem",
+
+
+                                      color: "#0f172a",
+
+
+                                      display: "flex",
+
+
+                                      justifyContent: "space-between",
+
+
+                                      alignItems: "center",
+
+
+                                    }}
+
+
+                                  >
+
+
+                                    <span>{Math.round(progressValue)}%</span>
+
+
+                                    <span
+
+
+                                      style={{
+
+
+                                        display: "inline-flex",
+
+
+                                        alignItems: "center",
+
+
+                                        gap: "0.2rem",
+
+
+                                      }}
+
+
+                                    >
+
+
+                                      <Sparkles size={12} />
+
+
+                                      {(card.perfectDays ?? []).length}
+
+
+                                    </span>
+
+
+                                  </div>
+
+
+                                  {rarity !== "normal" && (
+
+
+                                    <div
+
+
+                                      style={{
+
+
+                                        fontSize: "0.58rem",
+
+
+                                        textAlign: "right",
+
+
+                                        fontWeight: 700,
+
+
+                                        color: "#0f172a",
+
+
+                                        marginTop: "0.2rem",
+
+
+                                      }}
+
+
+                                    >
+
+
+                                      {rarity === "legendary" ? "DORADA" : "PLATEADA"}
+
+
+                                    </div>
+
+
+                                  )}
+
+
+                                </div>
+
+
+                                {hasMvpBadge && (
+
+
+                                  <div
+
+
+                                    style={{
+
+
+                                      position: "absolute",
+
+
+                                      bottom: "10px",
+
+
+                                      left: "10px",
+
+
+                                      padding: "0.2rem 0.45rem",
+
+
+                                      borderRadius: "999px",
+
+
+                                      background: "rgba(15,23,42,0.85)",
+
+
+                                      color: "#e5e7eb",
+
+
+                                      display: "flex",
+
+
+                                      alignItems: "center",
+
+
+                                      gap: "0.25rem",
+
+
+                                      fontSize: "0.6rem",
+
+
+                                      fontWeight: 700,
+
+
+                                    }}
+
+
+                                  >
+
+
+                                    <Trophy size={12} />
+
+
+                                    MVP
+
+
+                                  </div>
+
+
+                                )}
+
+
+                              </div>
+
+
+                            </motion.div>
+                            <div
+                              style={{
+                                fontSize: "0.7rem",
+                                fontWeight: 700,
+                                color: colors.text,
+                                textAlign: "center",
+                                minHeight: "1.6em",
+                                textOverflow: "ellipsis",
+                                overflow: "hidden",
+                                whiteSpace: "nowrap",
+                              }}
+                              title={card.front || "Sin titulo"}
+                            >
+                              {card.front || "Sin titulo"}
                             </div>
 
-
-                          </motion.div>
-
-
+                          </div>
                         );
 
 

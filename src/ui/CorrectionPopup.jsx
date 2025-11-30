@@ -212,6 +212,19 @@ const normalizeWord = (str) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]/g, "");
 
+const buildKeywordWordSet = (keywords) => {
+  const set = new Set();
+  (keywords || []).forEach((kw) => {
+    if (!kw) return;
+    kw
+      .split(/\s+/)
+      .map(normalizeWord)
+      .filter(Boolean)
+      .forEach((token) => set.add(token));
+  });
+  return set;
+};
+
 const CorrectionPopup = ({
   isOpen,
   correctAnswer,
@@ -250,7 +263,7 @@ const CorrectionPopup = ({
         .filter(Boolean)
     );
 
-    const keywordSet = new Set(keywords.map(normalizeWord).filter(Boolean));
+    const keywordSet = buildKeywordWordSet(keywords);
 
     return (
       <div style={textStyle}>
