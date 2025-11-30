@@ -131,6 +131,7 @@ import {
 import { STUDY_MODES, getModeLabel } from "./config/studyModes";
 import shuffle from "./utils/shuffle";
 import { compareListResponses } from "./utils/similarity";
+import CorrectionPopup from "./ui/CorrectionPopup";
 import baseDeckText from "./config/baseDeck.txt?raw";
 
 
@@ -144,20 +145,10 @@ import baseDeckText from "./config/baseDeck.txt?raw";
 
 
 const choiceOptionsGridStyle = {
-
-
   display: "grid",
-
-
   gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-
-
-  gap: "0.85rem",
-
-
-  marginTop: "0.75rem",
-
-
+  gap: "1rem",
+  marginTop: "1rem",
 };
 
 
@@ -167,25 +158,37 @@ const choiceOptionsGridStyle = {
 const choiceOptionStyle = {
 
 
-  borderRadius: "16px",
+  borderRadius: "18px",
 
 
-  padding: "0.9rem 1rem",
+  padding: "1rem 1.1rem",
 
 
   border: `1px solid ${colors.border}`,
 
 
-  background: "#fff",
+  background:
 
 
-  boxShadow: "0 10px 18px rgba(15, 23, 42, 0.06)",
+    "linear-gradient(145deg, rgba(255,255,255,0.94), rgba(237,242,255,0.92))",
+
+
+  boxShadow: "0 14px 26px rgba(15, 23, 42, 0.08)",
 
 
   cursor: "pointer",
 
 
-  transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease",
+  transition:
+
+
+    "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.2s ease",
+
+
+  position: "relative",
+
+
+  overflow: "hidden",
 
 
 };
@@ -631,7 +634,7 @@ const getCardAnimalImage = (card) => {
   const found = animalGallery.find((entry) => entry.id === card.animalId);
 
 
-  return found ?found.image : null;
+  return found ? found.image : null;
 
 
 };
@@ -790,10 +793,10 @@ function highlightMatches(back, userAnswer) {
       <span key={index}>
 
 
-        {index > 0 ?" " : ""}
+        {index > 0 ? " " : ""}
 
 
-        {isMatch ?<mark>{word}</mark> : word}
+        {isMatch ? <mark>{word}</mark> : word}
 
 
       </span>
@@ -985,7 +988,7 @@ function computeAnswerSimilarity(correctText, userText) {
   const presenceRatio = matchedCount / refWords.length;
 
 
-  const orderRatio = matchedCount > 0 ?orderAccumulator / matchedCount : 0;
+  const orderRatio = matchedCount > 0 ? orderAccumulator / matchedCount : 0;
 
 
   const finalScore = 0.7 * presenceRatio + 0.3 * orderRatio;
@@ -1190,6 +1193,20 @@ function escapeRegExp(string) {
 
 const AUTO_CLOZE_MAX_GAPS = 3;
 
+function splitNoteFromText(raw) {
+  if (typeof raw !== "string") {
+    return { main: "", note: "" };
+  }
+  const hashIndex = raw.indexOf("#");
+  if (hashIndex === -1) {
+    return { main: raw.trim(), note: "" };
+  }
+  return {
+    main: raw.slice(0, hashIndex).trim(),
+    note: raw.slice(hashIndex + 1).trim(),
+  };
+}
+
 
 
 
@@ -1219,7 +1236,7 @@ function generateAutoClozeTemplate(text, maxGaps = AUTO_CLOZE_MAX_GAPS) {
   );
 
 
-  const sourceList = prioritized.length > 0 ?prioritized : matches;
+  const sourceList = prioritized.length > 0 ? prioritized : matches;
 
 
   const unique = [];
@@ -1270,7 +1287,7 @@ function generateAutoClozeTemplate(text, maxGaps = AUTO_CLOZE_MAX_GAPS) {
   });
 
 
-  return result.includes("{") ?result : "";
+  return result.includes("{") ? result : "";
 
 
 }
@@ -1278,178 +1295,179 @@ function generateAutoClozeTemplate(text, maxGaps = AUTO_CLOZE_MAX_GAPS) {
 
 
 
+
+function stripSuffixForSimilarity(word) {
+  const suffixes = ["mente", "ciones", "siones", "cion", "sion", "mente", "acion", "icion", "anza", "encia", "ancia", "mente", "mente", "amente", "mente", "mente"];
+  const normalized = normalizeListItem(word);
+  if (!normalized) return { root: "", hasSuffix: false };
+  for (const suf of suffixes.sort((a, b) => b.length - a.length)) {
+    if (normalized.endsWith(suf) && normalized.length > suf.length + 1) {
+      return { root: normalized.slice(0, -suf.length), hasSuffix: true };
+    }
+  }
+  return { root: normalized, hasSuffix: false };
+}
+
+function computeWordSimilarityForList(a, b) {
+  if (!a || !b) return 0;
+  const normA = normalizeListItem(a);
+  const normB = normalizeListItem(b);
+  if (!normA || !normB) return 0;
+  const sa = stripSuffixForSimilarity(normA);
+  const sb = stripSuffixForSimilarity(normB);
+  const minLen = Math.min(sa.root.length, sb.root.length);
+  let lcp = 0;
+  for (let i = 0; i < minLen; i++) {
+    if (sa.root[i] === sb.root[i]) {
+      lcp += 1;
+    } else {
+      break;
+    }
+  }
+  const hasSuffix = sa.hasSuffix || sb.hasSuffix;
+  const denom = Math.max(sa.root.length, sb.root.length) + (hasSuffix ? 2 : 0);
+  if (denom === 0) return 0;
+  return lcp / denom;
+}
 
 function compareListAnswers(expectedItems, userItems) {
-
-
   const expectedEntries = expectedItems
-
-
     .map((item) => {
-
-
       const norm = normalizeListItem(item);
-
-
-      return norm ?{ norm, original: item } : null;
-
-
+      return norm ? { norm, original: item } : null;
     })
-
-
     .filter(Boolean);
-
-
-
-
 
   const userEntries = userItems
-
-
     .map((item) => {
-
-
       const norm = normalizeListItem(item);
-
-
-      return norm ?{ norm, original: item } : null;
-
-
+      return norm ? { norm, original: item } : null;
     })
-
-
     .filter(Boolean);
 
-
-
-
-
-  const expectedSet = new Set(expectedEntries.map((entry) => entry.norm));
-
-
-  const userSet = new Set(userEntries.map((entry) => entry.norm));
-
-
-
-
-
-  const expectedMap = new Map(
-
-
-    expectedEntries.map((entry) => [entry.norm, entry.original])
-
-
-  );
-
-
-  const userMap = new Map(
-
-
-    userEntries.map((entry) => [entry.norm, entry.original])
-
-
-  );
-
-
-
-
-
+  const usedUser = new Set();
   const correct = [];
-
-
   const missing = [];
-
-
   const extra = [];
+  let simSum = 0;
+  let correctCount = 0;
 
+  expectedEntries.forEach((expected) => {
+    let bestIdx = -1;
+    let bestSim = 0;
+    userEntries.forEach((userEntry, idx) => {
+      if (usedUser.has(idx)) return;
+      const sim = computeWordSimilarityForList(expected.norm, userEntry.norm);
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestIdx = idx;
+      }
+    });
 
-
-
-
-  expectedSet.forEach((item) => {
-
-
-    if (userSet.has(item)) {
-
-
-      correct.push(expectedMap.get(item) ?? item);
-
-
+    simSum += bestSim * 100;
+    if (bestIdx !== -1 && bestSim >= 0.5) {
+      correctCount += 1;
+      correct.push(expected.original);
+      usedUser.add(bestIdx);
     } else {
-
-
-      missing.push(expectedMap.get(item) ?? item);
-
-
+      missing.push(expected.original);
     }
-
-
   });
 
-
-
-
-
-  userSet.forEach((item) => {
-
-
-    if (!expectedSet.has(item)) {
-
-
-      extra.push(userMap.get(item) ?? item);
-
-
+  userEntries.forEach((entry, idx) => {
+    if (!usedUser.has(idx)) {
+      extra.push(entry.original);
     }
-
-
   });
-
-
-
-
-
-  const correctCount = correct.length;
-
 
   const totalExpected = expectedEntries.length;
-
-
-  const scorePercent =
-
-
-    totalExpected > 0 ?Math.round((correctCount / totalExpected) * 100) : 0;
-
-
-
-
+  const scorePercent = totalExpected > 0 ? Math.round(simSum / totalExpected) : 0;
 
   return {
-
-
     correct,
-
-
     missing,
-
-
     extra,
-
-
     correctCount,
-
-
     totalExpected,
-
-
     scorePercent,
-
-
   };
-
-
 }
 
 
+
+function buildWordSampleMap(text) {
+  const sampleMap = new Map();
+  if (!text) return sampleMap;
+
+  const regex = /\p{L}[\p{L}\p{N}]*/gu;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const token = match[0];
+    const norm = normalizeWord(token);
+    if (norm && !sampleMap.has(norm)) {
+      sampleMap.set(norm, token);
+    }
+  }
+
+  return sampleMap;
+}
+
+function updateWordStatsForCard(card, userAnswerText) {
+  if (!card || !userAnswerText) return card;
+
+  const expectedText = getCardBackText(card);
+  if (!expectedText) return card;
+
+  const expectedTokens = tokenizeForSimilarity(expectedText);
+  const userTokens = tokenizeForSimilarity(userAnswerText);
+
+  if (expectedTokens.length === 0 || userTokens.length === 0) return card;
+
+  const expectedSet = new Set(expectedTokens);
+  const userSet = new Set(userTokens);
+  const sampleMap = buildWordSampleMap(expectedText);
+  const wordStats = { ...(card.wordStats || {}) };
+
+  expectedSet.forEach((norm) => {
+    const prev = wordStats[norm] || { hits: 0, misses: 0, sample: sampleMap.get(norm) || "" };
+    const hit = userSet.has(norm);
+    wordStats[norm] = {
+      hits: (prev.hits || 0) + (hit ? 1 : 0),
+      misses: (prev.misses || 0) + (hit ? 0 : 1),
+      sample: prev.sample || sampleMap.get(norm) || norm,
+    };
+  });
+
+  return { ...card, wordStats };
+}
+
+function summarizeWordStats(wordStats, limit = 3) {
+  if (!wordStats) return { best: [], worst: [] };
+
+  const entries = Object.entries(wordStats)
+    .map(([norm, data]) => {
+      const hits = data?.hits ?? 0;
+      const misses = data?.misses ?? 0;
+      const attempts = hits + misses;
+      if (attempts === 0) return null;
+      const accuracy = attempts === 0 ? 0 : hits / attempts;
+      const label = (data && data.sample) || norm;
+      return { norm, label, accuracy, attempts, hits, misses };
+    })
+    .filter(Boolean);
+
+  if (entries.length === 0) return { best: [], worst: [] };
+
+  const best = [...entries]
+    .sort((a, b) => b.accuracy - a.accuracy || b.attempts - a.attempts)
+    .slice(0, limit);
+
+  const worst = [...entries]
+    .sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts)
+    .slice(0, limit);
+
+  return { best, worst };
+}
 
 
 
@@ -1471,7 +1489,7 @@ function buildMixedOptionsForCard(
 
   const correctItemsSource =
     Array.isArray(shuffledCorrectItems) && shuffledCorrectItems.length > 0
-      ?shuffledCorrectItems
+      ? shuffledCorrectItems
       : currentCard.listItems;
 
 
@@ -1603,7 +1621,9 @@ function getClozeTemplateForCard(card) {
   if (manual) return manual;
 
 
-  return generateAutoClozeTemplate(card.back);
+  const { main } = splitNoteFromText(card.back || "");
+
+  return generateAutoClozeTemplate(main);
 
 
 }
@@ -1621,7 +1641,9 @@ function getCardBackText(card) {
   if (typeof card.back === "string" && card.back.trim()) {
 
 
-    return card.back;
+    const { main } = splitNoteFromText(card.back);
+
+    return main || card.back.trim();
 
 
   }
@@ -1682,13 +1704,13 @@ function buildInitialsHint(text) {
       const first = letters[0];
 
 
-      const rest = letters.length > 1 ?"_".repeat(letters.length - 1) : "";
+      const rest = letters.length > 1 ? "_".repeat(letters.length - 1) : "";
 
 
       const punctMatch = word.match(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]+$/);
 
 
-      const punct = punctMatch ?punctMatch[0] : "";
+      const punct = punctMatch ? punctMatch[0] : "";
 
 
       return first + rest + punct;
@@ -1908,9 +1930,15 @@ function parseBulkQuestions(text) {
 
 
 
+    const { main: lineWithoutNote, note } = splitNoteFromText(line);
 
 
-    const slashIndex = line.indexOf("/");
+    if (!lineWithoutNote) continue;
+
+
+
+
+    const slashIndex = lineWithoutNote.indexOf("/");
 
 
     if (slashIndex === -1) {
@@ -1928,10 +1956,10 @@ function parseBulkQuestions(text) {
 
 
 
-    const left = line.slice(0, slashIndex).trim();
+    const left = lineWithoutNote.slice(0, slashIndex).trim();
 
 
-    const right = line.slice(slashIndex + 1).trim();
+    const right = lineWithoutNote.slice(slashIndex + 1).trim();
 
 
 
@@ -1955,7 +1983,7 @@ function parseBulkQuestions(text) {
     const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
 
 
-    const answer = right;
+    const { main: answer, note: inlineNote } = splitNoteFromText(right);
 
 
 
@@ -2012,6 +2040,9 @@ function parseBulkQuestions(text) {
       back: cleanDefinition,
 
 
+      note: note || inlineNote || "",
+
+
       clozeBack: null,
 
 
@@ -2057,6 +2088,9 @@ function parseBulkQuestions(text) {
       colorProgressDate: null,
 
 
+      wordStats: {},
+
+
     });
 
 
@@ -2100,9 +2134,15 @@ function parseBulkListQuestions(text) {
 
 
 
+    const { main: lineWithoutNote, note } = splitNoteFromText(line);
 
 
-    const colonIndex = line.indexOf(":");
+    if (!lineWithoutNote) continue;
+
+
+
+
+    const colonIndex = lineWithoutNote.indexOf(":");
 
 
     if (colonIndex === -1) {
@@ -2120,10 +2160,10 @@ function parseBulkListQuestions(text) {
 
 
 
-    const left = line.slice(0, colonIndex).trim();
+    const left = lineWithoutNote.slice(0, colonIndex).trim();
 
 
-    const right = line.slice(colonIndex + 1).trim();
+    const right = lineWithoutNote.slice(colonIndex + 1).trim();
 
 
 
@@ -2147,7 +2187,10 @@ function parseBulkListQuestions(text) {
     const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
 
 
-    const rawItems = right
+    const { main: itemsText, note: inlineNote } = splitNoteFromText(right);
+
+
+    const rawItems = itemsText
 
 
       .split("/")
@@ -2193,6 +2236,9 @@ function parseBulkListQuestions(text) {
 
 
       back: listText,
+
+
+      note: note || inlineNote || "",
 
 
       listItems: rawItems,
@@ -2241,6 +2287,9 @@ function parseBulkListQuestions(text) {
 
 
       colorProgressDate: null,
+
+
+      wordStats: {},
 
 
     });
@@ -2294,6 +2343,9 @@ const initialCards = [
       "la una a conceder el goce de una cosa, obra o servicio, y la otra a pagar por este goce, obra o servicio un precio determinado.",
 
 
+    note: "",
+
+
     clozeBack:
 
 
@@ -2340,6 +2392,9 @@ const initialCards = [
 
 
     colorProgressDate: null,
+
+
+    wordStats: {},
 
 
   },
@@ -2411,6 +2466,9 @@ const initialCards = [
     colorProgressDate: null,
 
 
+    wordStats: {},
+
+
   },
 
 
@@ -2427,6 +2485,9 @@ const initialCards = [
 
 
       "En las obligaciones recíprocas cada parte es a la vez acreedora y deudora, y el cumplimiento de una está condicionado al cumplimiento de la otra.",
+
+
+    note: "",
 
 
     clozeBack: null,
@@ -2469,6 +2530,9 @@ const initialCards = [
 
 
     colorProgressDate: null,
+
+
+    wordStats: {},
 
 
   },
@@ -2611,9 +2675,9 @@ function createInitialDecks() {
 
       : Array.isArray(initialCards)
 
-      ? initialCards
+        ? initialCards
 
-      : [];
+        : [];
 
   return [
 
@@ -2631,6 +2695,187 @@ function createInitialDecks() {
 
   ];
 
+}
+
+
+
+function BinderCardModal({ card, onClose, averageScore, wordSummary }) {
+  if (!card) return null;
+
+  const bestWords = wordSummary?.best || [];
+  const worstWords = wordSummary?.worst || [];
+
+  const formatWords = (entries) =>
+    entries.length === 0
+      ? "Sin datos"
+      : entries
+        .map((entry) => `${entry.label} (${Math.round(entry.accuracy * 100)}%)`)
+        .join(" · ");
+
+  const overlayStyle = {
+    position: "fixed",
+    inset: 0,
+    backgroundColor: "rgba(6, 12, 34, 0.7)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1100,
+    padding: "1.25rem",
+  };
+
+  const modalStyle = {
+    background:
+      "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+    borderRadius: "22px",
+    width: "100%",
+    maxWidth: "760px",
+    maxHeight: "90vh",
+    overflowY: "auto",
+    padding: "1.5rem 1.75rem",
+    boxShadow: "0 30px 70px rgba(15, 23, 42, 0.25)",
+    border: `1px solid ${colors.border}`,
+  };
+
+  const labelStyle = {
+    fontSize: "0.85rem",
+    color: colors.textLight,
+    marginBottom: "0.35rem",
+    fontWeight: 600,
+    letterSpacing: "0.02em",
+  };
+
+  const textBoxStyle = {
+    backgroundColor: "#f8fafc",
+    border: `1px solid ${colors.border}`,
+    borderRadius: "12px",
+    padding: "0.85rem 0.95rem",
+    color: colors.text,
+    lineHeight: 1.5,
+  };
+
+  const noteBoxStyle = {
+    ...textBoxStyle,
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+    maxHeight: "180px",
+    overflowY: "auto",
+  };
+
+  const statCardStyle = {
+    backgroundColor: "rgba(59,130,246,0.06)",
+    border: `1px solid ${colors.border}`,
+    borderRadius: "12px",
+    padding: "0.9rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.35rem",
+    minHeight: "100px",
+  };
+
+  const statLabelStyle = {
+    fontSize: "0.85rem",
+    color: colors.textLight,
+    letterSpacing: "0.02em",
+  };
+
+  const statValueStyle = {
+    fontSize: "1.1rem",
+    fontWeight: 700,
+    color: colors.text,
+    lineHeight: 1.2,
+  };
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        style={overlayStyle}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      >
+        <motion.div
+          style={modalStyle}
+          initial={{ scale: 0.94, opacity: 0, y: 16 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          exit={{ scale: 0.94, opacity: 0, y: 16 }}
+          transition={{ type: "spring", stiffness: 280, damping: 24 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "1rem",
+              marginBottom: "1rem",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", color: colors.textLight }}>
+                Card Binder
+              </div>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.text }}>
+                Detalle de la carta
+              </div>
+            </div>
+            <button
+              type="button"
+              style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
+              onClick={onClose}
+            >
+              Cerrar
+            </button>
+          </div>
+
+          <div style={{ marginBottom: "0.85rem" }}>
+            <div style={labelStyle}>Pregunta</div>
+            <div style={textBoxStyle}>{card.front || "Sin pregunta"}</div>
+          </div>
+
+          <div style={{ marginBottom: "0.85rem" }}>
+            <div style={labelStyle}>Respuesta</div>
+            <div style={textBoxStyle}>{getCardBackText(card) || "Sin respuesta"}</div>
+          </div>
+
+          {card.note && card.note.trim() && (
+            <div style={{ marginBottom: "1rem" }}>
+              <div style={labelStyle}>Nota</div>
+              <div style={{ ...noteBoxStyle, whiteSpace: "pre-wrap" }}>{card.note}</div>
+            </div>
+          )}
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "0.8rem",
+            }}
+          >
+            <div style={statCardStyle}>
+              <div style={statLabelStyle}>Cantidad de veces jugada</div>
+              <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
+            </div>
+            <div style={statCardStyle}>
+              <div style={statLabelStyle}>Precisi�n promedio</div>
+              <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
+            </div>
+            <div style={statCardStyle}>
+              <div style={statLabelStyle}>Palabras m�s recordadas</div>
+              <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                {formatWords(bestWords)}
+              </div>
+            </div>
+            <div style={statCardStyle}>
+              <div style={statLabelStyle}>Palabras menos recordadas</div>
+              <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                {formatWords(worstWords)}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
 }
 
 
@@ -2734,6 +2979,21 @@ export default function App() {
 
 
   const [answerMood, setAnswerMood] = useState("neutral");
+  const [showCorrectionPopup, setShowCorrectionPopup] = useState(false);
+  const [popupSelectedGrade, setPopupSelectedGrade] = useState(null);
+  const [popupCorrectAnswer, setPopupCorrectAnswer] = useState("");
+  const [popupUserAnswer, setPopupUserAnswer] = useState("");
+  const [popupKeywords, setPopupKeywords] = useState([]);
+  const [popupFeedbackDetails, setPopupFeedbackDetails] = useState(null);
+  const [popupNote, setPopupNote] = useState("");
+  const lastAnswerRef = useRef({ cardId: null, text: "" });
+
+  const rememberUserAnswerForStats = useCallback((card, answerText) => {
+    lastAnswerRef.current = {
+      cardId: card?.id || null,
+      text: typeof answerText === "string" ? answerText.trim() : "",
+    };
+  }, []);
 
 
 
@@ -2815,6 +3075,7 @@ export default function App() {
 
 
   const [binderPage, setBinderPage] = useState(0);
+  const [binderPreviewCard, setBinderPreviewCard] = useState(null);
 
   const [defectiveQueue, setDefectiveQueue] = useState([]);
 
@@ -2843,7 +3104,7 @@ export default function App() {
   );
 
 
-  const cards = useMemo(() => activeDeck ?activeDeck.cards : [], [activeDeck]);
+  const cards = useMemo(() => activeDeck ? activeDeck.cards : [], [activeDeck]);
 
 
   const isListDeck = activeDeck?.kind === "list";
@@ -2909,7 +3170,7 @@ export default function App() {
   const effectiveMode =
 
 
-    mode === "random" ?currentRandomMode || "mental" : mode;
+    mode === "random" ? currentRandomMode || "mental" : mode;
 
 
   const targetDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
@@ -2919,7 +3180,7 @@ export default function App() {
 
 
   const modeOptions = useMemo(
-    () => (isListDeck ?LIST_STUDY_MODES : STUDY_MODES),
+    () => (isListDeck ? LIST_STUDY_MODES : STUDY_MODES),
     [isListDeck]
   );
 
@@ -3013,7 +3274,7 @@ export default function App() {
         if (!deck) return prev;
 
 
-        const cardsToShuffle = Array.isArray(deck.cards) ?deck.cards : [];
+        const cardsToShuffle = Array.isArray(deck.cards) ? deck.cards : [];
 
 
         const shuffledCards = shuffle(cardsToShuffle);
@@ -3022,7 +3283,7 @@ export default function App() {
         return prev.map((item) =>
 
 
-          item.id === deckId ?{ ...item, cards: shuffledCards } : item
+          item.id === deckId ? { ...item, cards: shuffledCards } : item
 
 
         );
@@ -3176,21 +3437,34 @@ export default function App() {
         const normalizedDecks = parsed.decks
           .filter(Boolean)
           .map((deck) => {
-            const kind = deck.kind === "list" ?"list" : "normal";
-            const cardsArray = Array.isArray(deck.cards) ?deck.cards : [];
+            const kind = deck.kind === "list" ? "list" : "normal";
+            const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
             const normalizedCards = cardsArray.map((card) => {
               if (!card) {
                 return card;
               }
 
+              const fixedBack = fixMojibakeString(card.back);
+              const splitBack = splitNoteFromText(fixedBack || "");
+              const normalizedNote =
+                typeof card.note === "string"
+                  ? fixMojibakeString(card.note)
+                  : splitBack.note;
+              const cleanedBack = splitBack.main || fixedBack || "";
+
               const baseCard = {
                 ...card,
                 front: fixMojibakeString(card.front),
-                back: fixMojibakeString(card.back),
+                back: cleanedBack,
+                note: normalizedNote || "",
                 clozeBack: fixMojibakeString(card.clozeBack),
                 tags: Array.isArray(card.tags)
-                  ?card.tags.map((tag) => fixMojibakeString(tag))
+                  ? card.tags.map((tag) => fixMojibakeString(tag))
                   : card.tags,
+                wordStats:
+                  card && typeof card.wordStats === "object" && card.wordStats
+                    ? card.wordStats
+                    : {},
               };
 
               if (kind !== "list") {
@@ -3198,13 +3472,13 @@ export default function App() {
               }
 
               const listItemsArray = Array.isArray(card.listItems)
-                ?card.listItems
+                ? card.listItems
                 : typeof card.listItems === "string"
-                ?card.listItems
+                  ? card.listItems
                     .split("/")
                     .map((item) => item.trim())
                     .filter(Boolean)
-                : [];
+                  : [];
 
               return {
                 ...baseCard,
@@ -3373,7 +3647,7 @@ export default function App() {
 
 
 
-  const chunkCards = (cardList, pageSize = 12) => {
+  const chunkCards = (cardList, pageSize = 60) => {
 
 
     const pages = [];
@@ -3495,7 +3769,7 @@ export default function App() {
     ) {
 
 
-      setListSlotsInputs((prev) => (prev.length === 0 ?prev : []));
+      setListSlotsInputs((prev) => (prev.length === 0 ? prev : []));
 
 
       return;
@@ -3556,6 +3830,9 @@ export default function App() {
 
 
     setHasGradedCurrent(false);
+
+
+    lastAnswerRef.current = { cardId: null, text: "" };
 
 
     setAutoScore(null);
@@ -3750,7 +4027,7 @@ export default function App() {
     if (card && effectiveMode === "reorder") {
 
 
-      const words = card.back.split(/\s+/).filter(Boolean);
+      const words = getCardBackText(card).split(/\s+/).filter(Boolean);
 
 
       const chunkSize = Math.max(3, Math.floor(words.length / 6) || 1);
@@ -3914,6 +4191,7 @@ export default function App() {
 
 
     setBinderPage(0);
+    setBinderPreviewCard(null);
 
 
   }, [activeDeckId, view]);
@@ -4006,10 +4284,23 @@ export default function App() {
 
   const progressRatio = useMemo(() => {
     if (dueCount === 0) {
-      return studiedToday > 0 ?1 : 0;
+      return studiedToday > 0 ? 1 : 0;
     }
     return Math.min(studiedToday / dueCount, 1);
   }, [dueCount, studiedToday]);
+
+  const binderWordSummary = useMemo(
+    () =>
+      binderPreviewCard
+        ? summarizeWordStats(binderPreviewCard.wordStats)
+        : { best: [], worst: [] },
+    [binderPreviewCard]
+  );
+
+  const binderAverageScore = useMemo(
+    () => (binderPreviewCard ? getAverageScore(binderPreviewCard) : 0),
+    [binderPreviewCard]
+  );
 
 
 
@@ -4024,7 +4315,10 @@ export default function App() {
       transform: translateY(-1px);
 
 
-      box-shadow: 0 18px 28px rgba(99, 102, 241, 0.25);
+      box-shadow: 0 18px 32px rgba(37, 99, 235, 0.28);
+
+
+      filter: brightness(1.02);
 
 
     }
@@ -4096,10 +4390,10 @@ export default function App() {
     const baseStyle =
 
 
-      variant === "primary" ?primaryButtonStyle : secondaryButtonStyle;
+      variant === "primary" ? primaryButtonStyle : secondaryButtonStyle;
 
 
-    return disabled ?{ ...baseStyle, ...disabledButtonStyle } : baseStyle;
+    return disabled ? { ...baseStyle, ...disabledButtonStyle } : baseStyle;
 
 
   };
@@ -4150,7 +4444,7 @@ export default function App() {
       triggerSuccessGRP(
 
 
-        celebrableModes.includes(effectiveMode) ?effectiveMode : null
+        celebrableModes.includes(effectiveMode) ? effectiveMode : null
 
 
       );
@@ -4201,16 +4495,25 @@ export default function App() {
           index === currentIndex
 
 
-            ?(() => {
+            ? (() => {
 
 
-                const spacedCard = updateCardWithQuality(card, quality);
+              const spacedCard = updateCardWithQuality(card, quality);
+
+              const lastAnswer = lastAnswerRef.current;
+              const shouldTrackWords =
+                lastAnswer.cardId &&
+                lastAnswer.cardId === card.id &&
+                lastAnswer.text;
+              const cardWithWordStats = shouldTrackWords
+                ? updateWordStatsForCard(spacedCard, lastAnswer.text)
+                : spacedCard;
 
 
-                const autoScoreForCard =
+              const autoScoreForCard =
 
 
-                  autoScore != null &&
+                autoScore != null &&
 
 
                   currentCard &&
@@ -4219,166 +4522,166 @@ export default function App() {
                   card.id === currentCard.id
 
 
-                    ?autoScore
+                  ? autoScore
 
 
-                    : null;
+                  : null;
 
 
-                const scoreNum =
+              const scoreNum =
 
 
-                  autoScoreForCard != null
+                autoScoreForCard != null
 
 
-                    ?autoScoreForCard
+                  ? autoScoreForCard
 
 
-                    : quality === 5
+                  : quality === 5
 
 
-                    ?100
+                    ? 100
 
 
                     : quality === 3
 
 
-                    ?60
+                      ? 60
 
 
-                    : 20;
+                      : 20;
 
 
-                const attempts = card.totalAttempts ?? 0;
+              const attempts = card.totalAttempts ?? 0;
 
 
-                const accum = card.totalScoreAccum ?? 0;
+              const accum = card.totalScoreAccum ?? 0;
 
 
-                const best = card.bestScore ?? 0;
+              const best = card.bestScore ?? 0;
 
 
-                const perfectDays = card.perfectDays ?? [];
+              const perfectDays = card.perfectDays ?? [];
 
 
-                const newAttempts = attempts + 1;
+              const newAttempts = attempts + 1;
 
 
-                const newAccum = accum + scoreNum;
+              const newAccum = accum + scoreNum;
 
 
-                const newBest = Math.max(best, scoreNum);
+              const newBest = Math.max(best, scoreNum);
 
 
-                let updatedPerfectDays = perfectDays;
+              let updatedPerfectDays = perfectDays;
 
 
-                if (scoreNum >= 95 && !perfectDays.includes(todayKey)) {
+              if (scoreNum >= 95 && !perfectDays.includes(todayKey)) {
 
 
-                  updatedPerfectDays = [...perfectDays, todayKey];
+                updatedPerfectDays = [...perfectDays, todayKey];
 
 
-                }
+              }
 
 
-                let colorProgress = card.colorProgress ?? 0;
+              let colorProgress = card.colorProgress ?? 0;
 
 
-                let colorProgressToday = card.colorProgressToday ?? 0;
+              let colorProgressToday = card.colorProgressToday ?? 0;
 
 
-                let colorProgressDate = card.colorProgressDate ?? null;
+              let colorProgressDate = card.colorProgressDate ?? null;
 
 
-                if (colorProgressDate !== todayKey) {
+              if (colorProgressDate !== todayKey) {
 
 
-                  colorProgressToday = 0;
+                colorProgressToday = 0;
 
 
-                  colorProgressDate = todayKey;
+                colorProgressDate = todayKey;
 
 
-                }
+              }
 
 
-                const contribution = getColorContributionForMode(effectiveMode);
+              const contribution = getColorContributionForMode(effectiveMode);
 
 
-                const remainingToday = Math.max(
+              const remainingToday = Math.max(
 
 
-                  0,
+                0,
 
 
-                  COLOR_PROGRESS_DAILY_MAX - colorProgressToday
+                COLOR_PROGRESS_DAILY_MAX - colorProgressToday
 
 
-                );
+              );
 
 
-                const appliedContribution = Math.min(
+              const appliedContribution = Math.min(
 
 
-                  remainingToday,
+                remainingToday,
 
 
-                  contribution
+                contribution
 
 
-                );
+              );
 
 
-                colorProgress = Math.min(
+              colorProgress = Math.min(
 
 
-                  100,
+                100,
 
 
-                  colorProgress + appliedContribution
+                colorProgress + appliedContribution
 
 
-                );
+              );
 
 
-                colorProgressToday += appliedContribution;
+              colorProgressToday += appliedContribution;
 
 
 
 
 
-                return {
+              return {
 
 
-                  ...spacedCard,
+                ...cardWithWordStats,
 
 
-                  totalAttempts: newAttempts,
+                totalAttempts: newAttempts,
 
 
-                  totalScoreAccum: newAccum,
+                totalScoreAccum: newAccum,
 
 
-                  bestScore: newBest,
+                bestScore: newBest,
 
 
-                  perfectDays: updatedPerfectDays,
+                perfectDays: updatedPerfectDays,
 
 
-                  colorProgress,
+                colorProgress,
 
 
-                  colorProgressToday,
+                colorProgressToday,
 
 
-                  colorProgressDate,
+                colorProgressDate,
 
 
-                };
+              };
 
 
-              })()
+            })()
 
 
             : card
@@ -4486,7 +4789,7 @@ export default function App() {
       setCurrentIndex((prev) =>
 
 
-        remaining.length === 0 ?0 : Math.min(prev, remaining.length - 1)
+        remaining.length === 0 ? 0 : Math.min(prev, remaining.length - 1)
 
 
       );
@@ -4544,6 +4847,16 @@ export default function App() {
 
 
 
+  const openBinderPreview = (card) => {
+    setBinderPreviewCard(card || null);
+  };
+
+  const closeBinderPreview = () => {
+    setBinderPreviewCard(null);
+  };
+
+
+
   const handleBulkImport = () => {
 
 
@@ -4586,7 +4899,7 @@ export default function App() {
         isListDeck
 
 
-          ?"Debes pegar al menos una línea con el formato 'Concepto: elemento 1 / elemento 2 / elemento 3'."
+          ? "Debes pegar al menos una línea con el formato 'Concepto: elemento 1 / elemento 2 / elemento 3'."
 
 
           : "Debes pegar al menos una línea con el formato 1.- Pregunta / Respuesta."
@@ -4610,7 +4923,7 @@ export default function App() {
     const { newCards, ignoredCount } = isListDeck
 
 
-      ?parseBulkListQuestions(trimmed)
+      ? parseBulkListQuestions(trimmed)
 
 
       : parseBulkQuestions(trimmed);
@@ -4628,7 +4941,7 @@ export default function App() {
         isListDeck
 
 
-          ?"No se pudo importar ninguna tarjeta. Revisa el formato (usa ':' para separar el concepto de la lista y '/' para separar los elementos)."
+          ? "No se pudo importar ninguna tarjeta. Revisa el formato (usa ':' para separar el concepto de la lista y '/' para separar los elementos)."
 
 
           : "No se pudo importar ninguna tarjeta. Revisa el formato (usa una barra / para separar pregunta y respuesta)."
@@ -4658,7 +4971,7 @@ export default function App() {
         if (deck.id !== bulkTargetDeckId) return deck;
 
 
-        const existingCards = Array.isArray(deck.cards) ?deck.cards : [];
+        const existingCards = Array.isArray(deck.cards) ? deck.cards : [];
 
 
         const updatedCards =
@@ -4667,7 +4980,7 @@ export default function App() {
           bulkMergeMode === "replace"
 
 
-            ?newCards
+            ? newCards
 
 
             : [...existingCards, ...newCards];
@@ -4721,13 +5034,13 @@ export default function App() {
       `Se importaron ${newCards.length} tarjetas correctamente.` +
 
 
-        (ignoredCount > 0
+      (ignoredCount > 0
 
 
-          ?` Se ignoraron ${ignoredCount} línea(s) por no cumplir el formato.`
+        ? ` Se ignoraron ${ignoredCount} línea(s) por no cumplir el formato.`
 
 
-          : "")
+        : "")
 
 
     );
@@ -4841,7 +5154,7 @@ export default function App() {
       name: trimmedName,
 
 
-      kind: newDeckIsList ?"list" : "normal",
+      kind: newDeckIsList ? "list" : "normal",
 
 
       cards: [],
@@ -4934,16 +5247,16 @@ export default function App() {
       typeof window === "undefined"
 
 
-        ?true
+        ? true
 
 
         : window.confirm(
 
 
-            `¿Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
+          `¿Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
 
 
-          );
+        );
 
 
     if (!confirmed) return;
@@ -4967,7 +5280,7 @@ export default function App() {
     setActiveDeckId((prev) =>
 
 
-      prev === deckToDelete.id ?fallbackDeckId : prev
+      prev === deckToDelete.id ? fallbackDeckId : prev
 
 
     );
@@ -4976,7 +5289,7 @@ export default function App() {
     setBulkTargetDeckId((prev) =>
 
 
-      prev === deckToDelete.id ?fallbackDeckId : prev
+      prev === deckToDelete.id ? fallbackDeckId : prev
 
 
     );
@@ -5011,11 +5324,12 @@ export default function App() {
 
     if (!currentCard) return;
 
+    setPopupCorrectAnswer(getCardBackText(currentCard));
 
-    setShowOfficialBack(true);
-
+    setPopupNote(currentCard?.note || "");
 
     const trimmedAnswer = (writtenAnswer || "").trim();
+    rememberUserAnswerForStats(currentCard, trimmedAnswer);
 
 
     if (!trimmedAnswer) {
@@ -5042,10 +5356,10 @@ export default function App() {
     const result = computeAnswerSimilarity(
 
 
-      currentCard.back,
+      getCardBackText(currentCard),
 
 
-      trimmedAnswer.length > 0 ?trimmedAnswer : ""
+      trimmedAnswer.length > 0 ? trimmedAnswer : ""
 
 
     );
@@ -5135,68 +5449,80 @@ export default function App() {
     }
 
 
+    const recommendation = mapScoreToRecommendation(finalScore);
+
+
+    const feedback = {
+      score: finalScore,
+      keywordStats:
+        finalDetail && currentCard?.keywords?.length > 0
+          ? {
+            found: Math.round(
+              (finalDetail.keywordScoreRatio || 0) *
+              currentCard.keywords.length
+            ),
+            total: currentCard.keywords.length,
+          }
+          : null,
+      recommendation,
+    };
+
+
     setAutoScore(finalScore);
 
 
     setAutoScoreDetail(finalDetail);
 
 
-    const recommendation = mapScoreToRecommendation(finalScore);
-
-
     setAutoRecommendation(recommendation);
+    setPopupUserAnswer(trimmedAnswer);
+    setPopupKeywords(currentCard?.keywords || []);
+    setPopupFeedbackDetails(feedback);
+    setShowCorrectionPopup(true);
 
 
+    // Auto-mood and auto-grade logic disabled in favor of popup
+    /*
     if (finalScore >= 80) {
-
-
       setAnswerMood("success");
-
-
     } else if (finalScore < 40) {
-
-
       setAnswerMood("failure");
-
-
     } else {
-
-
       setAnswerMood("neutral");
-
-
     }
-
 
     if (finalScore >= 80 || (recommendation && recommendation.quality === 5)) {
-
-
       triggerSuccessGRP("written");
-
-
     }
-
 
     if (finalScore >= 95) {
-
-
       if (!hasGradedCurrent) {
-
-
         handleGrade(5);
-
-
       }
-
-
     }
-
-
+    */
   };
 
+  const handlePopupGrade = (qualityId) => {
+    let quality = 1;
+    if (qualityId === "success") quality = 5;
+    else if (qualityId === "partial") quality = 3;
 
+    handleGrade(quality);
+    setPopupSelectedGrade(qualityId);
+  };
 
-
+  const handlePopupNext = () => {
+    setShowCorrectionPopup(false);
+    setPopupSelectedGrade(null);
+    setWrittenAnswer("");
+    setPopupNote("");
+    setPopupCorrectAnswer("");
+    setPopupUserAnswer("");
+    setPopupKeywords([]);
+    setPopupFeedbackDetails(null);
+    goToNextCard();
+  };
 
   const handleChoiceClick = (option) => {
 
@@ -5210,13 +5536,20 @@ export default function App() {
     setChoiceAnswered(true);
 
 
-    setShowOfficialBack(true);
+    setPopupCorrectAnswer(getCardBackText(currentCard));
+
+    setPopupNote(currentCard?.note || "");
+    setPopupUserAnswer(option.text || "");
+    setPopupKeywords(currentCard?.keywords || []);
+    setPopupFeedbackDetails(null);
+    setPopupSelectedGrade(null);
+    setShowCorrectionPopup(true);
 
 
     if (!hasGradedCurrent) {
 
 
-      handleGrade(option.isCorrect ?5 : 1);
+      handleGrade(option.isCorrect ? 5 : 1);
 
 
     }
@@ -5567,22 +5900,22 @@ export default function App() {
     answerMood === "success"
 
 
-      ?"¡Respuesta correcta!"
+      ? "¡Respuesta correcta!"
 
 
-    : answerMood === "failure"
+      : answerMood === "failure"
 
 
-      ?"¡Sigue intentando!"
+        ? "¡Sigue intentando!"
 
 
-      : answerMood === "partial"
+        : answerMood === "partial"
 
 
-      ? "Buen intento, repásala una vez más"
+          ? "Buen intento, repásala una vez más"
 
 
-      : "Concentra tu energía";
+          : "Concentra tu energía";
 
 
 
@@ -5600,7 +5933,7 @@ export default function App() {
     const rawListItems = Array.isArray(currentCard.listItems)
 
 
-      ?currentCard.listItems
+      ? currentCard.listItems
 
 
       : [];
@@ -5609,7 +5942,7 @@ export default function App() {
     const listItems =
 
 
-      shuffledListItems.length > 0 ?shuffledListItems : rawListItems;
+      shuffledListItems.length > 0 ? shuffledListItems : rawListItems;
 
 
 
@@ -5633,15 +5966,15 @@ export default function App() {
               <div style={layoutStyles.questionText}>{currentCard.front}</div>
 
 
-                        <p
-            style={{
-              marginTop: "0.3rem",
-              color: colors.muted,
-              fontSize: "0.9rem",
-              lineHeight: 1.3,
-              textAlign: "center",
-            }}
-          ></p>
+              <p
+                style={{
+                  marginTop: "0.3rem",
+                  color: colors.muted,
+                  fontSize: "0.9rem",
+                  lineHeight: 1.3,
+                  textAlign: "center",
+                }}
+              ></p>
 
 
             </div>
@@ -5676,6 +6009,8 @@ export default function App() {
 
             .filter(Boolean);
 
+
+          rememberUserAnswerForStats(currentCard, parts.join(" | "));
 
           const result = compareListResponses(parts, expectedItems);
 
@@ -5838,7 +6173,7 @@ export default function App() {
 
 
 
-            {listFeedback && (
+            {listFeedback && !showCorrectionPopup && (
 
 
               <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
@@ -5984,244 +6319,44 @@ export default function App() {
         const handleCheckSlots = () => {
 
 
-          const officialEntries = expectedItems.map((text, officialIndex) => ({
-
-
-            officialIndex,
-
-
-            official: text,
-
-
-          }));
-
-
           const userEntries = listSlotsInputs
-
-
-            .map((text, userIndex) => ({
-
-
-              userIndex,
-
-
-              user: text || "",
-
-
-            }))
-
-
-            .filter((entry) => entry.user.trim().length > 0);
-
-
-          const pairs = [];
-
-
-          for (const o of officialEntries) {
-
-
-            for (const u of userEntries) {
-
-
-              const similarity = computeAnswerSimilarity(o.official, u.user);
-
-
-              const score = similarity?.score ?? 0;
-
-
-              pairs.push({
-
-
-                officialIndex: o.officialIndex,
-
-
-                official: o.official,
-
-
-                userIndex: u.userIndex,
-
-
-                user: u.user,
-
-
-                score,
-
-
-              });
-
-
-            }
-
-
-          }
-
-
-          pairs.sort((a, b) => (b.score || 0) - (a.score || 0));
-
-
-          const usedOfficial = new Set();
-
-
-          const usedUser = new Set();
-
-
-          const matches = [];
-
-
-          for (const pair of pairs) {
-
-
-            if (usedOfficial.has(pair.officialIndex)) continue;
-
-
-            if (usedUser.has(pair.userIndex)) continue;
-
-
-            matches.push({
-
-
-              ...pair,
-
-
-              correct: (pair.score ?? 0) >= 80,
-
-
-            });
-
-
-            usedOfficial.add(pair.officialIndex);
-
-
-            usedUser.add(pair.userIndex);
-
-
-          }
-
-
-          const correctCount = matches.filter((m) => m.correct).length;
-
-
-          const totalExpected = expectedItems.length;
-
-
-          const scorePercent =
-
-
-            totalExpected > 0
-
-
-              ?Math.round((correctCount / totalExpected) * 100)
-
-
-              : 0;
-
-
-          const globalScore =
-
-
-            matches.length > 0
-
-
-              ?Math.round(
-
-
-                  matches.reduce((acc, m) => acc + (m.score || 0), 0) /
-
-
-                    Math.max(matches.length, 1)
-
-
-                )
-
-
-              : 0;
-
-
-          const missing = officialEntries
-
-
-            .filter(
-
-
-              (entry) =>
-
-
-                !matches.some(
-
-
-                  (m) =>
-
-
-                    m.officialIndex === entry.officialIndex && (m.score ?? 0) >= 80
-
-
-                )
-
-
-            )
-
-
-            .map((entry) => entry.official);
-
-
-          const extra = userEntries
-
-
-            .filter(
-
-
-              (entry) =>
-
-
-                !matches.some(
-
-
-                  (m) =>
-
-
-                    m.userIndex === entry.userIndex && (m.score ?? 0) >= 80
-
-
-                )
-
-
-            )
-
-
-            .map((entry) => entry.user);
-
-
-          const result = {
-
-
-            matches,
-
-
-            correctCount,
-
-
-            totalExpected,
-
-
-            scorePercent,
-
-
-            globalScore,
-
-
-            missing,
-
-
-            extra,
-
-
-          };
+            .map((text) => text || "")
+            .filter((text) => text.trim().length > 0);
+
+          rememberUserAnswerForStats(currentCard, userEntries.join(", "));
+
+          const result = compareListAnswers(expectedItems, userEntries);
+
+          const matches = result.correct.map((official, idx) => ({
+            officialIndex: idx,
+            official,
+            userIndex: idx,
+            user: userEntries[idx] || official,
+            score: result.scorePercent,
+          }));
 
 
           setListFeedback(result);
 
 
           setListSlotsChecked(true);
+
+          setPopupCorrectAnswer(
+            `Aciertos: ${result.correctCount} de ${result.totalExpected} (${result.scorePercent}%)\n` +
+            (result.missing.length > 0
+              ? `Correctos que no ingresaste: ${result.missing.join(", ")}`
+              : "Seleccionaste todos los correctos")
+          );
+          setPopupNote(currentCard?.note || "");
+          setPopupUserAnswer(userEntries.join(", "));
+          setPopupKeywords([]);
+          setPopupFeedbackDetails({
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          });
+          setPopupSelectedGrade(null);
+          setShowCorrectionPopup(true);
 
 
         };
@@ -6279,15 +6414,15 @@ export default function App() {
                     slotStyle = {
                       ...slotStyle,
                       borderColor: isAcceptable
-                        ?"#16a34a"
+                        ? "#16a34a"
                         : isAlmost
-                        ?"#f59e0b"
-                        : "#dc2626",
+                          ? "#f59e0b"
+                          : "#dc2626",
                       backgroundColor: isAcceptable
-                        ?"#ecfdf3"
+                        ? "#ecfdf3"
                         : isAlmost
-                        ?"#fffbeb"
-                        : "#fef2f2",
+                          ? "#fffbeb"
+                          : "#fef2f2",
                     };
                   }
 
@@ -6568,8 +6703,8 @@ export default function App() {
                               {match.correct
                                 ? " · aceptable"
                                 : match.score >= 40
-                                ? " · casi"
-                                : " · bajo"})
+                                  ? " · casi"
+                                  : " · bajo"})
                             </span>
                           </li>
                         ))}
@@ -6602,7 +6737,7 @@ export default function App() {
         const optionsToShow =
 
 
-          mixedOptions.length > 0 ?mixedOptions : expectedItems;
+          mixedOptions.length > 0 ? mixedOptions : expectedItems;
 
 
         const normalizedExpectedSet = new Set(
@@ -6653,6 +6788,8 @@ export default function App() {
           const selectedArray = Array.from(mixedSelected);
 
 
+          rememberUserAnswerForStats(currentCard, selectedArray.join(", "));
+
           const result = compareListAnswers(expectedItems, selectedArray);
 
 
@@ -6660,6 +6797,24 @@ export default function App() {
 
 
           setMixedChecked(true);
+
+          const correctText = `Aciertos: ${result.correctCount} de ${result.totalExpected} (${result.scorePercent}%)`;
+          const missingText =
+            result.missing.length > 0
+              ? `Correctos que no seleccionaste: ${result.missing.join(", ")}`
+              : "Seleccionaste todos los correctos";
+
+          setPopupCorrectAnswer(`${correctText}\n${missingText}`);
+          setPopupNote(currentCard?.note || "");
+          setPopupUserAnswer(selectedArray.join(", "));
+          setPopupKeywords([]);
+          setPopupFeedbackDetails({
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          });
+          setPopupSelectedGrade(null);
+          setShowCorrectionPopup(true);
 
 
         };
@@ -6689,10 +6844,17 @@ export default function App() {
             </div>
 
 
-            <div style={{ marginBottom: "0.75rem" }}>
+            <div
+              style={{
+                marginBottom: "0.75rem",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+                gap: "0.6rem",
+              }}
+            >
 
 
-              {optionsToShow.length === 0 ?(
+              {optionsToShow.length === 0 ? (
 
 
                 <p style={{ color: colors.muted }}>
@@ -6722,13 +6884,10 @@ export default function App() {
                   let rowStyle = {
 
 
-                    padding: "0.4rem 0.6rem",
+                    padding: "0.6rem 0.7rem",
 
 
                     borderRadius: "10px",
-
-
-                    marginBottom: "0.35rem",
 
 
                     border: `1px solid ${colors.border}`,
@@ -6749,7 +6908,7 @@ export default function App() {
                   };
 
 
-                  if (mixedChecked) {
+                    if (mixedChecked) {
 
 
                     if (isActuallyCorrect && isSelected) {
@@ -7175,7 +7334,7 @@ export default function App() {
               <p>
 
 
-                {writtenAnswer && writtenAnswer.trim().length > 0 ?(
+                {writtenAnswer && writtenAnswer.trim().length > 0 ? (
 
 
                   writtenAnswer
@@ -7196,7 +7355,7 @@ export default function App() {
               <h4>Respuesta oficial (palabras coincidentes marcadas)</h4>
 
 
-              <p>{highlightMatches(currentCard.back, writtenAnswer)}</p>
+              <p>{highlightMatches(getCardBackText(currentCard), writtenAnswer)}</p>
 
 
               {autoScore != null && autoScoreDetail && (
@@ -7394,61 +7553,70 @@ export default function App() {
         );
 
 
-    } else {
+      } else {
 
 
         const { segments, gaps } = parseCloze(clozeTemplate);
 
 
-      const handleClozeCorrection = () => {
+        const handleClozeCorrection = () => {
 
 
-        setClozeChecked(true);
+          setClozeChecked(true);
+          const userCombined = (clozeInputs || []).join(" | ");
+          rememberUserAnswerForStats(currentCard, userCombined);
+          setPopupCorrectAnswer(getCardBackText(currentCard));
+          setPopupNote(currentCard?.note || "");
+          setPopupUserAnswer(userCombined);
+          setPopupKeywords(currentCard?.keywords || []);
+          setPopupFeedbackDetails(null);
+          setPopupSelectedGrade(null);
+          setShowCorrectionPopup(true);
 
 
-        const allCorrect = gaps.every((gap, index) => {
+          const allCorrect = gaps.every((gap, index) => {
 
 
-          const user = clozeInputs[index] || "";
+            const user = clozeInputs[index] || "";
 
 
-          return normalizeForCompare(user) === normalizeForCompare(gap);
+            return normalizeForCompare(user) === normalizeForCompare(gap);
 
 
-        });
+          });
 
 
-        if (allCorrect) {
+          if (allCorrect) {
 
 
-          triggerSuccessGRP("cloze");
+            triggerSuccessGRP("cloze");
 
 
-        }
+          }
 
 
-      };
+        };
 
 
-      modeContent = (
+        modeContent = (
 
 
-        <div>
+          <div>
 
 
-          <div style={questionBoxStyle}>
+            <div style={questionBoxStyle}>
 
 
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+              <div style={layoutStyles.questionText}>{currentCard.front}</div>
 
 
-            <p style={layoutStyles.helperText}>
+              <p style={layoutStyles.helperText}>
 
 
-              Rellena cada espacio y pulsa en "Corregir" para autoevaluarte.
+                Rellena cada espacio y pulsa en "Corregir" para autoevaluarte.
 
 
-            </p>
+              </p>
 
 
             </div>
@@ -7529,10 +7697,10 @@ export default function App() {
                         ...inputStyle,
 
 
-                        borderColor: correct ?"#16a34a" : "#dc2626",
+                        borderColor: correct ? "#16a34a" : "#dc2626",
 
 
-                        backgroundColor: correct ?"#ecfdf3" : "#fef2f2",
+                        backgroundColor: correct ? "#ecfdf3" : "#fef2f2",
 
 
                       };
@@ -7676,7 +7844,7 @@ export default function App() {
                               style={{
 
 
-                                color: correct ?"#0f9d58" : "#dc2626",
+                                color: correct ? "#0f9d58" : "#dc2626",
 
 
                                 fontWeight: 600,
@@ -7688,7 +7856,7 @@ export default function App() {
                             >
 
 
-                              {correct ?"Correcto" : "Incorrecto"}
+                              {correct ? "Correcto" : "Incorrecto"}
 
 
                             </span>{" "}
@@ -7748,259 +7916,247 @@ export default function App() {
       }
 
 
-  } else if (effectiveMode === "choice") {
+    } else if (effectiveMode === "choice") {
 
 
-    if (cards.length < 3) {
+      if (cards.length < 3) {
 
 
-      modeContent = (
+        modeContent = (
 
 
-        <div>
+          <div>
 
 
-          <div style={questionBoxStyle}>
+            <div style={questionBoxStyle}>
 
 
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+              <div style={layoutStyles.questionText}>{currentCard.front}</div>
 
 
-          </div>
+            </div>
 
 
-          <div style={warningCardStyle}>
+            <div style={warningCardStyle}>
 
 
-            Necesitas al menos 3 tarjetas en el mazo para usar el modo de selección múltiple.
+              Necesitas al menos 3 tarjetas en el mazo para usar el modo de selección múltiple.
 
 
-          </div>
-
-
-        </div>
-
-
-      );
-
-
-    } else if (choiceOptions.length < 3) {
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            </div>
 
 
           </div>
 
 
-          <div style={warningCardStyle}>
+        );
 
 
-            No se pudieron generar opciones por ahora. Revisa tu mazo e inténtalo nuevamente.
+      } else if (choiceOptions.length < 3) {
 
 
-          </div>
+        modeContent = (
 
 
-        </div>
+          <div>
 
 
-      );
+            <div style={questionBoxStyle}>
 
 
-    } else {
+              <div style={layoutStyles.questionText}>{currentCard.front}</div>
 
 
-      modeContent = (
+            </div>
 
 
-        <div>
+            <div style={warningCardStyle}>
 
 
-          <div style={questionBoxStyle}>
+              No se pudieron generar opciones por ahora. Revisa tu mazo e inténtalo nuevamente.
 
 
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Elige la respuesta correcta entre las 3 opciones.
-
-
-            </p>
+            </div>
 
 
           </div>
 
 
-          <div style={choiceOptionsGridStyle}>
+        );
 
 
-            {choiceOptions.map((opt, index) => {
+      } else {
 
 
-              const isSelected = choiceSelectedId === opt.id;
+        modeContent = (
 
 
-              const isCorrect = opt.isCorrect;
+          <div>
 
 
-              const hasAnswered = choiceAnswered;
+            <div style={questionBoxStyle}>
 
 
-              let borderColor = colors.border;
+              <div style={layoutStyles.questionText}>{currentCard.front}</div>
 
 
-              let background = "#fff";
+              <p style={layoutStyles.helperText}>
 
 
-              let boxShadow = "0 10px 18px rgba(15, 23, 42, 0.06)";
+                Elige la respuesta correcta entre las 3 opciones.
+
+
+              </p>
+
+
+            </div>
+
+
+            <div style={choiceOptionsGridStyle}>
+
+
+              {choiceOptions.map((opt, index) => {
+
+
+                const isSelected = choiceSelectedId === opt.id;
+
+
+                const isCorrect = opt.isCorrect;
+
+
+                const hasAnswered = choiceAnswered;
+
+
+                let borderColor = colors.border;
+
+
+                let background =
+
+
+                  "linear-gradient(145deg, rgba(255,255,255,0.94), rgba(237,242,255,0.92))";
+
+
+                let boxShadow = "0 14px 26px rgba(15, 23, 42, 0.08)";
 
 
 
 
 
-              if (isSelected && !hasAnswered) {
+                if (isSelected && !hasAnswered) {
 
 
-                borderColor = colors.primary;
+                  borderColor = colors.primary;
 
 
-                boxShadow = "0 12px 20px rgba(99, 102, 241, 0.3)";
+                  boxShadow = "0 16px 26px rgba(37, 99, 235, 0.28)";
 
 
-              }
+                  background =
 
 
-
-
-
-              if (hasAnswered) {
-
-
-                if (isCorrect && isSelected) {
-
-
-                  borderColor = "#16a34a";
-
-
-                  background = "#ecfdf3";
-
-
-                  boxShadow = "0 12px 20px rgba(22, 163, 74, 0.35)";
-
-
-                } else if (!isCorrect && isSelected) {
-
-
-                  borderColor = "#dc2626";
-
-
-                  background = "#fef2f2";
-
-
-                  boxShadow = "0 12px 20px rgba(220, 38, 38, 0.25)";
-
-
-                } else if (isCorrect) {
-
-
-                  borderColor = "#16a34a";
-
-
-                  background = "#f0fdf4";
+                    "linear-gradient(145deg, rgba(37,99,235,0.08), rgba(34,211,238,0.08))";
 
 
                 }
 
 
-              }
+
+
+
+                if (hasAnswered) {
+
+
+                  if (isCorrect && isSelected) {
+
+
+                    borderColor = "#16a34a";
+
+
+                    background = "#ecfdf3";
+
+
+                    boxShadow = "0 12px 20px rgba(22, 163, 74, 0.35)";
+
+
+                  } else if (!isCorrect && isSelected) {
+
+
+                    borderColor = "#dc2626";
+
+
+                    background = "#fef2f2";
+
+
+                    boxShadow = "0 12px 20px rgba(220, 38, 38, 0.25)";
+
+
+                  } else if (isCorrect) {
+
+
+                    borderColor = "#16a34a";
+
+
+                    background = "#f0fdf4";
+
+
+                  }
+
+
+                }
 
 
 
 
 
-              return (
-
-
-                <div
-
-
-                  key={`${opt.id}-${index}`}
-
-
-                  style={{
-
-
-                    ...choiceOptionStyle,
-
-
-                    border: `1px solid ${borderColor}`,
-
-
-                    background,
-
-
-                    boxShadow,
-
-
-                    cursor: hasAnswered ?"default" : "pointer",
-
-
-                    transform:
-
-
-                      isSelected && !hasAnswered ?"translateY(-2px)" : "translateY(0)",
-
-
-                    pointerEvents: hasAnswered ?"none" : "auto",
-
-
-                  }}
-
-
-                  onClick={() => {
-
-
-                    if (!hasAnswered) {
-
-
-                      handleChoiceClick(opt);
-
-
-                    }
-
-
-                  }}
-
-
-                >
+                return (
 
 
                   <div
 
 
+                    key={`${opt.id}-${index}`}
+
+
                     style={{
 
 
-                      fontSize: "0.8rem",
+                      ...choiceOptionStyle,
 
 
-                      color: colors.muted,
+                      border: `1px solid ${borderColor}`,
 
 
-                      marginBottom: "0.35rem",
+                      background,
+
+
+                      boxShadow,
+
+
+                      cursor: hasAnswered ? "default" : "pointer",
+
+
+                      transform:
+
+
+                        isSelected && !hasAnswered ? "translateY(-2px)" : "translateY(0)",
+
+
+                      pointerEvents: hasAnswered ? "none" : "auto",
+
+
+                    }}
+
+
+                    onClick={() => {
+
+
+                      if (!hasAnswered) {
+
+
+                        handleChoiceClick(opt);
+
+
+                      }
 
 
                     }}
@@ -8009,49 +8165,19 @@ export default function App() {
                   >
 
 
-                    Opción {index + 1}
-
-
-                  </div>
-
-
-                  <div style={{ fontSize: "0.95rem", color: colors.text }}>
-
-
-                    {opt.text}
-
-
-                  </div>
-
-
-                  {choiceAnswered && isSelected && isCorrect && (
-
-
                     <div
 
 
                       style={{
 
 
-                        marginTop: "0.4rem",
-
-
                         fontSize: "0.8rem",
 
 
-                        color: "#16a34a",
+                        color: colors.muted,
 
 
-                        fontWeight: 600,
-
-
-                        display: "flex",
-
-
-                        alignItems: "center",
-
-
-                        gap: "0.35rem",
+                        marginBottom: "0.35rem",
 
 
                       }}
@@ -8060,37 +8186,49 @@ export default function App() {
                     >
 
 
-                      <span
+                      Opción {index + 1}
+
+
+                    </div>
+
+
+                    <div style={{ fontSize: "0.95rem", color: colors.text }}>
+
+
+                      {opt.text}
+
+
+                    </div>
+
+
+                    {choiceAnswered && isSelected && isCorrect && (
+
+
+                      <div
 
 
                         style={{
 
 
-                          width: "18px",
+                          marginTop: "0.4rem",
 
 
-                          height: "18px",
+                          fontSize: "0.8rem",
 
 
-                          borderRadius: "50%",
+                          color: "#16a34a",
 
 
-                          backgroundColor: "#16a34a",
+                          fontWeight: 600,
 
 
-                          color: "#fff",
-
-
-                          display: "inline-flex",
+                          display: "flex",
 
 
                           alignItems: "center",
 
 
-                          justifyContent: "center",
-
-
-                          fontSize: "0.7rem",
+                          gap: "0.35rem",
 
 
                         }}
@@ -8099,94 +8237,133 @@ export default function App() {
                       >
 
 
-                        ?
+                        <span
 
 
-                      </span>
+                          style={{
 
 
-                      ¡Correcto!
+                            width: "18px",
 
 
-                    </div>
+                            height: "18px",
 
 
-                  )}
+                            borderRadius: "50%",
 
 
-                </div>
+                            backgroundColor: "#16a34a",
 
 
-              );
+                            color: "#fff",
 
 
-            })}
+                            display: "inline-flex",
 
 
-          </div>
+                            alignItems: "center",
 
 
-          {choiceAnswered && (
+                            justifyContent: "center",
 
 
-            <div style={feedbackCardStyle}>
+                            fontSize: "0.7rem",
 
 
-              {choiceOptions.find((opt) => opt.id === choiceSelectedId)?.isCorrect ?(
+                          }}
 
 
-                <>
+                        >
 
 
-                  <h4 style={{ marginTop: 0 }}>?¡Correcto!</h4>
+                          ?
 
 
-                  <p>Esta es la definición oficial:</p>
+                        </span>
 
 
-                </>
+                        ¡Correcto!
 
 
-              ) : (
+                      </div>
 
 
-                <>
+                    )}
 
 
-                  <h4 style={{ marginTop: 0 }}>?No es la correcta.</h4>
+                  </div>
 
 
-                  <p>Revisa la definición oficial:</p>
+                );
 
 
-                </>
-
-
-              )}
-
-
-              <p>{getCardBackText(currentCard) || "Sin respuesta disponible."}</p>
+              })}
 
 
             </div>
 
 
-          )}
+            {choiceAnswered && (
 
 
-        </div>
+              <div style={feedbackCardStyle}>
 
 
-      );
+                {choiceOptions.find((opt) => opt.id === choiceSelectedId)?.isCorrect ? (
 
 
-    }
+                  <>
 
 
-  } else if (effectiveMode === "initials") {
+                    <h4 style={{ marginTop: 0 }}>?¡Correcto!</h4>
 
 
-      const hint = buildInitialsHint(currentCard.back);
+                    <p>Esta es la definición oficial:</p>
+
+
+                  </>
+
+
+                ) : (
+
+
+                  <>
+
+
+                    <h4 style={{ marginTop: 0 }}>?No es la correcta.</h4>
+
+
+                    <p>Revisa la definición oficial:</p>
+
+
+                  </>
+
+
+                )}
+
+
+                <p>{getCardBackText(currentCard) || "Sin respuesta disponible."}</p>
+
+
+              </div>
+
+
+            )}
+
+
+          </div>
+
+
+        );
+
+
+      }
+
+
+    } else if (effectiveMode === "initials") {
+
+
+      const hint = buildInitialsHint(getCardBackText(currentCard));
 
 
       modeContent = (
@@ -8256,7 +8433,7 @@ export default function App() {
 
 
               >
-          </p>
+              </p>
 
 
             )}
@@ -8343,7 +8520,7 @@ export default function App() {
               <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
 
 
-              <p>{currentCard.back}</p>
+              <p>{getCardBackText(currentCard)}</p>
 
 
               {renderEvaluationButtonsStandard()}
@@ -8418,7 +8595,7 @@ export default function App() {
               <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
 
 
-              <p>{currentCard.back}</p>
+              <p>{getCardBackText(currentCard)}</p>
 
 
               {renderEvaluationButtonsMental()}
@@ -8826,7 +9003,7 @@ export default function App() {
                         reorderChecked && chunk.id !== reorderAnswer[index]?.id
 
 
-                          ?"1px solid #dc2626"
+                          ? "1px solid #dc2626"
 
 
                           : `1px solid ${colors.border}`,
@@ -8838,7 +9015,7 @@ export default function App() {
                         reorderChecked && chunk.id === reorderAnswer[index]?.id
 
 
-                          ?"#dcfce7"
+                          ? "#dcfce7"
 
 
                           : "#fff",
@@ -8988,7 +9165,7 @@ export default function App() {
               <h4 style={{ marginTop: 0 }}>
 
 
-                {isSuccess ?"¡Orden perfecto!" : "Revisa el orden"}
+                {isSuccess ? "¡Orden perfecto!" : "Revisa el orden"}
 
 
               </h4>
@@ -9000,7 +9177,7 @@ export default function App() {
                 {isSuccess
 
 
-                  ?"Los fragmentos coinciden con la secuencia original."
+                  ? "Los fragmentos coinciden con la secuencia original."
 
 
                   : "Puedes comparar con la secuencia correcta y ajustar."}
@@ -9132,236 +9309,92 @@ export default function App() {
       <div style={layoutStyles.board}>
 
 
-                <header
-
-
+        <header
           style={{
-
-
             marginBottom: "0.85rem",
-
-
             paddingBottom: "0.35rem",
-
-
             borderBottom: `1px solid ${colors.border}`,
-
-
-          }}
-
-
-        >
-
-
-          <p
-
-
-            style={{
-
-
-              fontSize: "0.75rem",
-
-
-              letterSpacing: "0.12em",
-
-
-              textTransform: "uppercase",
-
-
-              color: colors.muted,
-
-
-              marginBottom: "0.2rem",
-
-
-            }}
-
-
-          >
-
-
-            <span
-
-
-              style={{
-
-
-                display: "inline-flex",
-
-
-                alignItems: "center",
-
-
-                gap: "0.35rem",
-
-
-              }}
-
-
-            >
-
-
-              <BookOpen size={16} />
-
-
-              Tablero de estudio
-
-
-            </span>
-
-
-          </p>
-
-
-          <h1
-
-
-            style={{
-
-
-              fontSize: "1.5rem",
-
-
-              color: colors.text,
-
-
-              margin: 0,
-
-
-              lineHeight: 1.2,
-
-
-            }}
-
-
-          >
-
-
-            GLEPMORY</h1>
-
-          <p
-            style={{
-              marginTop: "0.3rem",
-              color: colors.muted,
-              fontSize: "0.9rem",
-              lineHeight: 1.3,
-              textAlign: "center",
-            }}
-          ></p>
-
-
-        </header>
-
-
-
-
-
-        <div
-
-
-          style={{
-
-
             display: "flex",
-
-
-            gap: "0.75rem",
-
-
-            marginBottom: "1.5rem",
-
-
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
             flexWrap: "wrap",
-
-
           }}
-
-
         >
+          <div>
+            <p
+              style={{
+                fontSize: "0.75rem",
+                letterSpacing: "0.12em",
+                textTransform: "uppercase",
+                color: colors.muted,
+                marginBottom: "0.2rem",
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.35rem",
+                }}
+              >
+                <BookOpen size={16} />
+                Tablero de estudio
+              </span>
+            </p>
 
+            <h1
+              style={{
+                fontSize: "1.5rem",
+                color: colors.text,
+                margin: 0,
+                lineHeight: 1.2,
+              }}
+            >
+              GLEPMORY
+            </h1>
+          </div>
 
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "study" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("study")}
-
-
+          <div
+            style={{
+              display: "flex",
+              gap: "0.6rem",
+              alignItems: "center",
+              flexWrap: "wrap",
+              marginLeft: "auto",
+            }}
           >
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "study" ? "primary" : "secondary")}
+              onClick={() => setView("study")}
+            >
+              <BookOpen size={18} />
+              Estudio
+            </button>
 
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "bank" ? "primary" : "secondary")}
+              onClick={() => setView("bank")}
+            >
+              <Database size={18} />
+              Base de preguntas
+            </button>
 
-            <BookOpen size={18} />
-
-
-            Estudio
-
-
-          </button>
-
-
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "bank" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("bank")}
-
-
-          >
-
-
-            <Database size={18} />
-
-
-            Base de preguntas
-
-
-          </button>
-
-
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "binder" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("binder")}
-
-
-          >
-
-
-            <Layers3 size={18} />
-
-
-            Card Binder
-
-
-          </button>
-
-
-        </div>
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "binder" ? "primary" : "secondary")}
+              onClick={() => setView("binder")}
+            >
+              <Layers3 size={18} />
+              Card Binder
+            </button>
+          </div>
+        </header>
 
 
 
@@ -9369,2177 +9402,477 @@ export default function App() {
 
         {view === "study" && (
 
-
           <>
-
-
-            <section style={{ marginBottom: "0.9rem" }}>
-
-
-              <div
-                style={{
-                  ...layoutStyles.sectionTitle,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.5rem",
-                }}
-              >
-                <span>Barra de controles</span>
-                {isMobile && (
-                  <button
-                    className="study-btn secondary"
-                    style={{ ...getButtonStyle("secondary"), padding: "0.35rem 0.75rem", fontSize: "0.85rem" }}
-                    onClick={() => setControlsOpen((prev) => !prev)}
-                  >
-                    {controlsOpen ? "Ocultar" : "Mostrar"}
-                  </button>
-                )}
-              </div>
-
-
-              {(!isMobile || controlsOpen) && (
-              <div style={layoutStyles.controlsBar}>
-
-
-                <div style={controlCardStyle}>
-
-
-                  <div style={controlLabelStyle}>Mazo</div>
-
-
-                  <select
-
-
-                    value={activeDeckId}
-
-
-                    onChange={(e) => setActiveDeckId(e.target.value)}
-
-
-                    style={selectStyle}
-
-
-                  >
-
-
-                    {decks.map((deck) => (
-
-
-                      <option key={deck.id} value={deck.id}>
-
-
-                        {deck.name} {deck.kind === "list" ?"· [Lista]" : ""}
-
-
-                      </option>
-
-
-                    ))}
-
-
-                  </select>
-
-
-                </div>
-
-
-
-
-
-                <div style={controlCardStyle}>
-
-
-                  <div style={controlLabelStyle}>Modo de estudio</div>
-
-
-                  <select
-
-
-                    value={mode}
-
-
-                    onChange={(e) =>
-
-
-                      setMode(/** @type {StudyModeId} */ (e.target.value))
-
-
-                    }
-
-
-                    style={selectStyle}
-
-
-                  >
-
-
-                    {modeOptions.map((studyMode) => (
-
-
-                      <option key={studyMode.id} value={studyMode.id}>
-
-
-                        {studyMode.label}
-
-
-                      </option>
-
-
-                    ))}
-
-
-                  </select>
-
-
-                </div>
-
-
-              </div>
-              )}
-
-
-            </section>
-
-
-
-
-
-            <section style={layoutStyles.summaryCard}>
-
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: "0.4rem",
-                  gap: "0.5rem",
-                }}
-              >
-                <span style={{ fontWeight: 700, color: colors.text }}>
-                  Resumen de sesión
-                </span>
-                {isMobile && (
-                  <button
-                    className="study-btn secondary"
-                    style={{
-                      ...getButtonStyle("secondary"),
-                      padding: "0.35rem 0.75rem",
-                      fontSize: "0.85rem",
-                    }}
-                    onClick={() => setTabsOpen((prev) => !prev)}
-                  >
-                    {tabsOpen ? "Ocultar" : "Mostrar"}
-                  </button>
-                )}
-              </div>
-
-
-              {(!isMobile || tabsOpen) && (
-                <>
-                  <div
-
-
-                    style={{
-
-
-                      display: "flex",
-
-
-                      flexWrap: "wrap",
-
-
-                      gap: "0.75rem",
-
-
-                    }}
-
-
-                  >
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas estudiadas hoy</span>
-
-
-                      <span style={summaryStatValueStyle}>{studiedToday}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas vencidas para hoy</span>
-
-
-                      <span style={summaryStatValueStyle}>{dueCount}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
-
-
-                      <span style={summaryStatValueStyle}>{cards.length}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Modo seleccionado</span>
-
-
-                      <span
-
-
-                        style={{
-
-
-                          ...summaryStatValueStyle,
-
-
-                          fontSize: "1.15rem",
-
-
-                          color: colors.primaryDark,
-
-
-                        }}
-
-
-                      >
-
-
-                        {getModeLabel(mode)}
-
-
-                      </span>
-
-
-                      {mode === "random" && currentRandomMode && (
-
-
-                        <span
-
-
-                          style={{
-
-
-                            fontSize: "0.68rem",
-
-
-                            color: colors.muted,
-
-
-                          }}
-
-
-                        >
-
-
-                          Esta tarjeta se muestra como {getModeLabel(effectiveMode)}
-
-
-                        </span>
-
-
-                      )}
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  {studiedToday >= 10 && (
-
-
-                    <div
-
-
-                      style={{
-
-
-                        marginTop: "0.5rem",
-
-
-                        display: "inline-flex",
-
-
-                        alignItems: "center",
-
-
-                        gap: "0.3rem",
-
-
-                        color: colors.primaryDark,
-
-
-                        fontSize: "0.85rem",
-
-
-                        fontWeight: 600,
-
-
-                      }}
-
-
-                    >
-
-
-                      <Flame size={14} />
-
-
-                      <span>Racha de estudio activa</span>
-
-
-                    </div>
-
-
-                  )}
-
-
-                  <div style={{ marginTop: "0.6rem" }}>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.7rem",
-
-
-                        color: colors.muted,
-
-
-                        marginBottom: "0.2rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      Progreso frente a tarjetas vencidas hoy
-
-
-                    </div>
-
-
-                    <div style={progressTrackStyle}>
-
-
-                      <motion.div
-
-
-                        style={progressFillStyle}
-
-
-                        animate={{ width: `${Math.round(progressRatio * 100)}%` }}
-
-
-                        transition={{ duration: 0.35, ease: "easeOut" }}
-
-
-                      />
-
-
-                    </div>
-
-
-                  </div>
-                </>
-              )}
-
-
-            </section>
-
-
-
-
-
-            <section style={{ marginBottom: "1.5rem" }}>
-
-
-              <div style={layoutStyles.sectionTitle}>Tarjeta actual</div>
-
-
-              <motion.div
-
-
-                style={{
-
-
-                  ...layoutStyles.studyCard,
-
-
-                  display: "flex",
-
-
-                  gap: "1.5rem",
-
-
-                  alignItems: "flex-start",
-
-
-                  flexWrap: "wrap",
-
-
-                  position: "relative",
-
-
-                }}
-
-
-                key={currentCard ?currentCard.id : "no-card"}
-
-
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-
-
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-
-
-                transition={{ duration: 0.25, ease: "easeOut" }}
-
-
-              >
-
-
-                <AnimatePresence>
-
-
-                  {showSuccessGRP && (
-
-
-                    <SuccessGRP mode={lastSuccessMode} />
-
-
-                  )}
-
-
-                </AnimatePresence>
-
-
-                <div style={{ flex: "1 1 320px", minWidth: "0" }}>
-
-
-                  <div style={layoutStyles.cardHeader}>
-
-
-                    <div style={{ flex: "1 1 260px" }}>
-
-
-                      <div
-
-
-                        style={{
-
-
-                          fontSize: "0.85rem",
-
-
-                          color: colors.muted,
-
-
-                          marginBottom: "0.35rem",
-
-
-                        }}
-
-
-                      >
-
-
-                        Tarjeta {currentIndex + 1} / {cards.length}
-
-
-                      </div>
-
-
-                      {currentCard &&
-
-
-                        currentCard.tags &&
-
-
-                        currentCard.tags.length > 0 && (
-
-
-                          <div>
-
-
-                            {currentCard.tags.map((tag, index) => (
-
-
-                              <span key={`${tag}-${index}`} style={chipStyle}>
-
-
-                                {tag}
-
-
-                              </span>
-
-
-                            ))}
-
-
-                          </div>
-
-
-                        )}
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        flex: "1 1 360px",
-
-
-                        display: "none",
-
-
-                        gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-
-
-                        gap: "0.75rem",
-
-
-                        justifyContent: "flex-end",
-
-
-                      }}
-
-
-                    >
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Próxima revisión
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard
-
-
-                            ?new Date(currentCard.nextReview).toLocaleDateString(
-
-
-                                "es-CL"
-
-
-                              )
-
-
-                            : "Sin fecha"}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Intervalo
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.intervalDays : 0} día(s)
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          EF
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.easeFactor.toFixed(2) : "0.00"}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Repeticiones
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.repetitions : 0}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{ 
-
-
-                        flex: "1 1 520px", 
-
-
-                        display: "flex", 
-
-
-                        flexDirection: "column", 
-
-
-                        alignItems: "stretch", 
-
-
-                        justifyContent: "flex-start", 
-
-
-                        gap: "0.35rem", 
-
-
-                        minWidth: "170px", 
-
-                        width: "100%",
-
-                      }} 
-
-
-                    > 
-
-
-                      <div
-
-
-                        style={{
-
-
-                          width: "100%",
-
-
-                          height: "250px",
-
-
-                          borderRadius: "12px",
-
-
-                          overflow: "hidden",
-
-
-                          backgroundColor: "#0f172a0f",
-
-
-                          display: "flex",
-
-
-                          alignItems: "center",
-
-
-                          justifyContent: "center",
-
-
-                        }}
-
-
-                      >
-
-
-                        <img
-
-
-                          src={reactionGifSrc}
-
-
-                          alt={
-
-
-                            answerMood === "success"
-
-
-                              ?"Celebración por respuesta correcta"
-
-
-                              : answerMood === "failure"
-
-
-                              ?"¡Ánimo tras un error!"
-
-
-                              : "Estado neutral mientras respondes"
-
-
-                          }
-
-
-                          style={{
-
-
-                            width: "100%",
-
-
-                            height: "100%",
-
-
-                            objectFit: "contain",
-
-
-                          }}
-
-
-                        />
-
-
-                      </div>
-
-
-                      <div
-
-
-                        style={{
-
-
-                          fontSize: "0.8rem",
-
-
-                          color:
-
-
-                            answerMood === "success"
-
-
-                              ?"#16a34a"
-
-
-                              : answerMood === "failure"
-
-
-                              ?"#dc2626"
-
-
-                              : colors.muted,
-
-
-                          fontWeight: 600,
-
-
-                          textAlign: "center",
-
-
-                        }}
-
-
-                      >
-
-
-                        {reactionMessage}
-
-
-                      </div>
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  {modeContent}
-
-
-                </div>
-
-
-
-
-
-                <div style={miniBinderContainerStyle}>
-
-
-                  <div
-
-
-                    style={{
-
-
-                      paddingBottom: "0.35rem",
-
-
-                      borderBottom: "1px solid rgba(226,232,240,0.08)",
-
-
-                    }}
-
-
-                  >
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.78rem",
-
-
-                        textTransform: "uppercase",
-
-
-                        letterSpacing: "0.08em",
-
-
-                        color: "#f8fafc",
-
-
-                        fontWeight: 700,
-
-
-                      }}
-
-
-                    >
-
-
-                      Progreso en el mazo
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.7rem",
-
-
-                        color: "rgba(226,232,240,0.7)",
-
-
-                      }}
-
-
-                    >
-
-
-                      Vista estilo álbum
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  <div style={miniBinderGridStyle}>
-
-
-                    {(() => {
-
-
-                      const maxSlots = Math.min(cards.length, 15);
-
-
-                      const total = cards.length;
-
-
-                      const extra = Math.max(0, total - maxSlots);
-
-
-                      const displayCards = cards.slice(0, maxSlots);
-
-
-
-
-
-                      return displayCards.map((card, index) => {
-
-
-                        const seen = seenCardIds.has(card.id);
-
-
-                        const quality = cardQualities[card.id];
-
-
-                        const isCurrent =
-
-
-                          currentCard && card.id === currentCard.id;
-
-
-                        const isOverflowSlot = extra > 0 && index === maxSlots - 1;
-
-
-                        let bgColor;
-
-
-                        if (isOverflowSlot) {
-
-
-                          bgColor = "linear-gradient(135deg, #111827, #020617)";
-
-
-                        } else if (quality === 5) {
-
-
-                          bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
-
-
-                        } else if (quality === 3) {
-
-
-                          bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
-
-
-                        } else if (quality === 1) {
-
-
-                          bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
-
-
-                        } else if (seen) {
-
-
-                          bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
-
-
-                        } else {
-
-
-                          bgColor = "#f3f4f6";
-
-
-                        }
-
-
-
-
-
-                        return (
-
-
-                          <div key={card.id} style={miniBinderCardStyle}>
-
-
-                            <div
-
-
-                              style={{
-
-
-                                ...miniBinderCardInnerStyle,
-
-
-                                background: bgColor,
-
-
-                                boxShadow:
-
-
-                                  !isOverflowSlot && isCurrent
-
-
-                                    ?"0 0 0 2px rgba(59,130,246,0.8)"
-
-
-                                    : "none",
-
-
-                                display: "flex",
-
-
-                                alignItems: "center",
-
-
-                                justifyContent: "center",
-
-
-                                fontSize: "0.75rem",
-
-
-                                color: isOverflowSlot ?"#e5e7eb" : "transparent",
-
-
-                                fontWeight: 700,
-
-
-                              }}
-
-
-                            >
-
-
-                              {isOverflowSlot ?`+${extra}` : ""}
-
-
-                            </div>
-
-
-                          </div>
-
-
-                        );
-
-
-                      });
-
-
-                    })()}
-
-
-                  </div>
-
-
-                  <div
-
-
-                    style={{
-
-
-                      fontSize: "0.75rem",
-
-
-                      color: colors.muted,
-
-
-                      textAlign: "center",
-
-
-                    }}
-
-
-                  >
-
-
-                    {seenCardIds.size} / {cards.length} cartas vistas en esta sesión.
-
-
-                  </div>
-
-
-                </div>
-
-
-              </motion.div>
-
-
-            </section>
-
-
-
-
-
             <div
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.75rem",
-                flexWrap: "wrap",
+                display: "grid",
+                gridTemplateColumns: isMobile ? "1fr" : "1.7fr 1fr",
+                gap: "1rem",
+                alignItems: "stretch",
               }}
             >
-
-
-              {inDefectiveRound && (
-
-
-                <div
-
-
+              <div>
+                <section
                   style={{
-
-
-                    display: "inline-flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    background:
-
-
-                      "linear-gradient(135deg, rgba(248,113,113,0.2), rgba(234,179,8,0.18))",
-
-
-                    color: "#fefce8",
-
-
-                    padding: "0.35rem 0.65rem",
-
-
-                    borderRadius: "999px",
-
-
-                    fontSize: "0.85rem",
-
-
-                    fontWeight: 700,
-
-
-                    border: "1px solid rgba(251,191,36,0.5)",
-
-
+                    ...layoutStyles.studyCard,
+                    height: "100%",
+                    display: "flex",
+                    flexDirection: "column",
                   }}
-
-
                 >
+                  <div style={layoutStyles.sectionTitle}>Tarjeta actual</div>
+                  {currentCard ? (
+                    <>
+                      <div
+                        style={{
+                          color: colors.muted,
+                          marginBottom: "0.4rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Tarjeta {currentIndex + 1} / {studyCardsLength}
+                      </div>
+                      {reactionGifSrc && (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            gap: "0.5rem",
+                            marginBottom: "1rem",
+                            padding: "0.75rem 0.9rem",
+                            borderRadius: "16px",
+                            background: "#f8fafc",
+                            border: `1px solid ${colors.border}`,
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: "100%",
+                              maxWidth: "520px",
+                              aspectRatio: "16 / 9",
+                              borderRadius: "18px",
+                              overflow: "hidden",
+                              background: "#0f172a",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              boxShadow: "0 12px 30px rgba(15,23,42,0.2)",
+                            }}
+                          >
+                            <img
+                              src={`${assetBase}${reactionGifSrc}`}
+                              alt="Reaccion"
+                              style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+                        {modeContent}
+                      </div>
+                    </>
+                  ) : (
+                    <p style={{ color: colors.muted }}>
+                      No hay tarjetas en este mazo. Importa nuevas tarjetas o elige otro mazo.
+                    </p>
+                  )}
+                </section>
+              </div>
 
-
-                  <Flame size={16} />
-
-
-                  Ronda de defectuosas
-
-
-                </div>
-
-
-              )}
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  gap: "0.5rem",
-
-
-                  alignItems: "center",
-
-
-                  marginLeft: "auto",
-
-
-                  flexWrap: "wrap",
-
-
-                }}
-
-
-              >
-
-
-                {hasCompletedRound && (
-
-
-                  <motion.button
-
-
-                    className="study-btn secondary"
-
-
-                    style={getButtonStyle("secondary", !hasDefectiveCards)}
-
-
-                    onClick={handleRepeatDefective}
-
-
-                    whileTap={{ scale: 0.95 }}
-
-
-                    disabled={!hasDefectiveCards}
-
-
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+                <section style={layoutStyles.studyCard}>
+                  <div
+                    style={{
+                      ...layoutStyles.sectionTitle,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.5rem",
+                    }}
                   >
+                    <span>Barra de controles</span>
+                    {isMobile && (
+                      <button
+                        className="study-btn secondary"
+                        style={{ ...getButtonStyle("secondary"), padding: "0.35rem 0.75rem", fontSize: "0.85rem" }}
+                        onClick={() => setControlsOpen((prev) => !prev)}
+                      >
+                        {controlsOpen ? "Ocultar" : "Mostrar"}
+                      </button>
+                    )}
+                  </div>
 
+                  {(!isMobile || controlsOpen) && (
+                    <div style={layoutStyles.controlsBar}>
+                      <div style={controlCardStyle}>
+                        <div style={controlLabelStyle}>Mazo</div>
+                        <select
+                          value={activeDeckId}
+                          onChange={(e) => setActiveDeckId(e.target.value)}
+                          style={selectStyle}
+                        >
+                          {decks.map((deck) => (
+                            <option key={deck.id} value={deck.id}>
+                              {deck.name} {deck.kind === "list" ? "?? [Lista]" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                    <RotateCcw size={18} />
+                      <div style={controlCardStyle}>
+                        <div style={controlLabelStyle}>Modo de estudio</div>
+                        <select
+                          value={mode}
+                          onChange={(e) =>
+                            setMode(/** @type {StudyModeId} */(e.target.value))
+                          }
+                          style={selectStyle}
+                        >
+                          {modeOptions.map((studyMode) => (
+                            <option key={studyMode.id} value={studyMode.id}>
+                              {studyMode.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </section>
 
+                <section style={layoutStyles.summaryCard}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+                    <div style={summaryStatItemStyle}>
+                      <span style={summaryStatLabelStyle}>Tarjetas estudiadas hoy</span>
+                      <span style={summaryStatValueStyle}>{studiedToday}</span>
+                    </div>
+                    <div style={summaryStatItemStyle}>
+                      <span style={summaryStatLabelStyle}>Vencidas hoy</span>
+                      <span style={summaryStatValueStyle}>{dueCount}</span>
+                    </div>
+                    <div style={summaryStatItemStyle}>
+                      <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
+                      <span style={summaryStatValueStyle}>{cards.length}</span>
+                    </div>
+                    <div style={summaryStatItemStyle}>
+                      <span style={summaryStatLabelStyle}>Modo seleccionado</span>
+                      <span
+                        style={{
+                          ...summaryStatValueStyle,
+                          fontSize: "1.05rem",
+                          color: colors.primaryDark,
+                        }}
+                      >
+                        {getModeLabel(effectiveMode)}
+                      </span>
+                    </div>
+                  </div>
+                </section>
 
-                    Repetir defectuosas
+                <section style={{ ...layoutStyles.studyCard, background: "#0b1224", color: "#e5e7eb" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "0.65rem",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "0.8rem", opacity: 0.8 }}>Progreso en el mazo</div>
+                      <div style={{ fontSize: "0.7rem", opacity: 0.7 }}>Vista estilo Album</div>
+                    </div>
+                  </div>
 
+                  <div style={miniBinderGridStyle}>
+                    {(() => {
+                      const maxSlots = Math.min(cards.length, 30);
+                      const displayCards = cards.slice(0, maxSlots);
+                      const extra = Math.max(0, cards.length - maxSlots);
 
-                  </motion.button>
+                      return displayCards.map((card, index) => {
+                        const seen = seenCardIds.has(card.id);
+                        const quality = cardQualities[card.id];
+                        const isCurrent = currentCard && card.id === currentCard.id;
+                        const isOverflowSlot = extra > 0 && index === maxSlots - 1;
+                        let bgColor;
+                        if (isOverflowSlot) {
+                          bgColor = "linear-gradient(135deg, #111827, #020617)";
+                        } else if (quality === 5) {
+                          bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
+                        } else if (quality === 3) {
+                          bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
+                        } else if (quality === 1) {
+                          bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
+                        } else if (seen) {
+                          bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
+                        } else {
+                          bgColor = "#1f2937";
+                        }
 
-
-                )}
-
-
-                <motion.button
-
-
-                  className="study-btn primary"
-
-
-                  style={getButtonStyle("primary")}
-
-
-                  onClick={goToNextCard}
-
-
-                  whileTap={{ scale: 0.95 }}
-
-
-                >
-
-
-                  <Play size={18} />
-
-
-                  Siguiente tarjeta
-
-
-                </motion.button>
-
-
+                        return (
+                          <div key={card.id} style={miniBinderCardStyle}>
+                            <div
+                              style={{
+                                ...miniBinderCardInnerStyle,
+                                background: bgColor,
+                                boxShadow: !isOverflowSlot && isCurrent
+                                  ? "0 0 0 2px rgba(167,139,250,0.9)"
+                                  : "none",
+                                color: isOverflowSlot ? "#e5e7eb" : "transparent",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontWeight: 700,
+                              }}
+                            >
+                              {isOverflowSlot ? `+${extra}` : ""}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" }}>
+                    <button
+                      type="button"
+                      className="study-btn primary"
+                      style={{ ...getButtonStyle("primary"), padding: "0.7rem 1rem" }}
+                      onClick={goToNextCard}
+                    >
+                      Siguiente tarjeta
+                    </button>
+                  </div>
+                </section>
               </div>
-
-
             </div>
-
-
-            {defectiveMessage && (
-
-
-              <div
-
-
-                style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  color: colors.muted,
-
-
-                  fontSize: "0.9rem",
-
-
-                }}
-
-
-              >
-
-
-                {defectiveMessage}
-
-
-              </div>
-
-
-            )}
-
 
           </>
 
-
         )}
-
-
-
-
-
         {view === "bank" && (
-
-
           <section style={layoutStyles.studyCard}>
-
-
             <div style={layoutStyles.sectionTitle}>Ingreso de cuestionarios</div>
 
-
             <h2
-
-
               style={{
-
-
                 margin: 0,
-
-
                 marginBottom: "0.5rem",
-
-
                 fontSize: "1.4rem",
-
-
                 color: colors.text,
-
-
               }}
-
-
             >
-
-
               Carga masiva de preguntas y respuestas
-
-
             </h2>
 
-
-
-
-
             <p
-
-
               style={{
-
-
                 color: colors.muted,
-
-
                 marginBottom: "1rem",
-
-
                 fontSize: "0.95rem",
-
-
               }}
-
-
             >
-
-
-              {isListTarget ?(
-
-
+              {isListTarget ? (
                 <>
-
-
-                  En modo <strong>MAZO LISTA</strong>, pega una lista por línea en el siguiente formato:
-
-
+                  En modo <strong>MAZO LISTA</strong>, pega una lista por l?nea en el siguiente formato:
                   <br />
-
-
                   <code>
-
-
-                    Modos de adquirir el dominio: Ocupación / Tradición / Prescripción / Accesión / Ley
-
-
+                    Modos de adquirir el dominio: Ocupaci?n / Tradici?n / Prescripci?n / Accesi?n / Ley
                   </code>
-
-
                   <br />
-
-
-                  También puedes incluir numeración:
-
-
+                  Tambi?n puedes incluir numeraci?n:
                   <br />
-
-
                   <code>
-
-
-                    1.- Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / ...
-
-
+                    1.- Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitaci?n / ...
                   </code>
-
-
                 </>
-
-
               ) : (
-
-
                 <>
-
-
-                  Pega tu listado de preguntas en el siguiente formato, una por línea:
-
-
+                  Pega tu listado de preguntas en el siguiente formato, una por l?nea:
                   <br />
-
-
                   <code>
-
-
-                    1.- Definición de arrendamiento / El arrendamiento es un contrato...
-
-
+                    1.- Definici?n de arrendamiento / El arrendamiento es un contrato...
                   </code>
-
-
                 </>
-
-
               )}
+              <br />
+              <span style={{ color: colors.textLight }}>
+                Puedes agregar notas escribiendo "#" al final de la l?nea; todo lo que siga se mostrar? en los pop ups pero no se eval?a como respuesta.
+              </span>
+              Pulsa una carta para ver su pregunta, respuesta, nota y estadisticas.
 
 
             </p>
 
-
-
-
-
             <div
-
-
               style={{
-
-
                 marginBottom: "1.25rem",
-
-
                 paddingBottom: "1rem",
-
-
                 borderBottom: `1px dashed ${colors.border}`,
-
-
               }}
-
-
             >
-
-
               <div style={{ marginBottom: "0.5rem" }}>
-
-
                 <span style={{ fontWeight: 600, color: colors.text }}>
-
-
                   Crear nuevo mazo
-
-
                 </span>
-
-
                 <span
-
-
                   style={{
-
-
                     fontSize: "0.85rem",
-
-
                     color: colors.muted,
-
-
                     marginLeft: "0.5rem",
-
-
                   }}
-
-
                 >
-
-
                   (por ejemplo: "Arrendamiento", "Obligaciones", "Derecho Real
-
-
                   de Prenda")
-
-
                 </span>
-
-
               </div>
-
 
               <div
-
-
                 style={{
-
-
                   display: "flex",
-
-
                   flexWrap: "wrap",
-
-
                   gap: "0.5rem",
-
-
                   alignItems: "center",
-
-
                 }}
-
-
               >
-
-
                 <input
-
-
                   type="text"
-
-
                   value={newDeckName}
-
-
                   onChange={(e) => setNewDeckName(e.target.value)}
-
-
                   style={{ ...textInputStyle, maxWidth: "260px" }}
-
-
                   placeholder="Nombre del nuevo mazo"
-
-
                 />
-
-
                 <label
-
-
                   style={{
-
-
                     display: "inline-flex",
-
-
                     alignItems: "center",
-
-
                     gap: "0.25rem",
-
-
                     fontSize: "0.85rem",
-
-
                     color: colors.muted,
-
-
                   }}
-
-
                 >
-
-
                   <input
-
-
                     type="checkbox"
-
-
                     checked={newDeckIsList}
-
-
                     onChange={(e) => setNewDeckIsList(e.target.checked)}
-
-
                   />
-
-
                   Mazo de listas (MAZO LISTA)
-
-
                 </label>
-
-
                 <button
-
-
                   type="button"
-
-
                   className="study-btn primary"
-
-
                   style={getButtonStyle("primary")}
-
-
                   onClick={handleCreateDeck}
-
-
                 >
-
-
                   Crear mazo
-
-
                 </button>
-
-
               </div>
-
 
               {deckError && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    color: "#dc2626",
-
-
-                    marginTop: "0.35rem",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  {deckError}
-
-
-                </p>
-
-
+                <p style={{ color: "#dc2626", marginTop: "0.25rem" }}>{deckError}</p>
               )}
-
 
               {deckMessage && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    color: "#16a34a",
-
-
-                    marginTop: "0.35rem",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
+                <p style={{ color: "#16a34a", marginTop: "0.25rem" }}>
                   {deckMessage}
-
-
                 </p>
-
-
               )}
-
-
             </div>
-
-
-
-
-
-            <div style={{ marginBottom: "1rem" }}>
-
-
-              <label style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Mazo de destino
-
-
-              </label>
-
-
-              <div
-
-
-                style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.5rem",
-
-
-                  alignItems: "center",
-
-
-                }}
-
-
-              >
-
-
-                <select
-
-
-                  value={bulkTargetDeckId}
-
-
-                  onChange={(e) => setBulkTargetDeckId(e.target.value)}
-
-
-                  style={{ ...selectStyle, minWidth: "220px" }}
-
-
-                >
-
-
-                  {decks.map((deck) => (
-
-
-                    <option key={deck.id} value={deck.id}>
-
-
-                      {deck.name} {deck.kind === "list" ?"· [Lista]" : ""}
-
-
-                    </option>
-
-
-                  ))}
-
-
-                </select>
-
-
-                <button
-
-
-                  type="button"
-
-
-                  className="study-btn secondary"
-
-
-                  style={getButtonStyle("secondary", decks.length <= 1)}
-
-
-                  onClick={handleDeleteDeck}
-
-
-                  disabled={decks.length <= 1}
-
-
-                >
-
-
-                  Eliminar mazo
-
-
-                </button>
-
-
-              </div>
-
-
-            </div>
-
-
-
-
 
             <div
-
-
               style={{
-
-
-                marginBottom: "1rem",
-
-
-                padding: "0.75rem 1rem",
-
-
-                border: `1px solid ${colors.border}`,
-
-
-                borderRadius: "12px",
-
-
-                backgroundColor: "#f8fafc",
-
-
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                gap: "1rem",
               }}
-
-
             >
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Modo de importación
-
-
+              <div>
+                <label style={{ fontWeight: 600, color: colors.text }}>
+                  Selecciona el mazo de destino
+                </label>
+                <select
+                  value={bulkTargetDeckId}
+                  onChange={(e) => setBulkTargetDeckId(e.target.value)}
+                  style={selectStyle}
+                >
+                  {decks.map((deck) => (
+                    <option key={deck.id} value={deck.id}>
+                      {deck.name} {deck.kind === "list" ? "?? [Lista]" : ""}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-
-              <div
-
-
-                style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.75rem",
-
-
-                }}
-
-
-              >
-
-
-                <label
-
-
-                  style={{
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    fontSize: "0.95rem",
-
-
-                    color: colors.text,
-
-
-                  }}
-
-
-                >
-
-
-                  <input
-
-
-                    type="radio"
-
-
-                    name="bulk-merge-mode"
-
-
-                    value="append"
-
-
-                    checked={bulkMergeMode === "append"}
-
-
-                    onChange={(e) => setBulkMergeMode(e.target.value)}
-
-
-                  />
-
-
-                  Añadir al final del mazo
-
-
+              <div>
+                <label style={{ fontWeight: 600, color: colors.text }}>
+                  Modo de fusi?n
                 </label>
-
-
-                <label
-
-
-                  style={{
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    fontSize: "0.95rem",
-
-
-                    color: colors.text,
-
-
-                  }}
-
-
+                <select
+                  value={bulkMergeMode}
+                  onChange={(e) => setBulkMergeMode(e.target.value)}
+                  style={selectStyle}
                 >
-
-
-                  <input
-
-
-                    type="radio"
-
-
-                    name="bulk-merge-mode"
-
-
-                    value="replace"
-
-
-                    checked={bulkMergeMode === "replace"}
-
-
-                    onChange={(e) => setBulkMergeMode(e.target.value)}
-
-
-                  />
-
-
-                  Sobrescribir mazo
-
-
-                </label>
-
-
+                  <option value="append">Anexar (no borrar cartas existentes)</option>
+                  <option value="replace">Reemplazar (sobrescribir mazo)</option>
+                </select>
+                {bulkMergeMode === "replace" && (
+                  <p
+                    style={{
+                      color: "#dc2626",
+                      fontSize: "0.85rem",
+                      marginTop: "0.35rem",
+                    }}
+                  >
+                    ??Esta opci?n eliminar? las tarjetas actuales del mazo
+                    seleccionado y las reemplazar? por las nuevas.
+                  </p>
+                )}
               </div>
-
-
-              {bulkMergeMode === "replace" && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    marginTop: "0.5rem",
-
-
-                    fontSize: "0.85rem",
-
-
-                    color: "#b45309",
-
-
-                  }}
-
-
-                >
-
-
-                  ?Esta opción eliminará las tarjetas actuales del mazo
-
-
-                  seleccionado y las reemplazará por las nuevas.
-
-
-                </p>
-
-
-              )}
-
-
             </div>
-
-
-
-
 
             <div>
-
-
               <label style={{ fontWeight: 600, color: colors.text }}>
-
-
                 Pegado del cuestionario
-
-
               </label>
-
-
               <textarea
-
-
                 value={bulkQuestionsText}
-
-
                 onChange={(e) => setBulkQuestionsText(e.target.value)}
-
-
                 style={{ ...textAreaStyle, minHeight: "200px" }}
-
-
                 placeholder={
-
-
                   isListTarget
-
-
-                    ?"Ejemplo:\nModos de adquirir el dominio: Ocupación / Tradición / Prescripción / Accesión / Ley\nDerechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / Servidumbres / Prenda / Hipoteca"
-
-
-                    : "Ejemplo:\n1.- Definición de arrendamiento / El arrendamiento es un contrato en que...\n2.- Elementos esenciales / La condición resolutoria tácita permite...\n"
-
-
+                    ? `Ejemplo:
+Modos de adquirir el dominio: Ocupacion / Tradicion / Prescripcion / Accesion / Ley
+Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Servidumbres / Prenda / Hipoteca # Nota opcional sobre esta lista`
+                    : `Ejemplo:
+1.- Definicion de arrendamiento / El arrendamiento es un contrato en que...
+2.- Elementos esenciales / La condicion resolutoria tacita permite...
+3.- Responsabilidad / Juicio normativo en que se atribuye la obligacion de reparar a un sujeto por danio # Esta definicion viene del manual
+`
                 }
-
-
               />
-
-
             </div>
-
-
-
-
 
             <div style={{ marginTop: "1rem" }}>
-
-
               <button
-
-
                 type="button"
-
-
                 className="study-btn primary"
-
-
                 style={getButtonStyle("primary")}
-
-
                 onClick={handleBulkImport}
-
-
               >
-
-
                 Procesar cuestionario e importar tarjetas
-
-
               </button>
-
-
             </div>
 
-
-
-
-
             {bulkError && (
-
-
               <p style={{ color: "#dc2626", marginTop: "0.5rem" }}>{bulkError}</p>
-
-
             )}
-
-
             {bulkMessage && (
-
-
               <p style={{ color: "#16a34a", marginTop: "0.5rem" }}>
-
-
                 {bulkMessage}
-
-
               </p>
-
-
             )}
-
-
           </section>
-
-
         )}
-
 
 
 
@@ -11577,7 +9910,7 @@ export default function App() {
             >
 
 
-              {activeDeck ?activeDeck.name : "Sin mazo"}
+              {activeDeck ? activeDeck.name : "Sin mazo"}
 
 
             </h2>
@@ -11622,7 +9955,7 @@ export default function App() {
             {activeDeck && activeDeck.cards.length > 0 && (() => {
 
 
-              const pages = chunkCards(activeDeck.cards, 12);
+              const pages = chunkCards(activeDeck.cards, 60);
 
 
               const pageIndex = Math.min(binderPage, pages.length - 1);
@@ -11638,6 +9971,52 @@ export default function App() {
 
 
                 <>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+                      gap: "0.6rem",
+                      marginBottom: "0.75rem",
+                      background: "linear-gradient(135deg, rgba(59,130,246,0.08), rgba(99,102,241,0.08))",
+                      border: `1px solid ${colors.border}`,
+                      borderRadius: "12px",
+                      padding: "0.75rem 0.9rem",
+                    }}
+                  >
+                    <div style={{ color: colors.muted }}>
+                      <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                        Estudiadas hoy
+                      </div>
+                      <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
+                        {studiedToday}
+                      </div>
+                    </div>
+                    <div style={{ color: colors.muted }}>
+                      <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                        Vencidas hoy
+                      </div>
+                      <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1.1rem" }}>
+                        {dueCount}
+                      </div>
+                    </div>
+                    <div style={{ color: colors.muted }}>
+                      <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                        Tarjetas en mazo
+                      </div>
+                      <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
+                        {cards.length}
+                      </div>
+                    </div>
+                    <div style={{ color: colors.muted }}>
+                      <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                        Modo actual
+                      </div>
+                      <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1rem" }}>
+                        {getModeLabel(effectiveMode)}
+                      </div>
+                    </div>
+                  </div>
 
 
                   <div
@@ -11673,27 +10052,15 @@ export default function App() {
                   >
 
 
-                    <div
-
-
-                      style={{
-
-
-                        display: "grid",
-
-
-                        gridTemplateColumns: isMobile
-                          ? "repeat(2, minmax(0, 1fr))"
-                          : "repeat(3, minmax(0, 1fr))",
-
-
-                        gap: isMobile ? "0.75rem" : "1rem",
-
-
-                      }}
-
-
-                    >
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: isMobile
+                        ? "repeat(3, minmax(0, 1fr))"
+                        : "repeat(auto-fill, minmax(120px, 1fr))",
+                      gap: isMobile ? "0.6rem" : "0.75rem",
+                    }}
+                  >
 
 
                       {pageCards.map((card) => {
@@ -11741,16 +10108,16 @@ export default function App() {
                           rarity === "legendary"
 
 
-                            ?"linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
+                            ? "linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
 
 
                             : rarity === "epic"
 
 
-                            ?"linear-gradient(135deg, rgba(229,231,235,0.9), rgba(148,163,184,0.9))"
+                              ? "linear-gradient(135deg, rgba(229,231,235,0.9), rgba(148,163,184,0.9))"
 
 
-                            : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
+                              : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
 
 
                         const outerGlow =
@@ -11759,22 +10126,22 @@ export default function App() {
                           rarity === "legendary"
 
 
-                            ?"0 0 18px rgba(250,204,21,0.6)"
+                            ? "0 0 18px rgba(250,204,21,0.6)"
 
 
                             : rarity === "epic"
 
 
-                            ?"0 0 16px rgba(148,163,184,0.45)"
+                              ? "0 0 16px rgba(148,163,184,0.45)"
 
 
-                            : "0 12px 24px rgba(0,0,0,0.9)";
+                              : "0 12px 24px rgba(0,0,0,0.9)";
 
 
                         const finalShadow = isCurrentCard
 
 
-                          ?`${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)`
+                          ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)`
 
 
                           : outerGlow;
@@ -11793,29 +10160,14 @@ export default function App() {
 
 
                             style={{
-
-
                               position: "relative",
-
-
                               width: "100%",
-
-
-                              paddingTop: isMobile ? "180%" : "140%",
-
-
-                              borderRadius: "18px",
-
-
+                              paddingTop: isMobile ? "95%" : "90%",
+                              borderRadius: "12px",
                               background: rarityFrame,
-
-
                               boxShadow: finalShadow,
-
-
                               overflow: "hidden",
-
-
+                              cursor: "pointer",
                             }}
 
 
@@ -11824,53 +10176,63 @@ export default function App() {
 
                             transition={{ type: "spring", stiffness: 220, damping: 18 }}
 
+                            onClick={() => openBinderPreview(card)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                openBinderPreview(card);
+                              }
+                            }}
+
 
                           >
 
 
-                              <div
+                            <div
 
 
-                                style={{
+                              style={{
 
 
-                                  position: "absolute",
+                                position: "absolute",
 
 
-                                  inset: "6px",
+                                inset: "6px",
 
 
-                                  borderRadius: "14px",
+                                borderRadius: "14px",
 
 
-                                  background:
+                                background:
 
 
-                                    "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
+                                  "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
 
 
-                                  padding: "4px",
+                                padding: "4px",
 
 
-                                  display: "flex",
+                                display: "flex",
 
 
-                                  flexDirection: "column",
+                                flexDirection: "column",
 
 
-                                  justifyContent: "space-between",
+                                justifyContent: "space-between",
 
 
-                                  boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
+                                boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
 
 
-                                  overflow: "hidden",
+                                overflow: "hidden",
 
 
-                                }}
+                              }}
 
 
-                              >
+                            >
 
 
                               <div
@@ -11975,7 +10337,7 @@ export default function App() {
                                     "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(251,191,36,0) 75%)",
 
 
-                                  opacity: rarity === "legendary" ?0.7 : 0.35,
+                                  opacity: rarity === "legendary" ? 0.7 : 0.35,
 
 
                                   pointerEvents: "none",
@@ -12035,130 +10397,7 @@ export default function App() {
                               </div>
 
 
-                              {animalImage && (
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    position: "absolute",
-
-
-                                    bottom: "8px",
-
-
-                                    left: "8px",
-
-
-                                    width: "48px",
-
-
-                                    height: "48px",
-
-
-                                    borderRadius: "16px",
-
-
-                                    backgroundColor: "rgba(255,255,255,0.25)",
-
-
-                                    border: "1px solid rgba(255,255,255,0.5)",
-
-
-                                    boxShadow: "0 10px 18px rgba(15,23,42,0.4)",
-
-
-                                    overflow: "hidden",
-
-
-                                    backdropFilter: "blur(4px)",
-
-
-                                    zIndex: 2,
-
-
-                                  }}
-
-
-                                >
-
-
-                                  <img
-
-
-                                    src={animalImage}
-
-
-                                    alt="Sticker"
-
-
-                                    style={{
-
-
-                                      width: "100%",
-
-
-                                      height: "100%",
-
-
-                                      objectFit: "cover",
-
-
-                                    }}
-
-
-                                  />
-
-
-                                </div>
-
-
-                              )}
-
-
-                              {animalImage && (
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    position: "absolute",
-
-
-                                    inset: 0,
-
-
-                                    backgroundImage: `url(${animalImage})`,
-
-
-                                    backgroundSize: "cover",
-
-
-                                    backgroundPosition: "center",
-
-
-                                    filter: "blur(6px)",
-
-
-                                    opacity: 0.35,
-
-
-                                    transform: "scale(1.1)",
-
-
-                                  }}
-
-
-                                />
-
-
-                              )}
+                              {/* stickers removidos */}
 
 
                               <div
@@ -12364,7 +10603,7 @@ export default function App() {
                                   >
 
 
-                                    {rarity === "legendary" ?"DORADA" : "PLATEADA"}
+                                    {rarity === "legendary" ? "DORADA" : "PLATEADA"}
 
 
                                   </div>
@@ -12593,11 +10832,36 @@ export default function App() {
 
 
       </div>
-
-
+      {binderPreviewCard && (
+        <BinderCardModal
+          card={binderPreviewCard}
+          onClose={closeBinderPreview}
+          averageScore={binderAverageScore}
+          wordSummary={binderWordSummary}
+        />
+      )}
+      <CorrectionPopup
+        isOpen={showCorrectionPopup}
+        correctAnswer={popupCorrectAnswer}
+        userAnswer={popupUserAnswer}
+        note={popupNote}
+        onGrade={handlePopupGrade}
+        onNext={handlePopupNext}
+        onClose={() => {
+          setShowCorrectionPopup(false);
+          setPopupSelectedGrade(null);
+          setPopupCorrectAnswer("");
+          setPopupUserAnswer("");
+          setPopupKeywords([]);
+          setPopupFeedbackDetails(null);
+          setPopupNote("");
+        }}
+        selectedGrade={popupSelectedGrade}
+        keywords={popupKeywords}
+        feedbackDetails={popupFeedbackDetails}
+        reactionGifSrc={`${assetBase}${reactionGifSrc}`}
+      />
     </div>
-
-
   );
 
 

@@ -1,0 +1,502 @@
+﻿import React from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { CheckCircle2, AlertCircle, XCircle } from "lucide-react";
+import { colors, buttonStyles } from "./theme";
+
+const overlayStyle = {
+  position: "fixed",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  backgroundColor: "rgba(6, 12, 34, 0.6)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  zIndex: 1000,
+  backdropFilter: "blur(10px)",
+  padding: "1.25rem",
+};
+
+const popupStyle = {
+  background:
+    "linear-gradient(145deg, rgba(255,255,255,0.96), rgba(237,242,255,0.94))",
+  borderRadius: "24px",
+  padding: "2rem",
+  position: "relative",
+  width: "90%",
+  maxWidth: "600px",
+  maxHeight: "90vh",
+  overflowY: "auto",
+  boxShadow: "0 30px 70px rgba(15, 23, 42, 0.16)",
+  textAlign: "center",
+  border: `1px solid rgba(217, 226, 255, 0.95)`,
+};
+
+const titleStyle = {
+  fontSize: "1.5rem",
+  fontWeight: "700",
+  color: colors.primaryDark,
+  letterSpacing: "0.02em",
+  marginBottom: "1rem",
+};
+
+const answerBoxStyle = {
+  backgroundColor: "rgba(245, 247, 255, 0.9)",
+  padding: "1rem",
+  borderRadius: "12px",
+  marginBottom: "1rem",
+  textAlign: "left",
+  border: `1px solid ${colors.border}`,
+};
+
+const labelStyle = {
+  fontSize: "0.875rem",
+  color: colors.textLight,
+  marginBottom: "0.5rem",
+  display: "block",
+  fontWeight: "600",
+};
+
+const textStyle = {
+  fontSize: "1rem",
+  color: colors.text,
+  lineHeight: "1.5",
+};
+
+const statsContainerStyle = {
+  display: "flex",
+  justifyContent: "space-around",
+  marginBottom: "1.5rem",
+  padding: "1rem",
+  background:
+    "linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(34, 211, 238, 0.08))",
+  borderRadius: "14px",
+  border: `1px solid rgba(217, 226, 255, 0.95)`,
+};
+
+const statItemStyle = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+};
+
+const statValueStyle = {
+  fontSize: "1.25rem",
+  fontWeight: "700",
+  color: colors.primary,
+};
+
+const statLabelStyle = {
+  fontSize: "0.8rem",
+  color: colors.textLight,
+};
+
+const buttonContainerStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+  gap: "1rem",
+  marginTop: "1.5rem",
+};
+
+const footerActionsStyle = {
+  marginTop: "1.5rem",
+  display: "flex",
+  justifyContent: "flex-end",
+  alignItems: "center",
+  gap: "0.75rem",
+  flexWrap: "wrap",
+};
+
+const hintStyle = {
+  fontSize: "0.9rem",
+  color: colors.textLight,
+};
+
+const gifBadgeStyle = {
+  position: "absolute",
+  top: "14px",
+  right: "14px",
+  width: "90px",
+  maxWidth: "22vw",
+  aspectRatio: "4 / 3",
+  borderRadius: "12px",
+  overflow: "hidden",
+  boxShadow: "0 14px 28px rgba(15, 23, 42, 0.2)",
+  border: "1px solid rgba(217, 226, 255, 0.95)",
+  backgroundColor: "#0b1224",
+};
+
+const gifImageStyle = {
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+};
+
+const noteButtonStyle = {
+  position: "absolute",
+  left: "1.25rem",
+  bottom: "1.25rem",
+  padding: "0.55rem 0.9rem",
+  borderRadius: "10px",
+  border: `1px solid ${colors.border}`,
+  background:
+    "linear-gradient(135deg, rgba(14,165,233,0.16), rgba(59,130,246,0.18))",
+  color: colors.text,
+  fontWeight: 700,
+  fontSize: "0.9rem",
+  cursor: "pointer",
+  boxShadow: "0 10px 18px rgba(15,23,42,0.12)",
+};
+
+const noteModalOverlayStyle = {
+  position: "fixed",
+  inset: 0,
+  backgroundColor: "rgba(6, 12, 34, 0.55)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  zIndex: 1200,
+  padding: "1rem",
+};
+
+const noteModalStyle = {
+  width: "90%",
+  maxWidth: "520px",
+  maxHeight: "80vh",
+  background:
+    "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(237,242,255,0.95))",
+  borderRadius: "18px",
+  padding: "1.25rem 1.35rem",
+  border: `1px solid ${colors.border}`,
+  boxShadow: "0 26px 60px rgba(15,23,42,0.2)",
+  overflow: "hidden",
+  position: "relative",
+};
+
+const noteBoxStyle = {
+  backgroundColor: "rgba(15, 23, 42, 0.04)",
+  padding: "1rem",
+  borderRadius: "12px",
+  textAlign: "left",
+  border: `1px solid ${colors.border}`,
+  maxHeight: "60vh",
+  overflowY: "auto",
+};
+
+const noteTitleStyle = {
+  fontSize: "1.05rem",
+  fontWeight: 800,
+  color: colors.primaryDark,
+  margin: 0,
+  marginBottom: "0.75rem",
+};
+
+const noteCloseStyle = {
+  position: "absolute",
+  top: "0.6rem",
+  right: "0.6rem",
+  cursor: "pointer",
+  fontWeight: 700,
+  color: colors.textLight,
+  border: "none",
+  background: "transparent",
+  padding: "0.25rem 0.4rem",
+};
+
+const normalizeWord = (str) =>
+  str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "");
+
+const CorrectionPopup = ({
+  isOpen,
+  correctAnswer,
+  userAnswer,
+  onGrade,
+  onNext,
+  onClose,
+  feedbackDetails,
+  selectedGrade,
+  keywords = [],
+  reactionGifSrc,
+  note,
+}) => {
+  const [showNoteModal, setShowNoteModal] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      setShowNoteModal(false);
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const { score, keywordStats, recommendation } = feedbackDetails || {};
+  const hasFeedback = typeof score === "number";
+  const canGoNext = typeof onNext === "function";
+  const nextDisabled = !selectedGrade;
+
+  const renderHighlightedText = () => {
+    if (!correctAnswer) return null;
+
+    const userWords = new Set(
+      (userAnswer || "")
+        .split(/\s+/)
+        .map(normalizeWord)
+        .filter(Boolean)
+    );
+
+    const keywordSet = new Set(keywords.map(normalizeWord).filter(Boolean));
+
+    return (
+      <div style={textStyle}>
+        {correctAnswer.split(/\s+/).map((word, index) => {
+          const norm = normalizeWord(word);
+          const isPresent = userWords.has(norm);
+          const isKeyword = keywordSet.has(norm);
+
+          let color = "inherit";
+          let fontWeight = "normal";
+
+          if (isPresent) {
+            if (isKeyword) {
+              color = "#16a34a";
+              fontWeight = "bold";
+            } else {
+              color = "#2563eb";
+            }
+          } else if (isKeyword) {
+            color = "#dc2626";
+            fontWeight = "bold";
+          }
+
+          return (
+            <span key={index} style={{ color, fontWeight }}>
+              {word}{" "}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        style={overlayStyle}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+      >
+        <motion.div
+          style={popupStyle}
+          initial={{ scale: 0.9, opacity: 0, y: 20 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          exit={{ scale: 0.9, opacity: 0, y: 20 }}
+          transition={{ type: "spring", damping: 25, stiffness: 300 }}
+        >
+          {reactionGifSrc && (
+            <div style={gifBadgeStyle}>
+              <img
+                src={reactionGifSrc}
+                alt="Reaccion"
+                style={gifImageStyle}
+                loading="lazy"
+              />
+            </div>
+          )}
+          <h2 style={titleStyle}>Correccion</h2>
+
+          <div style={answerBoxStyle}>
+            <span style={labelStyle}>Respuesta correcta (resaltada):</span>
+            {renderHighlightedText()}
+          </div>
+
+          {userAnswer && (
+            <div style={answerBoxStyle}>
+              <span style={labelStyle}>Tu respuesta:</span>
+              <div style={textStyle}>{userAnswer}</div>
+            </div>
+          )}
+
+          {hasFeedback && (
+            <div style={statsContainerStyle}>
+              <div style={statItemStyle}>
+                <span style={statValueStyle}>{score}%</span>
+                <span style={statLabelStyle}>Precision</span>
+              </div>
+              {keywordStats && (
+                <div style={statItemStyle}>
+                  <span style={statValueStyle}>
+                    {keywordStats.found}/{keywordStats.total}
+                  </span>
+                  <span style={statLabelStyle}>Palabras clave</span>
+                </div>
+              )}
+              {recommendation && (
+                <div style={statItemStyle}>
+                  <span style={{ ...statValueStyle, fontSize: "1rem" }}>
+                    {recommendation.label}
+                  </span>
+                  <span style={statLabelStyle}>Recomendacion</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={buttonContainerStyle}>
+            <button
+              type="button"
+              style={{
+                ...buttonStyles.base,
+                backgroundColor:
+                  selectedGrade === "failure" ? "#EF4444" : "#fca5a5",
+                color: "white",
+                flexDirection: "column",
+                gap: "0.5rem",
+                padding: "1rem 0.5rem",
+                height: "auto",
+                opacity: selectedGrade && selectedGrade !== "failure" ? 0.5 : 1,
+                transform:
+                  selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
+                border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
+              }}
+              onClick={() => onGrade("failure")}
+            >
+              <XCircle size={24} />
+              <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
+            </button>
+
+            <button
+              type="button"
+              style={{
+                ...buttonStyles.base,
+                backgroundColor:
+                  selectedGrade === "partial" ? "#F59E0B" : "#fcd34d",
+                color: "white",
+                flexDirection: "column",
+                gap: "0.5rem",
+                padding: "1rem 0.5rem",
+                height: "auto",
+                opacity: selectedGrade && selectedGrade !== "partial" ? 0.5 : 1,
+                transform:
+                  selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
+                border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
+              }}
+              onClick={() => onGrade("partial")}
+            >
+              <AlertCircle size={24} />
+              <span style={{ fontSize: "0.9rem" }}>A medias</span>
+            </button>
+
+            <button
+              type="button"
+              style={{
+                ...buttonStyles.base,
+                backgroundColor:
+                  selectedGrade === "success" ? "#10B981" : "#6ee7b7",
+                color: "white",
+                flexDirection: "column",
+                gap: "0.5rem",
+                padding: "1rem 0.5rem",
+                height: "auto",
+                opacity: selectedGrade && selectedGrade !== "success" ? 0.5 : 1,
+                transform:
+                  selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
+                border: selectedGrade === "success" ? "2px solid #065f46" : "none",
+              }}
+              onClick={() => onGrade("success")}
+            >
+              <CheckCircle2 size={24} />
+              <span style={{ fontSize: "0.9rem" }}>La clavo</span>
+            </button>
+          </div>
+
+          {(canGoNext || onClose) && (
+            <div style={footerActionsStyle}>
+              {!selectedGrade && canGoNext && (
+                <span style={hintStyle}>Selecciona una opcion para continuar.</span>
+              )}
+              {note && note.trim() && (
+                <button
+                  type="button"
+                  style={noteButtonStyle}
+                  onClick={() => setShowNoteModal(true)}
+                >
+                  Ver nota
+                </button>
+              )}
+              {onClose && (
+                <button
+                  type="button"
+                  style={{
+                    ...buttonStyles.base,
+                    ...buttonStyles.secondary,
+                    padding: "0.85rem 1.2rem",
+                  }}
+                  onClick={onClose}
+                >
+                  Cerrar
+                </button>
+              )}
+              <button
+                type="button"
+                style={{
+                  ...buttonStyles.base,
+                  ...buttonStyles.primary,
+                  padding: "0.85rem 1.2rem",
+                  opacity: nextDisabled ? 0.6 : 1,
+                  cursor: nextDisabled ? "not-allowed" : "pointer",
+                }}
+                onClick={() => !nextDisabled && onNext && onNext()}
+                disabled={nextDisabled || !onNext}
+              >
+                Siguiente tarjeta
+              </button>
+            </div>
+          )}
+        </motion.div>
+      </motion.div>
+
+      <AnimatePresence>
+        {showNoteModal && note && note.trim() && (
+          <motion.div
+            style={noteModalOverlayStyle}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowNoteModal(false)}
+          >
+            <motion.div
+              style={noteModalStyle}
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 12 }}
+              transition={{ type: "spring", stiffness: 280, damping: 22 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                style={noteCloseStyle}
+                onClick={() => setShowNoteModal(false)}
+                aria-label="Cerrar nota"
+              >
+                X
+              </button>
+              <h3 style={noteTitleStyle}>Nota</h3>
+              <div style={noteBoxStyle}>
+                <div style={{ ...textStyle, whiteSpace: "pre-wrap" }}>{note}</div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </AnimatePresence>
+  );
+};
+
+export default CorrectionPopup;
