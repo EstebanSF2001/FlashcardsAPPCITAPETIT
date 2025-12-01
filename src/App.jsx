@@ -3202,11 +3202,11 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
               <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
             </div>
             <div style={statCardStyle}>
-              <div style={statLabelStyle}>Precisi�n promedio</div>
+              <div style={statLabelStyle}>Precisión promedio</div>
               <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
             </div>
             <div style={statCardStyle}>
-              <div style={statLabelStyle}>Palabras m�s recordadas</div>
+              <div style={statLabelStyle}>Palabras más recordadas</div>
               <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
                 {formatWords(bestWords)}
               </div>
@@ -10204,30 +10204,30 @@ export default function App() {
             >
               {isListTarget ? (
                 <>
-                  En modo <strong>MAZO LISTA</strong>, pega una lista por l?nea en el siguiente formato:
+                  En modo <strong>MAZO LISTA</strong>, pega una lista por línea en el siguiente formato:
                   <br />
                   <code>
-                    Modos de adquirir el dominio: Ocupaci?n / Tradici?n / Prescripci?n / Accesi?n / Ley
+                    Modos de adquirir el dominio: Ocupación / Tradición / Prescripción / Accesión / Ley
                   </code>
                   <br />
-                  Tambi?n puedes incluir numeraci?n:
+                  También puedes incluir numeración:
                   <br />
                   <code>
-                    1.- Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitaci?n / ...
+                    1.- Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / ...
                   </code>
                 </>
               ) : (
                 <>
-                  Pega tu listado de preguntas en el siguiente formato, una por l?nea:
+                  Pega tu listado de preguntas en el siguiente formato, una por línea:
                   <br />
                   <code>
-                    1.- Definici?n de arrendamiento / El arrendamiento es un contrato...
+                    1.- Definición de arrendamiento / El arrendamiento es un contrato...
                   </code>
                 </>
               )}
               <br />
               <span style={{ color: colors.textLight }}>
-                Puedes agregar notas escribiendo "#" al final de la l?nea; todo lo que siga se mostrar? en los pop ups pero no se eval?a como respuesta.
+                Puedes agregar notas escribiendo "#" al final de la línea; todo lo que siga se mostrará en los pop ups pero no se evalúa como respuesta.
               </span>
               Pulsa una carta para ver su pregunta, respuesta, nota y estadisticas.
 
@@ -10335,7 +10335,7 @@ export default function App() {
 
               <div>
                 <label style={{ fontWeight: 600, color: colors.text }}>
-                  Modo de fusi?n
+                  Modo de fusión
                 </label>
                 <select
                   value={bulkMergeMode}
@@ -10670,7 +10670,6 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                         "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
                       border: "1px solid rgba(148,163,184,0.2)",
                       marginBottom: "1rem",
-                      position: "relative",
                       position: "relative",
                     }}
                   >
@@ -11092,69 +11091,7 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                     </div>
                                   )}
 
-                                  <div
-
-
-                                    style={{
-
-
-                                      fontSize: isMobile ? "0.66rem" : "0.72rem",
-
-
-                                      fontWeight: 800,
-
-
-                                      color: "#0f172a",
-
-
-                                      textShadow: "0 1px 3px rgba(255,255,255,0.75)",
-
-
-                                      textAlign: "center",
-
-
-                                      lineHeight: 1.25,
-
-
-                                      marginBottom: "0.5rem",
-
-
-                                      display: "flex",
-
-
-                                      alignItems: "center",
-
-
-                                      justifyContent: "center",
-
-
-                                      minHeight: "48px",
-
-
-                                      padding: "0 4px",
-
-                                      whiteSpace: isMobile ? "normal" : "nowrap",
-
-
-                                      textOverflow: isMobile ? "unset" : "ellipsis",
-
-
-                                    }}
-
-
-                                    title={card.front}
-
-
-                                  >
-
-
-                                    {card.front}
-
-
-                                  </div>
-
-
-                                  <div
+                          <div
 
 
                                     style={{
@@ -11333,7 +11270,7 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                               style={{
                                 fontSize: "0.7rem",
                                 fontWeight: 700,
-                                color: colors.text,
+                                color: "#f8fafc",
                                 textAlign: "center",
                                 minHeight: "1.6em",
                                 textOverflow: "ellipsis",
