@@ -217,6 +217,16 @@ const LIST_STUDY_MODES = [
 
 const LIST_MODE_IDS = LIST_STUDY_MODES.map((mode) => mode.id);
 
+const binderTabColors = [
+  "#60a5fa",
+  "#34d399",
+  "#fbbf24",
+  "#f472b6",
+  "#a78bfa",
+  "#38bdf8",
+  "#fb923c",
+];
+
 
 
 
@@ -1663,6 +1673,41 @@ function getCardBackText(card) {
 
 }
 
+function createEmptyCard({
+  front,
+  backText,
+  note = "",
+  isList = false,
+  listItems = [],
+  keywords = [],
+}) {
+  const todayISO = new Date().toISOString();
+  return {
+    id: `user-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+    front: front || "",
+    back: backText || "",
+    note: note || "",
+    listItems: isList ? listItems : undefined,
+    clozeBack: null,
+    tags: [],
+    keywords: isList ? [] : keywords,
+    coverImage: "",
+    nextReview: todayISO,
+    easeFactor: 2.5,
+    intervalDays: 0,
+    repetitions: 0,
+    totalAttempts: 0,
+    totalScoreAccum: 0,
+    bestScore: 0,
+    perfectDays: [],
+    animalId: getRandomAnimalId(),
+    colorProgress: 0,
+    colorProgressToday: 0,
+    colorProgressDate: null,
+    wordStats: {},
+  };
+}
+
 
 
 
@@ -2049,6 +2094,9 @@ function parseBulkQuestions(text) {
       tags: [],
 
 
+      coverImage: "",
+
+
       keywords,
 
 
@@ -2248,6 +2296,9 @@ function parseBulkListQuestions(text) {
 
 
       tags: [],
+
+
+      coverImage: "",
 
 
       keywords: [],
@@ -2679,6 +2730,11 @@ function createInitialDecks() {
 
         : [];
 
+  const normalizedCards = (Array.isArray(cards) ? cards : []).map((card) => ({
+    ...card,
+    coverImage: card.coverImage || "",
+  }));
+
   return [
 
     {
@@ -2689,7 +2745,7 @@ function createInitialDecks() {
 
       kind: "normal",
 
-      cards,
+      cards: normalizedCards,
 
     },
 
@@ -2699,8 +2755,28 @@ function createInitialDecks() {
 
 
 
-function BinderCardModal({ card, onClose, averageScore, wordSummary }) {
+function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   if (!card) return null;
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editFront, setEditFront] = useState(card.front || "");
+  const [editBack, setEditBack] = useState(card.back || getCardBackText(card) || "");
+  const [editNote, setEditNote] = useState(card.note || "");
+  const [editCover, setEditCover] = useState(card.coverImage || "");
+  const [editError, setEditError] = useState("");
+  const [editMessage, setEditMessage] = useState("");
+  const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
+  const MAX_COVER_DIMENSION = 1200;
+
+  useEffect(() => {
+    setIsEditing(false);
+    setEditFront(card.front || "");
+    setEditBack(card.back || getCardBackText(card) || "");
+    setEditNote(card.note || "");
+    setEditCover(card.coverImage || "");
+    setEditError("");
+    setEditMessage("");
+  }, [card]);
 
   const bestWords = wordSummary?.best || [];
   const worstWords = wordSummary?.worst || [];
@@ -2711,6 +2787,99 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary }) {
       : entries
         .map((entry) => `${entry.label} (${Math.round(entry.accuracy * 100)}%)`)
         .join(" · ");
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setEditFront(card.front || "");
+    setEditBack(card.back || getCardBackText(card) || "");
+    setEditNote(card.note || "");
+    setEditCover(card.coverImage || "");
+    setEditError("");
+  };
+
+  const handleSaveClick = () => {
+    const frontText = (editFront || "").trim();
+    const backText = (editBack || "").trim();
+
+    if (!frontText || !backText) {
+      setEditError("La pregunta y la respuesta no pueden estar vacías.");
+      return;
+    }
+
+    setEditError("");
+    onSave?.(card.id, {
+      front: frontText,
+      backText,
+      note: (editNote || "").trim(),
+      coverImage: editCover || "",
+    });
+    setIsEditing(false);
+    setEditMessage("Carta actualizada en el mazo.");
+  };
+
+  const handleCoverFile = (file) => {
+    setEditError("");
+    if (!file) {
+      setEditCover("");
+      return;
+    }
+    if (!file.type || !file.type.startsWith("image/")) {
+      setEditError("Sube un archivo de imagen (jpg, png, webp).");
+      return;
+    }
+
+    const dataUrlSize = (dataUrl) => {
+      const commaIndex = dataUrl.indexOf(",");
+      const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+      return Math.round((base64.length * 3) / 4);
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) {
+        setEditError("No se pudo leer la imagen.");
+        return;
+      }
+
+      const image = new Image();
+      image.onload = () => {
+        const maxSide = Math.max(image.width, image.height);
+        const scale = maxSide > MAX_COVER_DIMENSION ? MAX_COVER_DIMENSION / maxSide : 1;
+        const targetWidth = Math.max(1, Math.round(image.width * scale));
+        const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setEditError("No se pudo procesar la imagen.");
+          return;
+        }
+        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+
+        let quality = 0.9;
+        let output = canvas.toDataURL("image/jpeg", quality);
+        while (dataUrlSize(output) > MAX_COVER_BYTES && quality > 0.55) {
+          quality -= 0.1;
+          output = canvas.toDataURL("image/jpeg", quality);
+        }
+
+        if (dataUrlSize(output) > MAX_COVER_BYTES) {
+          setEditError("La carátula es muy pesada incluso tras optimizar (límite 1.5MB).");
+          return;
+        }
+
+        setEditCover(output);
+        setEditMessage("Carátula cargada y optimizada.");
+      };
+      image.onerror = () => setEditError("No se pudo procesar la imagen.");
+      image.src = dataUrl;
+    };
+    reader.onerror = () => setEditError("No se pudo leer el archivo de imagen.");
+    reader.readAsDataURL(file);
+  };
 
   const overlayStyle = {
     position: "fixed",
@@ -2805,37 +2974,214 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary }) {
             style={{
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "center",
+              alignItems: "flex-start",
               gap: "1rem",
               marginBottom: "1rem",
             }}
           >
-            <div>
-              <div style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", color: colors.textLight }}>
-                Card Binder
+            <div style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
+              <div
+                style={{
+                  width: "120px",
+                  height: "200px",
+                  borderRadius: "12px",
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: "rgba(15, 23, 42, 0.02)",
+                  overflow: "hidden",
+                  boxShadow: "0 10px 24px rgba(15,23,42,0.12)",
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {card.coverImage ? (
+                  <img
+                    src={card.coverImage}
+                    alt="Carátula de la carta"
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <span style={{ color: colors.textLight, fontSize: "0.8rem", padding: "0.35rem", textAlign: "center" }}>
+                    Sin carátula
+                  </span>
+                )}
               </div>
-              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.text }}>
-                Detalle de la carta
+              <div>
+                <div style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", color: colors.textLight }}>
+                  Card Binder
+                </div>
+                <div style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.text }}>
+                  Detalle de la carta
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
-              onClick={onClose}
-            >
-              Cerrar
-            </button>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.65rem 0.95rem" }}
+                onClick={() => {
+                  if (isEditing) {
+                    handleCancelEdit();
+                  } else {
+                    setIsEditing(true);
+                    setEditError("");
+                    setEditMessage("");
+                  }
+                }}
+              >
+                {isEditing ? "Cancelar edición" : "Editar"}
+              </button>
+              <button
+                type="button"
+                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
+                onClick={onClose}
+              >
+                Cerrar
+              </button>
+            </div>
           </div>
 
-          <div style={{ marginBottom: "0.85rem" }}>
-            <div style={labelStyle}>Pregunta</div>
-            <div style={textBoxStyle}>{card.front || "Sin pregunta"}</div>
-          </div>
+            {isEditing && (
+              <div
+                style={{
+                  marginBottom: "1rem",
+                  padding: "0.9rem 1rem",
+                  borderRadius: "14px",
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: "rgba(59,130,246,0.06)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.7rem",
+                }}
+              >
+                <div style={{ fontSize: "0.95rem", fontWeight: 800, color: colors.text }}>
+                  Editar contenido
+                </div>
+                <div style={{ fontSize: "0.85rem", color: colors.textLight, lineHeight: 1.4 }}>
+                  Usa corchetes [ ] en la respuesta para marcar palabras clave. Si agregas #nota al final también se guardará como nota (o escribe la nota en el campo dedicado).
+                </div>
+                <div>
+                  <div style={labelStyle}>Pregunta</div>
+                  <input
+                    value={editFront}
+                    onChange={(e) => setEditFront(e.target.value)}
+                    style={{ ...textInputStyle, width: "100%" }}
+                    placeholder="Pregunta de la carta"
+                  />
+                </div>
+                <div>
+                  <div style={labelStyle}>Respuesta</div>
+                  <textarea
+                    value={editBack}
+                    onChange={(e) => setEditBack(e.target.value)}
+                    rows={4}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder="Respuesta; marca palabras clave con [corchetes]"
+                  />
+                </div>
+                <div>
+                  <div style={labelStyle}>Nota (opcional)</div>
+                  <textarea
+                    value={editNote}
+                    onChange={(e) => setEditNote(e.target.value)}
+                    rows={2}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder="Notas o contexto adicional"
+                  />
+                </div>
+                <div>
+                  <div style={labelStyle}>Carátula (opcional)</div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "0.75rem",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "140px",
+                        height: "96px",
+                        borderRadius: "10px",
+                        border: `1px dashed ${colors.border}`,
+                        backgroundColor: "rgba(15,23,42,0.04)",
+                        overflow: "hidden",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        position: "relative",
+                      }}
+                    >
+                      {editCover ? (
+                        <img
+                          src={editCover}
+                          alt="Carátula seleccionada"
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      ) : (
+                        <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
+                          Sin carátula
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleCoverFile(e.target.files?.[0] || null)}
+                      />
+                      <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
+                        Se optimiza hasta 1200px y 1.5MB para un render fluido.
+                      </div>
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                          onClick={() => setEditCover("")}
+                        >
+                          Quitar carátula
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                {editError && (
+                  <div style={{ color: "#b91c1c", fontWeight: 700, fontSize: "0.9rem" }}>{editError}</div>
+                )}
+                {editMessage && !editError && (
+                  <div style={{ color: "#15803d", fontWeight: 700, fontSize: "0.9rem" }}>{editMessage}</div>
+                )}
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    style={{ ...buttonStyles.base, ...buttonStyles.primary }}
+                    onClick={handleSaveClick}
+                  >
+                    Guardar cambios
+                  </button>
+                  <button
+                    type="button"
+                    style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                    onClick={handleCancelEdit}
+                  >
+                    Descartar
+                  </button>
+                </div>
+              </div>
+            )}
 
-          <div style={{ marginBottom: "0.85rem" }}>
-            <div style={labelStyle}>Respuesta</div>
-            <div style={textBoxStyle}>{getCardBackText(card) || "Sin respuesta"}</div>
-          </div>
+            <div style={{ marginBottom: "0.85rem" }}>
+              <div style={labelStyle}>Pregunta</div>
+              <div style={textBoxStyle}>{card.front || "Sin pregunta"}</div>
+            </div>
+
+            <div style={{ marginBottom: "0.85rem" }}>
+              <div style={labelStyle}>Respuesta</div>
+              <div style={textBoxStyle}>{getCardBackText(card) || "Sin respuesta"}</div>
+            </div>
+
 
           {card.note && card.note.trim() && (
             <div style={{ marginBottom: "1rem" }}>
@@ -3094,6 +3440,18 @@ export default function App() {
 
   const [lastSuccessMode, setLastSuccessMode] = useState(null);
 
+  const [showBinderCreateDeck, setShowBinderCreateDeck] = useState(false);
+  const [binderDeckName, setBinderDeckName] = useState("");
+  const [binderDeckIsList, setBinderDeckIsList] = useState(false);
+  const [binderDeckError, setBinderDeckError] = useState("");
+  const [binderDeckMessage, setBinderDeckMessage] = useState("");
+
+  const [showBinderCreateCard, setShowBinderCreateCard] = useState(false);
+  const [binderCardDeckId, setBinderCardDeckId] = useState("");
+  const [binderCardFront, setBinderCardFront] = useState("");
+  const [binderCardBack, setBinderCardBack] = useState("");
+  const [binderCardNote, setBinderCardNote] = useState("");
+  const [binderCardError, setBinderCardError] = useState("");
 
 
 
@@ -4853,6 +5211,178 @@ export default function App() {
 
   const closeBinderPreview = () => {
     setBinderPreviewCard(null);
+  };
+
+  const handleSelectBinderDeck = (deckId) => {
+    if (!deckId || deckId === activeDeckId) return;
+    setActiveDeckId(deckId);
+    setBinderPage(0);
+    setBinderPreviewCard(null);
+  };
+
+  const handleCreateDeckFromBinder = () => {
+    const name = (binderDeckName || "").trim();
+    const isList = !!binderDeckIsList;
+    if (!name) {
+      setBinderDeckError("El nombre del mazo es obligatorio.");
+      setBinderDeckMessage("");
+      return;
+    }
+    const newDeckId = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`;
+    const newDeck = {
+      id: newDeckId,
+      name,
+      kind: isList ? "list" : "normal",
+      cards: [],
+    };
+    setDecks((prev) => [...prev, newDeck]);
+    setActiveDeckId(newDeckId);
+    setBinderDeckError("");
+    setBinderDeckMessage("Mazo creado correctamente.");
+    setBinderDeckName("");
+    setBinderDeckIsList(false);
+    setShowBinderCreateDeck(false);
+  };
+
+  const handleOpenCreateCardForDeck = (deckId) => {
+    setBinderCardDeckId(deckId);
+    setBinderCardFront("");
+    setBinderCardBack("");
+    setBinderCardNote("");
+    setBinderCardError("");
+    setShowBinderCreateCard(true);
+  };
+
+  const handleCreateCardFromBinder = () => {
+    const targetDeck = decks.find((d) => d.id === binderCardDeckId);
+    if (!targetDeck) {
+      setBinderCardError("Debes elegir un mazo válido.");
+      return;
+    }
+    const front = (binderCardFront || "").trim();
+    const rawBack = (binderCardBack || "").trim();
+    const note = (binderCardNote || "").trim();
+    if (!front || !rawBack) {
+      setBinderCardError("Pregunta y respuesta son obligatorias.");
+      return;
+    }
+
+    let backText = rawBack;
+    let keywords = [];
+    let listItems = [];
+
+    if (targetDeck.kind === "list") {
+      listItems = rawBack
+        .split("/")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      backText = listItems.join(" / ");
+      if (listItems.length === 0) {
+        setBinderCardError("Ingresa al menos un ítem separado por / para un mazo de listas.");
+        return;
+      }
+    } else {
+      const { cleanDefinition, keywords: extracted } = extractKeywordsFromDefinition(rawBack);
+      backText = cleanDefinition;
+      keywords = extracted;
+    }
+
+    const newCard = createEmptyCard({
+      front,
+      backText,
+      note,
+      isList: targetDeck.kind === "list",
+      listItems,
+      keywords,
+    });
+
+    setDecks((prev) =>
+      prev.map((deck) =>
+        deck.id === targetDeck.id ? { ...deck, cards: [newCard, ...(deck.cards || [])] } : deck
+      )
+    );
+    setBinderCardError("");
+    setShowBinderCreateCard(false);
+    setBinderPreviewCard(newCard);
+  };
+
+  const handleBinderEditSave = (cardId, payload) => {
+    if (!cardId) return;
+
+    const deckWithCard = decks.find(
+      (deck) => Array.isArray(deck.cards) && deck.cards.some((item) => item.id === cardId)
+    );
+
+    if (!deckWithCard) return;
+
+    const trimmedFront = (payload?.front || "").trim();
+    const rawBackInput = (payload?.backText || "").trim();
+    const providedNote = (payload?.note || "").trim();
+    const updatedCoverImage = payload?.coverImage || "";
+
+    if (!trimmedFront || !rawBackInput) {
+      return;
+    }
+
+    const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBackInput);
+    const finalNote = providedNote || inlineNote || "";
+
+    const isListDeck = deckWithCard.kind === "list";
+    let updatedBack = backWithoutNote;
+    let updatedKeywords = [];
+    let updatedListItems = undefined;
+
+    if (isListDeck) {
+      updatedListItems = backWithoutNote
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      updatedBack = updatedListItems.join(" / ");
+    } else {
+      const { cleanDefinition, keywords } = extractKeywordsFromDefinition(backWithoutNote);
+      updatedBack = cleanDefinition;
+      updatedKeywords = keywords;
+    }
+
+    setDecks((prevDecks) =>
+      prevDecks.map((deck) => {
+        if (deck.id !== deckWithCard.id) return deck;
+
+        const updatedCards = deck.cards.map((card) =>
+          card.id === cardId
+            ? {
+                ...card,
+                front: trimmedFront || card.front,
+                back: updatedBack,
+                note: finalNote,
+                coverImage: updatedCoverImage,
+                keywords: isListDeck ? [] : updatedKeywords,
+                ...(isListDeck ? { listItems: updatedListItems || [] } : {}),
+              }
+            : card
+        );
+
+        return { ...deck, cards: updatedCards };
+      })
+    );
+
+    setBinderPreviewCard((prev) => {
+      if (!prev || prev.id !== cardId) return prev;
+      const nextPreview = {
+        ...prev,
+        front: trimmedFront || prev.front,
+        back: updatedBack,
+        note: finalNote,
+        coverImage: updatedCoverImage,
+        keywords: isListDeck ? [] : updatedKeywords,
+      };
+
+      if (isListDeck) {
+        nextPreview.listItems = updatedListItems || [];
+      }
+
+      return nextPreview;
+    });
   };
 
 
@@ -9919,6 +10449,78 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
 
 
 
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                marginBottom: "0.35rem",
+                alignItems: "center",
+              }}
+            >
+              <div />
+              <button
+                type="button"
+                style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.55rem 0.9rem", fontWeight: 800 }}
+                onClick={() => {
+                  setBinderDeckError("");
+                  setBinderDeckMessage("");
+                  setShowBinderCreateDeck(true);
+                }}
+              >
+                Crear mazo
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "0.4rem",
+                flexWrap: "wrap",
+                marginBottom: "0.6rem",
+                alignItems: "flex-end",
+              }}
+            >
+              {decks.map((deck, idx) => {
+                const isActive = deck.id === activeDeckId;
+                const color = binderTabColors[idx % binderTabColors.length];
+                    return (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    onClick={() => handleSelectBinderDeck(deck.id)}
+                    style={{
+                      border: isActive ? `2px solid ${colors.border}` : "1px solid rgba(15,23,42,0.1)",
+                      background: `linear-gradient(135deg, ${color}, ${color}dd)`,
+                      color: "#0b1021",
+                      padding: "0.55rem 0.9rem 0.45rem",
+                      borderTopLeftRadius: "12px",
+                      borderTopRightRadius: "12px",
+                      borderBottomLeftRadius: "4px",
+                      borderBottomRightRadius: "4px",
+                      boxShadow: isActive
+                        ? "0 10px 18px rgba(0,0,0,0.18)"
+                        : "0 6px 12px rgba(0,0,0,0.12)",
+                      transform: isActive ? "translateY(0)" : "translateY(4px)",
+                      transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                      cursor: isActive ? "default" : "pointer",
+                      fontWeight: 800,
+                      fontSize: "0.9rem",
+                      minWidth: "130px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {deck.name}
+                    </div>
+                    <div style={{ fontSize: "0.75rem", opacity: 0.85 }}>
+                      {(deck.cards || []).length} cartas
+                    </div>
+                  </button>
+                    );
+                  })}
+                </div>
+
+
             <p style={{ color: colors.muted, marginBottom: "1rem", fontSize: "0.95rem" }}>
 
 
@@ -9937,13 +10539,53 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
             {(!activeDeck || activeDeck.cards.length === 0) && (
 
 
-              <p style={{ color: colors.muted }}>
-
-
-                Este mazo aún no tiene cartas. Importa un cuestionario para empezar.
-
-
-              </p>
+              <div
+                style={{
+                  background: "radial-gradient(circle at top left, rgba(59,130,246,0.15), transparent 45%), #030712",
+                  borderRadius: "18px",
+                  padding: "1.25rem",
+                  boxShadow: "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
+                  border: "1px solid rgba(148,163,184,0.2)",
+                  marginBottom: "1rem",
+                  position: "relative",
+                  minHeight: "220px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#e5e7eb",
+                  fontWeight: 700,
+                  fontSize: "1rem",
+                  textAlign: "center",
+                }}
+              >
+                <span>Este mazo aún no tiene cartas.</span>
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateCardForDeck(activeDeck?.id)}
+                  style={{
+                    position: "absolute",
+                    right: "1rem",
+                    bottom: "0.85rem",
+                    background: "rgba(255,255,255,0.92)",
+                    color: "#0b1021",
+                    border: "1px solid rgba(15,23,42,0.15)",
+                    borderRadius: "999px",
+                    padding: "0.45rem 0.95rem",
+                    fontSize: "0.85rem",
+                    fontWeight: 800,
+                    boxShadow: "0 10px 20px rgba(0,0,0,0.2)",
+                    transition: "transform 0.12s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                  }}
+                >
+                  Crear carta
+                </button>
+              </div>
 
 
             )}
@@ -10020,35 +10662,17 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
 
 
                   <div
-
-
                     style={{
-
-
                       background: "radial-gradient(circle at top left, rgba(59,130,246,0.15), transparent 45%), #030712",
-
-
                       borderRadius: "18px",
-
-
                       padding: "1.25rem",
-
-
                       boxShadow:
-
-
                         "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
-
-
                       border: "1px solid rgba(148,163,184,0.2)",
-
-
                       marginBottom: "1rem",
-
-
+                      position: "relative",
+                      position: "relative",
                     }}
-
-
                   >
 
 
@@ -10443,6 +11067,30 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
 
                                 >
 
+                                  {(card.coverImage || animalImage) && (
+                                    <div
+                                      style={{
+                                        position: "relative",
+                                        height: isMobile ? "70px" : "80px",
+                                        borderRadius: "8px",
+                                        overflow: "hidden",
+                                        marginBottom: "0.45rem",
+                                        border: "1px solid rgba(255,255,255,0.15)",
+                                        background: "linear-gradient(135deg, rgba(255,255,255,0.08), rgba(15,23,42,0.35))",
+                                      }}
+                                    >
+                                      <img
+                                        src={card.coverImage || animalImage}
+                                        alt={card.front || "Carátula"}
+                                        style={{
+                                          width: "100%",
+                                          height: "100%",
+                                          objectFit: "cover",
+                                          display: "block",
+                                        }}
+                                      />
+                                    </div>
+                                  )}
 
                                   <div
 
@@ -10703,6 +11351,32 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
 
                       })}
 
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCreateCardForDeck(activeDeck.id)}
+                        style={{
+                          position: "absolute",
+                          right: "1rem",
+                          bottom: "-0.35rem",
+                          background: "rgba(255,255,255,0.92)",
+                          color: "#0b1021",
+                          border: "1px solid rgba(15,23,42,0.15)",
+                          borderRadius: "999px",
+                          padding: "0.45rem 0.95rem",
+                          fontSize: "0.85rem",
+                          fontWeight: 800,
+                          boxShadow: "0 10px 20px rgba(0,0,0,0.2)",
+                          transition: "transform 0.12s ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.transform = "translateY(-2px)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.transform = "translateY(0)";
+                        }}
+                      >
+                        Crear carta
+                      </button>
 
                     </div>
 
@@ -10852,8 +11526,165 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
           onClose={closeBinderPreview}
           averageScore={binderAverageScore}
           wordSummary={binderWordSummary}
+          onSave={handleBinderEditSave}
         />
       )}
+
+      {showBinderCreateDeck && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(6,12,34,0.65)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1200,
+            padding: "1.25rem",
+          }}
+          onClick={() => setShowBinderCreateDeck(false)}
+        >
+          <div
+            style={{
+              background: "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+              borderRadius: "18px",
+              padding: "1.25rem",
+              width: "100%",
+              maxWidth: "420px",
+              boxShadow: "0 30px 70px rgba(15,23,42,0.25)",
+              border: `1px solid ${colors.border}`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div style={{ fontWeight: 800, fontSize: "1.05rem", color: colors.text }}>Crear mazo</div>
+              <button type="button" style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.45rem 0.75rem" }} onClick={() => setShowBinderCreateDeck(false)}>
+                Cerrar
+              </button>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              <div>
+                <div style={{ ...controlLabelStyle, marginBottom: "0.2rem" }}>Nombre del mazo</div>
+                <input
+                  value={binderDeckName}
+                  onChange={(e) => setBinderDeckName(e.target.value)}
+                  style={{ ...textInputStyle, width: "100%" }}
+                  placeholder="Ej: Obligaciones, Penal general..."
+                />
+              </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.9rem", color: colors.text }}>
+                <input type="checkbox" checked={binderDeckIsList} onChange={(e) => setBinderDeckIsList(e.target.checked)} />
+                Es un mazo de listas (usa ítems separados por /).
+              </label>
+              {binderDeckError && <div style={{ color: "#b91c1c", fontWeight: 700 }}>{binderDeckError}</div>}
+              {binderDeckMessage && <div style={{ color: "#15803d", fontWeight: 700 }}>{binderDeckMessage}</div>}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
+                  onClick={() => setShowBinderCreateDeck(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.55rem 0.9rem", fontWeight: 800 }}
+                  onClick={handleCreateDeckFromBinder}
+                >
+                  Crear mazo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBinderCreateCard && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(6,12,34,0.65)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1200,
+            padding: "1.25rem",
+          }}
+          onClick={() => setShowBinderCreateCard(false)}
+        >
+          <div
+            style={{
+              background: "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+              borderRadius: "18px",
+              padding: "1.25rem",
+              width: "100%",
+              maxWidth: "520px",
+              boxShadow: "0 30px 70px rgba(15,23,42,0.25)",
+              border: `1px solid ${colors.border}`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div style={{ fontWeight: 800, fontSize: "1.05rem", color: colors.text }}>Crear carta</div>
+              <button type="button" style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.45rem 0.75rem" }} onClick={() => setShowBinderCreateCard(false)}>
+                Cerrar
+              </button>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              <div>
+                <div style={{ ...controlLabelStyle, marginBottom: "0.2rem" }}>Pregunta</div>
+                <input
+                  value={binderCardFront}
+                  onChange={(e) => setBinderCardFront(e.target.value)}
+                  style={{ ...textInputStyle, width: "100%" }}
+                  placeholder="Pregunta / frente de la carta"
+                />
+              </div>
+              <div>
+                <div style={{ ...controlLabelStyle, marginBottom: "0.2rem" }}>
+                  Respuesta {binderCardDeckId && decks.find((d) => d.id === binderCardDeckId)?.kind === "list" ? "(usa / entre ítems)" : "(usa [palabras clave])"}
+                </div>
+                <textarea
+                  value={binderCardBack}
+                  onChange={(e) => setBinderCardBack(e.target.value)}
+                  style={{ ...textAreaStyle, width: "100%" }}
+                  rows={4}
+                  placeholder="Respuesta oficial; usa / para separar ítems en mazos de listas o [corchetes] para palabras clave."
+                />
+              </div>
+              <div>
+                <div style={{ ...controlLabelStyle, marginBottom: "0.2rem" }}>Nota (opcional)</div>
+                <textarea
+                  value={binderCardNote}
+                  onChange={(e) => setBinderCardNote(e.target.value)}
+                  style={{ ...textAreaStyle, width: "100%" }}
+                  rows={2}
+                  placeholder="Notas o contexto adicional"
+                />
+              </div>
+              {binderCardError && <div style={{ color: "#b91c1c", fontWeight: 700 }}>{binderCardError}</div>}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
+                  onClick={() => setShowBinderCreateCard(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.55rem 0.9rem", fontWeight: 800 }}
+                  onClick={handleCreateCardFromBinder}
+                >
+                  Crear carta
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <CorrectionPopup
         isOpen={showCorrectionPopup}
         correctAnswer={popupCorrectAnswer}
