@@ -2781,6 +2781,26 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const bestWords = wordSummary?.best || [];
   const worstWords = wordSummary?.worst || [];
 
+  const highlightKeywords = (text, keywords) => {
+    if (!text || !Array.isArray(keywords) || keywords.length === 0) return text || "";
+    const safeKeywords = keywords
+      .map((kw) => kw && kw.trim())
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    if (safeKeywords.length === 0) return text;
+    const pattern = safeKeywords.map((kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const regex = new RegExp(`(${pattern})`, "gi");
+    return text.split(regex).map((part, idx) =>
+      regex.test(part) ? (
+        <span key={`${part}-${idx}`} style={{ backgroundColor: "rgba(34,197,94,0.25)", padding: "0 3px", borderRadius: "4px" }}>
+          {part}
+        </span>
+      ) : (
+        <span key={`${part}-${idx}`}>{part}</span>
+      )
+    );
+  };
+
   const formatWords = (entries) =>
     entries.length === 0
       ? "Sin datos"
@@ -3179,7 +3199,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
 
             <div style={{ marginBottom: "0.85rem" }}>
               <div style={labelStyle}>Respuesta</div>
-              <div style={textBoxStyle}>{getCardBackText(card) || "Sin respuesta"}</div>
+              <div style={{ ...textBoxStyle, display: "flex", flexWrap: "wrap", gap: "0.1rem" }}>
+                {highlightKeywords(getCardBackText(card) || "Sin respuesta", card.keywords || [])}
+              </div>
             </div>
 
 
