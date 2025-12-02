@@ -1,16 +1,12 @@
 import React from "react";
-import { motion } from "framer-motion";
-import { Sparkles, Trophy, Crown, Star } from "lucide-react";
 import {
     colors,
     layoutStyles,
     buttonStyles,
-    miniBinderGridStyle,
-    miniBinderCardStyle,
-    miniBinderCardInnerStyle,
 } from "./theme";
-import { getCardAnimalImage, getCardRarity, getBinderCardColor, chunkCards } from "../utils/cardUtils";
+import { chunkCards } from "../utils/cardUtils";
 import { getModeLabel } from "../config/studyModes";
+import BinderCard from "./BinderCard";
 
 const binderTabColors = [
     "#60a5fa",
@@ -260,249 +256,17 @@ export default function BinderView({
                                 }}
                             >
                                 {pageCards.map((card) => {
-                                    const progressValue = Math.min(
-                                        100,
-                                        Math.max(0, card.colorProgress ?? 0)
-                                    );
-                                    const rarity = getCardRarity(card);
-                                    const bg = getBinderCardColor(card);
-                                    const animalImage = getCardAnimalImage(card);
-                                    const perfectCount = (card.perfectDays ?? []).length;
-                                    const hasMvpBadge =
-                                        perfectCount >= 3 && (card.bestScore ?? 0) >= 95;
                                     const isCurrentCard =
                                         currentCard && card.id === currentCard.id;
-                                    const rarityFrame =
-                                        rarity === "legendary"
-                                            ? "linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
-                                            : rarity === "epic"
-                                                ? "linear-gradient(135deg, rgba(229,231,235,0.9), rgba(148,163,184,0.9))"
-                                                : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
-                                    const outerGlow =
-                                        rarity === "legendary"
-                                            ? "0 0 18px rgba(250,204,21,0.6)"
-                                            : rarity === "epic"
-                                                ? "0 0 16px rgba(148,163,184,0.45)"
-                                                : "0 12px 24px rgba(0,0,0,0.9)";
-                                    const finalShadow = isCurrentCard
-                                        ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)`
-                                        : outerGlow;
 
                                     return (
-                                        <div
+                                        <BinderCard
                                             key={card.id}
-                                            style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}
-                                        >
-                                            <motion.div
-                                                style={{
-                                                    position: "relative",
-                                                    width: "100%",
-                                                    paddingTop: isMobile ? "135%" : "125%",
-                                                    borderRadius: "12px",
-                                                    background: rarityFrame,
-                                                    boxShadow: finalShadow,
-                                                    overflow: "hidden",
-                                                    cursor: "pointer",
-                                                }}
-                                                whileHover={{ y: -4, scale: 1.02 }}
-                                                transition={{ type: "spring", stiffness: 220, damping: 18 }}
-                                                onClick={() => openBinderPreview(card)}
-                                                role="button"
-                                                tabIndex={0}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        openBinderPreview(card);
-                                                    }
-                                                }}
-                                            >
-                                                <div
-                                                    style={{
-                                                        position: "absolute",
-                                                        inset: "6px",
-                                                        borderRadius: "14px",
-                                                        background:
-                                                            "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
-                                                        padding: "4px",
-                                                        display: "flex",
-                                                        flexDirection: "column",
-                                                        justifyContent: "space-between",
-                                                        boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
-                                                        overflow: "hidden",
-                                                    }}
-                                                >
-                                                    <div
-                                                        style={{
-                                                            position: "absolute",
-                                                            inset: "12px",
-                                                            borderRadius: "16px",
-                                                            border: "1px dashed rgba(255,255,255,0.25)",
-                                                            opacity: 0.6,
-                                                            pointerEvents: "none",
-                                                        }}
-                                                    />
-                                                    <div
-                                                        style={{
-                                                            position: "absolute",
-                                                            width: "120px",
-                                                            height: "120px",
-                                                            top: "-60px",
-                                                            right: "-40px",
-                                                            borderRadius: "50%",
-                                                            background:
-                                                                "radial-gradient(circle, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 70%)",
-                                                            opacity: 0.5,
-                                                            pointerEvents: "none",
-                                                        }}
-                                                    />
-                                                    <div
-                                                        style={{
-                                                            position: "absolute",
-                                                            width: "140px",
-                                                            height: "140px",
-                                                            bottom: "-70px",
-                                                            left: "-50px",
-                                                            borderRadius: "50%",
-                                                            background:
-                                                                "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(251,191,36,0) 75%)",
-                                                            opacity: rarity === "legendary" ? 0.7 : 0.35,
-                                                            pointerEvents: "none",
-                                                            filter: "blur(2px)",
-                                                        }}
-                                                    />
-                                                    <div
-                                                        style={{
-                                                            position: "absolute",
-                                                            top: "6px",
-                                                            right: "6px",
-                                                            zIndex: 2,
-                                                        }}
-                                                    >
-                                                        {rarity === "legendary" && (
-                                                            <Crown size={16} color="#facc15" />
-                                                        )}
-                                                        {rarity === "epic" && (
-                                                            <Star size={14} color="#e5e7eb" />
-                                                        )}
-                                                    </div>
-
-                                                    <div
-                                                        style={{
-                                                            position: "relative",
-                                                            borderRadius: "10px",
-                                                            background: bg,
-                                                            backgroundColor: "rgba(255,255,255,0.02)",
-                                                            border: "1px solid rgba(255,255,255,0.1)",
-                                                            backdropFilter: "blur(0.5px)",
-                                                            flex: 1,
-                                                            display: "flex",
-                                                            flexDirection: "column",
-                                                            padding: "6px",
-                                                            boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
-                                                        }}
-                                                    >
-                                                        {(card.coverImage || animalImage) && (
-                                                            <div
-                                                                style={{
-                                                                    position: "relative",
-                                                                    height: isMobile ? "70px" : "80px",
-                                                                    borderRadius: "8px",
-                                                                    overflow: "hidden",
-                                                                    marginBottom: "0.45rem",
-                                                                    border: "1px solid rgba(255,255,255,0.15)",
-                                                                    background: "linear-gradient(135deg, rgba(255,255,255,0.08), rgba(15,23,42,0.35))",
-                                                                }}
-                                                            >
-                                                                <img
-                                                                    src={card.coverImage || animalImage}
-                                                                    alt={card.front || "Carátula"}
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        height: "100%",
-                                                                        objectFit: "cover",
-                                                                        display: "block",
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        )}
-
-                                                        <div
-                                                            style={{
-                                                                marginTop: "auto",
-                                                                fontSize: isMobile ? "0.6rem" : "0.62rem",
-                                                                color: "#0f172a",
-                                                                display: "flex",
-                                                                justifyContent: "space-between",
-                                                                alignItems: "center",
-                                                            }}
-                                                        >
-                                                            <span>{Math.round(progressValue)}%</span>
-                                                            <span
-                                                                style={{
-                                                                    display: "inline-flex",
-                                                                    alignItems: "center",
-                                                                    gap: "0.2rem",
-                                                                }}
-                                                            >
-                                                                <Sparkles size={12} />
-                                                                {(card.perfectDays ?? []).length}
-                                                            </span>
-                                                        </div>
-
-                                                        {rarity !== "normal" && (
-                                                            <div
-                                                                style={{
-                                                                    fontSize: "0.58rem",
-                                                                    textAlign: "right",
-                                                                    fontWeight: 700,
-                                                                    color: "#0f172a",
-                                                                    marginTop: "0.2rem",
-                                                                }}
-                                                            >
-                                                                {rarity === "legendary" ? "DORADA" : "PLATEADA"}
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {hasMvpBadge && (
-                                                        <div
-                                                            style={{
-                                                                position: "absolute",
-                                                                bottom: "10px",
-                                                                left: "10px",
-                                                                padding: "0.2rem 0.45rem",
-                                                                borderRadius: "999px",
-                                                                background: "rgba(15,23,42,0.85)",
-                                                                color: "#e5e7eb",
-                                                                display: "flex",
-                                                                alignItems: "center",
-                                                                gap: "0.25rem",
-                                                                fontSize: "0.6rem",
-                                                                fontWeight: 700,
-                                                            }}
-                                                        >
-                                                            <Trophy size={12} />
-                                                            MVP
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </motion.div>
-                                            <div
-                                                style={{
-                                                    fontSize: "0.7rem",
-                                                    fontWeight: 700,
-                                                    color: "#f8fafc",
-                                                    textAlign: "center",
-                                                    minHeight: "1.6em",
-                                                    textOverflow: "ellipsis",
-                                                    overflow: "hidden",
-                                                    whiteSpace: "nowrap",
-                                                }}
-                                                title={card.front || "Sin titulo"}
-                                            >
-                                                {card.front || "Sin titulo"}
-                                            </div>
-                                        </div>
+                                            card={card}
+                                            isMobile={isMobile}
+                                            isCurrent={isCurrentCard}
+                                            onClick={() => openBinderPreview(card)}
+                                        />
                                     );
                                 })}
 

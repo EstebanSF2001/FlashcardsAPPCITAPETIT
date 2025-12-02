@@ -325,16 +325,16 @@ export const miniBinderCardStyle = {
   width: "100%",
   paddingTop: "140%",
   position: "relative",
-  borderRadius: "10px",
-  background: "linear-gradient(150deg, #0f172a, #1e293b)",
-  boxShadow: "0 8px 14px rgba(0,0,0,0.55)",
-  border: "1px solid rgba(37,99,235,0.35)",
+  borderRadius: "14px",
+  background: "linear-gradient(155deg, #11172d, #1f2c45)",
+  boxShadow: "0 10px 18px rgba(5,10,25,0.6)",
+  border: "2px solid rgba(205,215,255,0.25)",
 };
 
 export const miniBinderCardInnerStyle = {
   position: "absolute",
   inset: "4px",
-  borderRadius: "6px",
-  background: "linear-gradient(145deg, #0b1224, #111827)",
-  boxShadow: "inset 0 0 8px rgba(0,0,0,0.65)",
+  borderRadius: "10px",
+  background: "linear-gradient(145deg, #0b1224, #131c35)",
+  boxShadow: "inset 0 0 10px rgba(0,0,0,0.65)",
 };

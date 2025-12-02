@@ -1790,6 +1790,7 @@ export default function App() {
 
 
   const [answerMood, setAnswerMood] = useState("neutral");
+  const [answerFeedback, setAnswerFeedback] = useState(null);
   const [showCorrectionPopup, setShowCorrectionPopup] = useState(false);
   const [popupSelectedGrade, setPopupSelectedGrade] = useState(null);
   const [popupCorrectAnswer, setPopupCorrectAnswer] = useState("");
@@ -1797,6 +1798,7 @@ export default function App() {
   const [popupKeywords, setPopupKeywords] = useState([]);
   const [popupFeedbackDetails, setPopupFeedbackDetails] = useState(null);
   const [popupNote, setPopupNote] = useState("");
+  const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(true);
   const lastAnswerRef = useRef({ cardId: null, text: "" });
 
   const rememberUserAnswerForStats = useCallback((card, answerText) => {
@@ -2361,6 +2363,12 @@ export default function App() {
 
       }
 
+      setAutoCloseCorrectionPopup(
+        typeof parsed.autoCloseCorrectionPopup === "boolean"
+          ? parsed.autoCloseCorrectionPopup
+          : true
+      );
+
 
     } catch (error) {
 
@@ -2602,6 +2610,8 @@ export default function App() {
 
 
     setAnswerMood("neutral");
+
+    setAnswerFeedback(null);
 
 
 
@@ -2996,6 +3006,9 @@ export default function App() {
         view,
 
 
+        autoCloseCorrectionPopup,
+
+
       };
 
 
@@ -3203,17 +3216,23 @@ export default function App() {
 
       setAnswerMood("success");
 
+      setAnswerFeedback("correct");
+
 
     } else if (quality <= 2) {
 
 
       setAnswerMood("failure");
 
+      setAnswerFeedback("wrong");
+
 
     } else {
 
 
       setAnswerMood("partial");
+
+      setAnswerFeedback(null);
 
 
     }
@@ -4839,6 +4858,7 @@ export default function App() {
 
 
   let modeContent = null;
+  let checkHandlerForCard = null;
 
 
 
@@ -4936,6 +4956,8 @@ export default function App() {
 
 
         };
+
+        checkHandlerForCard = handleCheckListWritten;
 
 
         modeContent = (
@@ -5277,6 +5299,8 @@ export default function App() {
 
 
         };
+
+        checkHandlerForCard = handleCheckSlots;
 
 
         modeContent = (
@@ -5736,6 +5760,8 @@ export default function App() {
 
         };
 
+        checkHandlerForCard = handleCheckMixed;
+
 
         modeContent = (
 
@@ -6145,6 +6171,8 @@ export default function App() {
 
     } else if (effectiveMode === "written") {
 
+      checkHandlerForCard = handleWrittenCheck;
+
 
       modeContent = (
 
@@ -6189,54 +6217,6 @@ export default function App() {
 
 
           />
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "0.75rem",
-
-
-              display: "flex",
-
-
-              gap: "0.5rem",
-
-
-              flexWrap: "wrap",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary")}
-
-
-              onClick={handleWrittenCheck}
-
-
-            >
-
-
-              Comprobar
-
-
-            </button>
-
-
-          </div>
 
 
           {showOfficialBack && (
@@ -6513,6 +6493,8 @@ export default function App() {
 
 
         };
+
+        checkHandlerForCard = handleClozeCorrection;
 
 
         modeContent = (
@@ -8326,7 +8308,10 @@ export default function App() {
             studyCardsLength={studyCardsLength}
             reactionGifSrc={reactionGifSrc}
             assetBase={assetBase}
+            reactionState={answerMood}
+            reactionMessage={reactionMessage}
             modeContent={modeContent}
+            answerFeedback={answerFeedback}
             controlsOpen={controlsOpen}
             setControlsOpen={setControlsOpen}
             activeDeckId={activeDeckId}
@@ -8343,6 +8328,7 @@ export default function App() {
             cardQualities={cardQualities}
             goToNextCard={goToNextCard}
             getButtonStyle={getButtonStyle}
+            onCheckAnswer={checkHandlerForCard}
           />
         )}
 
@@ -8416,6 +8402,10 @@ export default function App() {
         keywords={popupKeywords}
         feedbackDetails={popupFeedbackDetails}
         reactionGifSrc={`${assetBase}${reactionGifSrc}`}
+        autoCloseEnabled={autoCloseCorrectionPopup}
+        onToggleAutoClose={() =>
+          setAutoCloseCorrectionPopup((prev) => !prev)
+        }
       />
     </div>
   );

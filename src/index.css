@@ -112,6 +112,369 @@ img {
   display: block;
 }
 
+.study-card-animated {
+  animation: study-card-enter 240ms ease-out, study-card-idle 9000ms ease-in-out 460ms infinite;
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+  will-change: transform, box-shadow;
+}
+
+.balatro-card {
+  position: relative;
+  padding: clamp(0.75rem, 2vw, 1.2rem);
+  border-radius: 26px;
+  border: 2px solid rgba(129, 140, 248, 0.7);
+  background: radial-gradient(circle at 40% 10%, #f8fbff 0%, #eef2ff 50%, #fdf7ff 100%);
+  box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35), 0 6px 16px rgba(15, 23, 42, 0.2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+  max-width: 360px;
+  width: 100%;
+  margin: 0.2rem auto 0.4rem;
+  min-height: 580px;
+  justify-content: flex-start;
+  padding-bottom: 2rem;
+}
+
+.balatro-card.card-correct::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.8) 0, transparent 40%),
+    radial-gradient(circle at 80% 30%, rgba(255, 255, 255, 0.7) 0, transparent 42%),
+    radial-gradient(circle at 30% 80%, rgba(255, 255, 255, 0.75) 0, transparent 38%),
+    radial-gradient(circle at 70% 75%, rgba(255, 255, 255, 0.6) 0, transparent 36%);
+  opacity: 0;
+  animation: card-correct-sparkles 600ms ease-out forwards;
+}
+
+.balatro-card::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(237, 242, 255, 0.95));
+  box-shadow: inset 0 0 0 2px rgba(205, 215, 255, 0.7);
+  pointer-events: none;
+}
+
+.balatro-card-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  padding: 0.35rem 0.4rem 0.8rem;
+  text-align: left;
+}
+
+.balatro-card-title {
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: #0b1224;
+}
+
+.balatro-card-help {
+  font-size: 0.9rem;
+  color: #4b5563;
+  line-height: 1.4;
+}
+
+.study-layout-row {
+  display: flex;
+  gap: 2rem;
+  align-items: stretch;
+}
+
+.study-layout-card-column {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.study-layout-answer-column {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.study-answer-box {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.study-answer-box textarea,
+.study-layout-answer-column textarea {
+  flex: 1 1 auto;
+  min-height: 170px;
+}
+
+.study-answer-actions {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-start;
+}
+
+@media (max-width: 900px) {
+  .study-layout-row {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .study-layout-answer-column {
+    width: 100%;
+  }
+}
+
+.balatro-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.balatro-card img {
+  border-radius: 16px;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.balatro-card-image {
+  max-height: 240px;
+  object-fit: cover;
+}
+
+.study-card-clickable {
+  cursor: pointer;
+  transition: box-shadow 160ms ease;
+}
+
+.study-card-clickable:hover {
+  box-shadow: 0 16px 26px rgba(15, 23, 42, 0.12);
+}
+
+.study-card-animated.card-correct {
+  animation: card-correct-bounce 220ms ease-out, card-correct-flash 520ms ease-out, study-card-idle 9000ms ease-in-out 460ms infinite;
+}
+
+.study-card-animated.card-wrong {
+  animation: card-wrong-shake 220ms ease-out, study-card-idle 9000ms ease-in-out 460ms infinite;
+}
+
+@keyframes study-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(40px) translateY(10px) scale(0.9, 0.95) rotate(3deg);
+  }
+  68% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1.03, 0.97) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1, 1) rotate(0deg);
+  }
+}
+
+@keyframes study-card-idle {
+  0%,
+  100% {
+    transform: translateX(0) scale(1);
+    box-shadow: none;
+  }
+  50% {
+    transform: translateX(0) scale(1.005);
+    box-shadow: 0 10px 22px rgba(15, 23, 42, 0.06);
+  }
+}
+
+@keyframes card-correct-bounce {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  38% {
+    transform: translateX(0) scale(1.08);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes card-wrong-shake {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  20% {
+    transform: translateX(-8px) scale(1);
+  }
+  40% {
+    transform: translateX(8px) scale(1);
+  }
+  60% {
+    transform: translateX(-4px) scale(1);
+  }
+  80% {
+    transform: translateX(4px) scale(1);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes card-correct-flash {
+  0% {
+    box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35), 0 6px 16px rgba(15, 23, 42, 0.2);
+    border-color: rgba(129, 140, 248, 0.7);
+  }
+  40% {
+    box-shadow: 0 0 34px rgba(56, 189, 248, 0.85), 0 12px 24px rgba(56, 189, 248, 0.35);
+    border-color: rgba(56, 189, 248, 0.95);
+  }
+  100% {
+    box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35), 0 6px 16px rgba(15, 23, 42, 0.2);
+    border-color: rgba(129, 140, 248, 0.7);
+  }
+}
+
+@keyframes card-correct-sparkles {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.binder-slot {
+  position: relative;
+  border-radius: 12px;
+  border: 2px solid rgba(205, 215, 255, 0.6);
+  background: linear-gradient(165deg, #0f172a, #1b2540);
+  box-shadow: 0 6px 14px rgba(5, 10, 25, 0.6);
+  overflow: hidden;
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.binder-slot--current {
+  animation: binder-slot-pop 180ms ease-out;
+  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.8), 0 10px 22px rgba(15, 23, 42, 0.3);
+}
+
+@keyframes binder-slot-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (pointer: fine) {
+  .study-card-animated:hover {
+    transform: translateX(0) scale(1.02) rotate(0.6deg);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.16);
+    animation-play-state: running, paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-card-animated {
+    animation: study-card-enter-reduced 160ms ease-out;
+    transition: none;
+    will-change: auto;
+  }
+
+  .study-card-animated.card-correct {
+    animation: card-correct-soft 180ms ease-out;
+  }
+
+  .study-card-animated.card-wrong {
+    animation: card-wrong-soft 180ms ease-out;
+  }
+
+  .balatro-card.card-correct::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .binder-slot {
+    transition: none;
+  }
+
+  .binder-slot--current {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .study-card-animated {
+    animation: study-card-enter 240ms ease-out, study-card-idle 6200ms ease-in-out 460ms infinite;
+    transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+  }
+
+  .study-card-animated.card-correct {
+    animation: card-correct-bounce 220ms ease-out, card-correct-flash 520ms ease-out, study-card-idle 6200ms ease-in-out 460ms infinite;
+  }
+
+  .study-card-animated.card-wrong {
+    animation: card-wrong-shake 220ms ease-out, study-card-idle 6200ms ease-in-out 460ms infinite;
+  }
+
+  .binder-slot--current {
+    animation: binder-slot-pop 180ms ease-out;
+    box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.8), 0 10px 22px rgba(15, 23, 42, 0.3);
+  }
+}
+
+@keyframes study-card-enter-reduced {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes card-correct-soft {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.3);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+}
+
+@keyframes card-wrong-soft {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.3);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
 @media (max-width: 768px) {
   :root {
     font-size: 15px;

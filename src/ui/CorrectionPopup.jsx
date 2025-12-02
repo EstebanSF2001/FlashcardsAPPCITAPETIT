@@ -205,6 +205,27 @@ const noteCloseStyle = {
   padding: "0.25rem 0.4rem",
 };
 
+const autoCloseToggleStyle = {
+  marginTop: "1rem",
+  padding: "0.75rem",
+  borderRadius: "12px",
+  border: `1px solid ${colors.border}`,
+  background: "rgba(248,250,252,0.9)",
+  display: "flex",
+  alignItems: "center",
+  gap: "0.55rem",
+  justifyContent: "center",
+};
+
+const sparklesLayerStyle = {
+  position: "absolute",
+  inset: "0",
+  pointerEvents: "none",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
 const normalizeWord = (str) =>
   str
     .toLowerCase()
@@ -237,12 +258,16 @@ const CorrectionPopup = ({
   keywords = [],
   reactionGifSrc,
   note,
+  autoCloseEnabled,
+  onToggleAutoClose,
 }) => {
   const [showNoteModal, setShowNoteModal] = React.useState(false);
+  const [showSuccessSparkles, setShowSuccessSparkles] = React.useState(false);
 
   React.useEffect(() => {
     if (!isOpen) {
       setShowNoteModal(false);
+      setShowSuccessSparkles(false);
     }
   }, [isOpen]);
 
@@ -252,6 +277,38 @@ const CorrectionPopup = ({
   const hasFeedback = typeof score === "number";
   const canGoNext = typeof onNext === "function";
   const nextDisabled = !selectedGrade;
+
+  const handleCloseWithReset = () => {
+    setShowSuccessSparkles(false);
+    if (onClose) {
+      onClose();
+    }
+  };
+
+  const handleGradeClick = (grade) => {
+    if (typeof onGrade === "function") {
+      onGrade(grade);
+    }
+
+    if (grade === "success") {
+      if (autoCloseEnabled && onClose) {
+        handleCloseWithReset();
+      } else {
+        setShowSuccessSparkles(true);
+      }
+    } else if (autoCloseEnabled && onClose) {
+      handleCloseWithReset();
+    }
+  };
+
+  const sparkles = [
+    { x: "18%", y: "22%", size: "14px" },
+    { x: "44%", y: "16%", size: "11px" },
+    { x: "70%", y: "26%", size: "12px" },
+    { x: "28%", y: "64%", size: "10px" },
+    { x: "62%", y: "58%", size: "16px" },
+    { x: "80%", y: "38%", size: "9px" },
+  ];
 
   const renderHighlightedText = () => {
     if (!correctAnswer) return null;
@@ -312,6 +369,36 @@ const CorrectionPopup = ({
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
         >
+          <AnimatePresence>
+            {showSuccessSparkles && (
+              <motion.div
+                style={sparklesLayerStyle}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.05 }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
+              >
+                {sparkles.map((sparkle, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: [0.2, 1, 0.5, 0], scale: [0.8, 1.1, 1] }}
+                    transition={{ duration: 0.8, repeat: Infinity, repeatType: "loop", delay: idx * 0.1 }}
+                    style={{
+                      position: "absolute",
+                      left: sparkle.x,
+                      top: sparkle.y,
+                      width: sparkle.size,
+                      height: sparkle.size,
+                      borderRadius: "50%",
+                      background: "radial-gradient(circle, rgba(255,255,255,0.95), rgba(16,185,129,0.45))",
+                      boxShadow: "0 0 12px rgba(16,185,129,0.6)",
+                    }}
+                  />
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
           {reactionGifSrc && (
             <div style={gifBadgeStyle}>
               <img
@@ -378,7 +465,7 @@ const CorrectionPopup = ({
                   selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
                 border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
               }}
-              onClick={() => onGrade("failure")}
+              onClick={() => handleGradeClick("failure")}
             >
               <XCircle size={24} />
               <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
@@ -400,7 +487,7 @@ const CorrectionPopup = ({
                   selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
                 border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
               }}
-              onClick={() => onGrade("partial")}
+              onClick={() => handleGradeClick("partial")}
             >
               <AlertCircle size={24} />
               <span style={{ fontSize: "0.9rem" }}>A medias</span>
@@ -422,11 +509,25 @@ const CorrectionPopup = ({
                   selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
                 border: selectedGrade === "success" ? "2px solid #065f46" : "none",
               }}
-              onClick={() => onGrade("success")}
+              onClick={() => handleGradeClick("success")}
             >
               <CheckCircle2 size={24} />
               <span style={{ fontSize: "0.9rem" }}>La clavo</span>
             </button>
+          </div>
+
+          <div style={autoCloseToggleStyle}>
+            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={!!autoCloseEnabled}
+                onChange={onToggleAutoClose}
+                style={{ width: "16px", height: "16px" }}
+              />
+              <span style={{ fontSize: "0.9rem", color: colors.text }}>
+                Cerrar automáticamente al elegir respuesta
+              </span>
+            </label>
           </div>
 
           {(canGoNext || onClose) && (
@@ -451,7 +552,7 @@ const CorrectionPopup = ({
                     ...buttonStyles.secondary,
                     padding: "0.85rem 1.2rem",
                   }}
-                  onClick={onClose}
+                  onClick={handleCloseWithReset}
                 >
                   Cerrar
                 </button>
