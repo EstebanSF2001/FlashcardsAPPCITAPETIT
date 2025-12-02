@@ -257,6 +257,8 @@ img {
 .study-card-clickable {
   cursor: pointer;
   transition: box-shadow 160ms ease;
+  position: relative;
+  z-index: 20;
 }
 
 .study-card-clickable:hover {

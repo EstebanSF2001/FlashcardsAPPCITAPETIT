@@ -3477,6 +3477,10 @@ export default function App() {
 
   const goToNextCard = () => {
 
+    console.log("[CARD DEBUG] goToNextCard called", {
+      currentIndex,
+      studyCardsLength,
+    });
 
     if (studyCardsLength === 0) return;
 
@@ -8373,6 +8377,7 @@ export default function App() {
             seenCardIds={seenCardIds}
             cardQualities={cardQualities}
             goToNextCard={goToNextCard}
+            autoCloseCorrectionPopup={autoCloseCorrectionPopup}
             setBinderDeckError={setBinderDeckError}
             setBinderDeckMessage={setBinderDeckMessage}
             setShowBinderCreateDeck={setShowBinderCreateDeck}

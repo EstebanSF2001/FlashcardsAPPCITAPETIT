@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useAnimation, useMotionValue, useTransform } from "framer-motion";
 import { colors, layoutStyles, controlCardStyle, controlLabelStyle, selectStyle, summaryStatItemStyle, summaryStatLabelStyle, summaryStatValueStyle, miniBinderGridStyle, miniBinderCardStyle, miniBinderCardInnerStyle } from "./theme";
 import { getModeLabel } from "../config/studyModes";
 import BinderCard from "./BinderCard";
 import GlepReaction from "./GlepReaction";
-import FlyingCardTransition from "./FlyingCardTransition";
 
 export default function StudyView({
     isMobile,
@@ -34,6 +33,7 @@ export default function StudyView({
     goToNextCard,
     getButtonStyle,
     onCheckAnswer,
+    autoCloseCorrectionPopup,
 }) {
     const childrenArray =
         React.isValidElement(modeContent) && modeContent.props?.children
@@ -156,10 +156,13 @@ export default function StudyView({
         : {};
 
     const [isCardHover, setIsCardHover] = useState(false);
-    const [transitionInfo, setTransitionInfo] = useState(null);
-    const prevCardIdRef = useRef(null);
     const activeSlotRef = useRef(null);
     const studyCardRef = useRef(null);
+    const [isDraggingCard, setIsDraggingCard] = useState(false);
+    const cardControls = useAnimation();
+    const dragX = useMotionValue(0);
+    const dragRotate = useTransform(dragX, [-220, 0, 220], [-6, 0, 6]);
+    const [lastSwipeDirection, setLastSwipeDirection] = useState(null);
 
     const cardMotionVariants = {
         idle: { x: 0, rotate: 0, scale: 1 },
@@ -175,32 +178,96 @@ export default function StudyView({
             },
         },
     };
+    const DEBUG = true;
+
+    const SWIPE_OFFSET_THRESHOLD = 160;
+    const SWIPE_VELOCITY_THRESHOLD = 800;
 
     useEffect(() => {
-        if (!currentCard) return;
-        if (prevCardIdRef.current === currentCard.id) return;
-        prevCardIdRef.current = currentCard.id;
+        cardControls.start(isCardHover ? "hover" : "idle");
+    }, [cardControls, isCardHover]);
 
-        if (!activeSlotRef.current || !studyCardRef.current) return;
+    const handleCardClick = () => {
+        if (isDraggingCard) return;
+        if (onCheckAnswer) {
+            onCheckAnswer();
+        }
+    };
 
-        requestAnimationFrame(() => {
-            const fromRect = activeSlotRef.current?.getBoundingClientRect();
-            const toRect = studyCardRef.current?.getBoundingClientRect();
-            if (fromRect && toRect) {
-                setTransitionInfo({ fromRect, toRect, key: currentCard.id });
-            }
+    const handleDragStart = () => {
+        setIsDraggingCard(true);
+        console.log("[CARD DEBUG] drag start");
+    };
+
+    const handleDragEnd = async (_event, info) => {
+        const offsetX = info.offset.x;
+        const velocityX = info.velocity.x;
+        console.log("[CARD DEBUG] drag end", { offsetX, velocityX });
+
+        const hasSwiped =
+            Math.abs(offsetX) > SWIPE_OFFSET_THRESHOLD ||
+            Math.abs(velocityX) > SWIPE_VELOCITY_THRESHOLD;
+
+        setIsDraggingCard(false);
+        setIsCardHover(false);
+        cardControls.stop();
+
+        if (!hasSwiped) {
+            console.log("[CARD DEBUG] hasSwiped? false, reset card");
+            await cardControls.start({
+                x: 0,
+                rotate: 0,
+                opacity: 1,
+                transition: { type: "spring", stiffness: 280, damping: 26 },
+            });
+            dragX.set(0);
+            return;
+        }
+
+        const direction = offsetX > 0 ? 1 : -1;
+        setLastSwipeDirection(direction > 0 ? "right" : "left");
+        console.log("[CARD DEBUG] hasSwiped? true", {
+            direction: direction > 0 ? "right" : "left",
         });
-    }, [currentCard, isMobile]);
+
+        cardControls.start({
+            x: direction * (typeof window !== "undefined" ? window.innerWidth : 800),
+            opacity: 0,
+            rotate: direction * 10,
+            transition: { duration: 0.18, ease: "easeInOut" },
+        }).catch(() => {});
+
+        console.log("[CARD DEBUG] swipe accepted -> goToNextCard");
+        goToNextCard?.();
+
+        dragX.set(0);
+        cardControls.set({ x: 0, opacity: 1, rotate: 0 });
+        dragX.set(0);
+    };
 
     return (
         <>
-            {transitionInfo && (
-                <FlyingCardTransition
-                    key={transitionInfo.key}
-                    fromRect={transitionInfo.fromRect}
-                    toRect={transitionInfo.toRect}
-                    onComplete={() => setTransitionInfo(null)}
-                />
+            {DEBUG && (
+                <div
+                    style={{
+                        position: "fixed",
+                        bottom: 8,
+                        left: 8,
+                        padding: "6px 10px",
+                        background: "rgba(0,0,0,0.75)",
+                        color: "#fff",
+                        fontSize: 10,
+                        borderRadius: 6,
+                        zIndex: 9999,
+                        lineHeight: 1.4,
+                        pointerEvents: "none",
+                    }}
+                >
+                    <div>cardIndex: {currentIndex}</div>
+                    <div>isDragging: {String(isDraggingCard)}</div>
+                    <div>lastSwipeDir: {lastSwipeDirection || "none"}</div>
+                    <div>autoClosePopup: {String(autoCloseCorrectionPopup)}</div>
+                </div>
             )}
             <div
                 style={{
@@ -249,32 +316,43 @@ export default function StudyView({
                                         Tarjeta {currentIndex + 1} / {studyCardsLength}
                                     </div>
                                     <motion.div
+                                        key={currentCard?.id ?? `card-${currentIndex}`}
                                         className={onCheckAnswer ? "study-card-clickable" : undefined}
                                         role={onCheckAnswer ? "button" : undefined}
                                         tabIndex={onCheckAnswer ? 0 : undefined}
-                                        onClick={onCheckAnswer || undefined}
+                                        onClick={onCheckAnswer ? handleCardClick : undefined}
                                         onKeyDown={
                                             onCheckAnswer
                                                 ? (e) => {
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
-                                                        onCheckAnswer();
+                                                        handleCardClick();
                                                     }
                                                 }
                                                 : undefined
                                         }
-                                        style={{
-                                            width: isMobile ? "100%" : "300px",
-                                            maxWidth: "320px",
-                                            ...cardClickableStyle,
-                                        }}
                                         onHoverStart={onCheckAnswer ? () => setIsCardHover(true) : undefined}
                                         onHoverEnd={onCheckAnswer ? () => setIsCardHover(false) : undefined}
-                                        animate={isCardHover ? "hover" : "idle"}
+                                        animate={cardControls}
                                         variants={cardMotionVariants}
                                         whileTap={onCheckAnswer ? { scale: 0.97 } : undefined}
                                         transition={{ type: "spring", stiffness: 200, damping: 22 }}
                                         ref={studyCardRef}
+                                        drag="x"
+                                        dragConstraints={{ left: 0, right: 0 }}
+                                        dragElastic={0.3}
+                                        dragMomentum
+                                        onDragStart={onCheckAnswer ? handleDragStart : undefined}
+                                        onDragEnd={onCheckAnswer ? handleDragEnd : undefined}
+                                        style={{
+                                            width: isMobile ? "100%" : "300px",
+                                            maxWidth: "320px",
+                                            ...cardClickableStyle,
+                                            x: dragX,
+                                            rotate: dragRotate,
+                                            position: "relative",
+                                            zIndex: 20,
+                                        }}
                                     >
                                         <BinderCard
                                             key={currentCard?.id ?? `card-${currentIndex}`}
