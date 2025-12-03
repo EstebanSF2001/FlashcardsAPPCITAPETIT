@@ -16,6 +16,11 @@ export default function StudyView({
     reactionMessage,
     modeContent,
     answerFeedback,
+    nachoModeEnabled,
+    onToggleNachoMode,
+    onNachoTimeout,
+    registerNachoControls,
+    nachoAutoGradeResult,
     controlsOpen,
     setControlsOpen,
     activeDeckId,
@@ -72,13 +77,33 @@ export default function StudyView({
               )
             : visualContent;
 
+    const [isExtraExpanded, setIsExtraExpanded] = useState(false);
+
+    const MAX_BINDER_SLOTS = 30;
+    const hasOverflow = cards.length > MAX_BINDER_SLOTS;
+    const binderVisibleCount = hasOverflow ? MAX_BINDER_SLOTS - 1 : cards.length;
+    const binderVisibleCards = cards.slice(0, binderVisibleCount);
+    const binderExtraCards = hasOverflow ? cards.slice(binderVisibleCount) : [];
+    const binderExtraCount = binderExtraCards.length;
+
+    const nachoCardClass =
+        nachoModeEnabled && nachoAutoGradeResult
+            ? ` nacho-card-${nachoAutoGradeResult.grade}`
+            : "";
+
     const cardAnimationClass =
         `study-card-animated${answerFeedback === "correct" ? " card-correct" : ""}` +
-        `${answerFeedback === "wrong" ? " card-wrong" : ""}`;
+        `${answerFeedback === "wrong" ? " card-wrong" : ""}` +
+        nachoCardClass;
 
     const reactionGifFull = reactionGifSrc ? `${assetBase}${reactionGifSrc}` : null;
 
     const showSticker = Boolean(reactionGifFull);
+
+    const [nachoTimeLeft, setNachoTimeLeft] = useState(60);
+    const [nachoTimerRunning, setNachoTimerRunning] = useState(false);
+    const [nachoHasEvaluated, setNachoHasEvaluated] = useState(false);
+    const nachoIntervalRef = useRef(null);
 
     const answerContentWrapped =
         answerContent && React.isValidElement(answerContent)
@@ -178,14 +203,169 @@ export default function StudyView({
             },
         },
     };
+
+    const nachoPhase =
+        nachoTimeLeft <= 10
+            ? "panic"
+            : nachoTimeLeft <= 20
+                ? "rush"
+                : nachoTimeLeft <= 40
+                    ? "warn"
+                    : "calm";
+
+    const getNachoPulseVariant = () => {
+        if (!nachoModeEnabled || !nachoTimerRunning || nachoHasEvaluated) {
+            return {
+                scale: [1, 1.01, 1],
+                transition: {
+                    duration: 2.5,
+                    repeat: Infinity,
+                    repeatType: "loop",
+                    ease: "easeInOut",
+                },
+            };
+        }
+
+        if (nachoTimeLeft > 40) {
+            return {
+                scale: [1, 1.01, 1],
+                transition: {
+                    duration: 2.2,
+                    repeat: Infinity,
+                    repeatType: "loop",
+                    ease: "easeInOut",
+                },
+            };
+        }
+        if (nachoTimeLeft > 20) {
+            return {
+                scale: [1, 1.02, 1],
+                transition: {
+                    duration: 1.8,
+                    repeat: Infinity,
+                    repeatType: "loop",
+                    ease: "easeInOut",
+                },
+            };
+        }
+        if (nachoTimeLeft > 10) {
+            return {
+                scale: [1, 1.03, 1],
+                transition: {
+                    duration: 1.2,
+                    repeat: Infinity,
+                    repeatType: "loop",
+                    ease: "easeInOut",
+                },
+            };
+        }
+        return {
+            scale: [1, 1.04, 1],
+            boxShadow: "0 0 20px rgba(220, 38, 38, 0.6)",
+            transition: {
+                duration: 0.8,
+                repeat: Infinity,
+                repeatType: "loop",
+                ease: "easeInOut",
+            },
+        };
+    };
     const DEBUG = true;
 
     const SWIPE_OFFSET_THRESHOLD = 160;
     const SWIPE_VELOCITY_THRESHOLD = 800;
 
     useEffect(() => {
+        if (binderExtraCount === 0) {
+            setIsExtraExpanded(false);
+        }
+    }, [binderExtraCount, activeDeckId]);
+
+    useEffect(() => {
+        if (!registerNachoControls) return;
+        registerNachoControls({
+            resetTimer: () => {
+                setNachoTimeLeft(60);
+                setNachoTimerRunning(nachoModeEnabled);
+                setNachoHasEvaluated(false);
+            },
+            stopTimer: () => setNachoTimerRunning(false),
+            markEvaluated: () => setNachoHasEvaluated(true),
+            stopAndMark: () => {
+                setNachoTimerRunning(false);
+                setNachoHasEvaluated(true);
+            },
+        });
+    }, [registerNachoControls, nachoModeEnabled]);
+
+    useEffect(() => {
+        if (nachoModeEnabled && currentCard) {
+            setNachoTimeLeft(60);
+            setNachoTimerRunning(true);
+            setNachoHasEvaluated(false);
+        } else if (!nachoModeEnabled) {
+            setNachoTimerRunning(false);
+            setNachoHasEvaluated(false);
+            setNachoTimeLeft(60);
+        }
+    }, [currentCard?.id, nachoModeEnabled]);
+
+    useEffect(() => {
+        if (nachoAutoGradeResult && nachoModeEnabled) {
+            setNachoHasEvaluated(true);
+            setNachoTimerRunning(false);
+        }
+    }, [nachoAutoGradeResult, nachoModeEnabled]);
+
+    useEffect(() => {
+        if (!nachoModeEnabled || !nachoTimerRunning || nachoHasEvaluated) {
+            if (nachoIntervalRef.current) {
+                clearInterval(nachoIntervalRef.current);
+                nachoIntervalRef.current = null;
+            }
+            return undefined;
+        }
+        if (nachoIntervalRef.current) {
+            clearInterval(nachoIntervalRef.current);
+        }
+        nachoIntervalRef.current = setInterval(() => {
+            setNachoTimeLeft((prev) => {
+                const next = Math.max(0, prev - 1);
+                if (next <= 0) {
+                    clearInterval(nachoIntervalRef.current);
+                    setNachoTimerRunning(false);
+                    setNachoHasEvaluated(true);
+                    onNachoTimeout?.();
+                    return 0;
+                }
+                return next;
+            });
+        }, 1000);
+
+        return () => {
+            if (nachoIntervalRef.current) {
+                clearInterval(nachoIntervalRef.current);
+                nachoIntervalRef.current = null;
+            }
+        };
+    }, [nachoModeEnabled, nachoTimerRunning, nachoHasEvaluated, onNachoTimeout]);
+
+    useEffect(() => {
+        if (isDraggingCard) return;
+        if (nachoModeEnabled) {
+            cardControls.start(getNachoPulseVariant());
+            return;
+        }
         cardControls.start(isCardHover ? "hover" : "idle");
-    }, [cardControls, isCardHover]);
+    }, [
+        cardControls,
+        isCardHover,
+        isDraggingCard,
+        nachoModeEnabled,
+        nachoTimerRunning,
+        nachoTimeLeft,
+        nachoHasEvaluated,
+    ]);
 
     const handleCardClick = () => {
         if (isDraggingCard) return;
@@ -267,6 +447,12 @@ export default function StudyView({
                     <div>isDragging: {String(isDraggingCard)}</div>
                     <div>lastSwipeDir: {lastSwipeDirection || "none"}</div>
                     <div>autoClosePopup: {String(autoCloseCorrectionPopup)}</div>
+                    <div>
+                        nacho:{" "}
+                        {nachoModeEnabled
+                            ? `${nachoTimeLeft}s / running:${String(nachoTimerRunning)}`
+                            : "off"}
+                    </div>
                 </div>
             )}
             <div
@@ -315,6 +501,26 @@ export default function StudyView({
                                     >
                                         Tarjeta {currentIndex + 1} / {studyCardsLength}
                                     </div>
+                                    {nachoModeEnabled && (
+                                            <div className="nacho-timer-wrapper">
+                                                <div className="nacho-timer-bar">
+                                                    <div
+                                                    className={`nacho-timer-fill${nachoPhase !== "calm" ? ` nacho-fill-${nachoPhase}` : ""}`}
+                                                    style={{
+                                                        width: `${Math.max(
+                                                            0,
+                                                            Math.min(100, (nachoTimeLeft / 60) * 100)
+                                                        )}%`,
+                                                    }}
+                                                />
+                                            </div>
+                                            <div className="nacho-timer-text">
+                                                {`${String(Math.floor(nachoTimeLeft / 60)).padStart(2, "0")}:${String(
+                                                    nachoTimeLeft % 60
+                                                ).padStart(2, "0")}`}
+                                            </div>
+                                        </div>
+                                    )}
                                     <motion.div
                                         key={currentCard?.id ?? `card-${currentIndex}`}
                                         className={onCheckAnswer ? "study-card-clickable" : undefined}
@@ -383,11 +589,21 @@ export default function StudyView({
                                 ...layoutStyles.sectionTitle,
                                 display: "flex",
                                 alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "0.5rem",
-                            }}
-                        >
-                            <span>Barra de controles</span>
+                            justifyContent: "space-between",
+                            gap: "0.5rem",
+                        }}
+                    >
+                        <span>Barra de controles</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                            <button
+                                type="button"
+                                className={`nacho-toggle ${nachoModeEnabled ? "nacho-on" : "nacho-off"}`}
+                                onClick={() => onToggleNachoMode?.()}
+                                aria-pressed={nachoModeEnabled}
+                                title="Modo Nacho: 60s + autoevaluación automática"
+                            >
+                                💣
+                            </button>
                             {isMobile && (
                                 <button
                                     className="study-btn secondary"
@@ -398,6 +614,7 @@ export default function StudyView({
                                 </button>
                             )}
                         </div>
+                    </div>
 
                         {(!isMobile || controlsOpen) && (
                             <div style={layoutStyles.controlsBar}>
@@ -499,59 +716,176 @@ export default function StudyView({
                                 minHeight: 0,
                                 overflowY: "auto",
                                 paddingRight: "0.1rem",
+                                position: "relative",
                             }}
                         >
                             {(() => {
-                                const maxSlots = Math.min(cards.length, 30);
-                                const displayCards = cards.slice(0, maxSlots);
-                                const extra = Math.max(0, cards.length - maxSlots);
+                                return (
+                                    <>
+                                        {binderVisibleCards.map((card) => {
+                                            const seen = seenCardIds.has(card.id);
+                                            const quality = cardQualities[card.id];
+                                            const isCurrent = currentCard && card.id === currentCard.id;
+                                            let bgColor;
+                                            if (quality === 5) {
+                                                bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
+                                            } else if (quality === 3) {
+                                                bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
+                                            } else if (quality === 1) {
+                                                bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
+                                            } else if (seen) {
+                                                bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
+                                            } else {
+                                                bgColor = "#1f2937";
+                                            }
 
-                                return displayCards.map((card, index) => {
-                                    const seen = seenCardIds.has(card.id);
-                                    const quality = cardQualities[card.id];
-                                    const isCurrent = currentCard && card.id === currentCard.id;
-                                    const isOverflowSlot = extra > 0 && index === maxSlots - 1;
-                                    let bgColor;
-                                    if (isOverflowSlot) {
-                                        bgColor = "linear-gradient(135deg, #111827, #020617)";
-                                    } else if (quality === 5) {
-                                        bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
-                                    } else if (quality === 3) {
-                                        bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
-                                    } else if (quality === 1) {
-                                        bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
-                                    } else if (seen) {
-                                        bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
-                                    } else {
-                                        bgColor = "#1f2937";
-                                    }
+                                            return (
+                                                <div
+                                                    key={card.id}
+                                                    className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
+                                                    style={miniBinderCardStyle}
+                                                    ref={isCurrent ? activeSlotRef : null}
+                                                >
+                                                    <div
+                                                        style={{
+                                                            ...miniBinderCardInnerStyle,
+                                                            background: bgColor,
+                                                            boxShadow: isCurrent
+                                                                ? "0 0 0 2px rgba(167,139,250,0.9)"
+                                                                : "none",
+                                                            color: "transparent",
+                                                        }}
+                                                    />
+                                                </div>
+                                            );
+                                        })}
 
-                                    return (
-                                        <div
-                                            key={card.id}
-                                            className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
-                                            style={miniBinderCardStyle}
-                                            ref={isCurrent ? activeSlotRef : null}
-                                        >
+                                        {binderExtraCount > 0 && (
                                             <div
+                                                key="extra-slot"
+                                                className="binder-slot binder-slot--extra"
                                                 style={{
-                                                    ...miniBinderCardInnerStyle,
-                                                    background: bgColor,
-                                                    boxShadow: !isOverflowSlot && isCurrent
-                                                        ? "0 0 0 2px rgba(167,139,250,0.9)"
-                                                        : "none",
-                                                    color: isOverflowSlot ? "#e5e7eb" : "transparent",
-                                                    display: "flex",
-                                                    alignItems: "center",
-                                                    justifyContent: "center",
-                                                    fontWeight: 700,
+                                                    ...miniBinderCardStyle,
+                                                    cursor: "pointer",
+                                                }}
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-label={`Ver ${binderExtraCount} cartas adicionales`}
+                                                onClick={() => setIsExtraExpanded(true)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter" || e.key === " ") {
+                                                        e.preventDefault();
+                                                        setIsExtraExpanded(true);
+                                                    }
                                                 }}
                                             >
-                                                {isOverflowSlot ? `+${extra}` : ""}
+                                                <div
+                                                    style={{
+                                                        ...miniBinderCardInnerStyle,
+                                                        background: "linear-gradient(135deg, #111827, #020617)",
+                                                        color: "#e5e7eb",
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "center",
+                                                        fontWeight: 800,
+                                                        transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                                                    }}
+                                                >
+                                                    +{binderExtraCount}
+                                                </div>
                                             </div>
-                                        </div>
-                                    );
-                                });
+                                        )}
+
+                                        {binderExtraCount > 0 && isExtraExpanded && (
+                                            <div
+                                                aria-label="Cartas restantes del mazo"
+                                                style={{
+                                                    position: "absolute",
+                                                    inset: "-0.2rem 0 0 0",
+                                                    background: "rgba(8,12,26,0.96)",
+                                                    borderRadius: "16px",
+                                                    border: `1px solid ${colors.border}`,
+                                                    boxShadow: "0 20px 40px rgba(0,0,0,0.35)",
+                                                    zIndex: 2,
+                                                    display: "flex",
+                                                    flexDirection: "column",
+                                                    padding: "0.75rem",
+                                                    gap: "0.5rem",
+                                                }}
+                                            >
+                                                <div
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "space-between",
+                                                        gap: "0.75rem",
+                                                    }}
+                                                >
+                                                    <div style={{ fontWeight: 800, color: "#e5e7eb" }}>
+                                                        Cartas restantes (+{binderExtraCount})
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        className="study-btn secondary"
+                                                        style={{ ...getButtonStyle("secondary"), padding: "0.4rem 0.7rem" }}
+                                                        onClick={() => setIsExtraExpanded(false)}
+                                                    >
+                                                        Cerrar
+                                                    </button>
+                                                </div>
+                                                <div
+                                                    style={{
+                                                        flex: 1,
+                                                        minHeight: "220px",
+                                                        maxHeight: "360px",
+                                                        overflowY: "auto",
+                                                        display: "grid",
+                                                        gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+                                                        gap: "0.6rem",
+                                                        paddingRight: "0.25rem",
+                                                    }}
+                                                >
+                                                    {binderExtraCards.map((card) => {
+                                                        const seen = seenCardIds.has(card.id);
+                                                        const quality = cardQualities[card.id];
+                                                        const isCurrent = currentCard && card.id === currentCard.id;
+                                                        let bgColor;
+                                                        if (quality === 5) {
+                                                            bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
+                                                        } else if (quality === 3) {
+                                                            bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
+                                                        } else if (quality === 1) {
+                                                            bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
+                                                        } else if (seen) {
+                                                            bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
+                                                        } else {
+                                                            bgColor = "#1f2937";
+                                                        }
+
+                                                        return (
+                                                            <div
+                                                                key={card.id}
+                                                                className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
+                                                                style={miniBinderCardStyle}
+                                                            >
+                                                                <div
+                                                                    style={{
+                                                                        ...miniBinderCardInnerStyle,
+                                                                        background: bgColor,
+                                                                        boxShadow: isCurrent
+                                                                            ? "0 0 0 2px rgba(167,139,250,0.9)"
+                                                                            : "none",
+                                                                        color: "transparent",
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
+                                );
                             })()}
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" }}>

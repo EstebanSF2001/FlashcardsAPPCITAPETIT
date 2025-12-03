@@ -260,6 +260,9 @@ const CorrectionPopup = ({
   note,
   autoCloseEnabled,
   onToggleAutoClose,
+  nachoModeEnabled = false,
+  autoGradeResult = null,
+  nachoTimeout = false,
 }) => {
   const [showNoteModal, setShowNoteModal] = React.useState(false);
   const [showSuccessSparkles, setShowSuccessSparkles] = React.useState(false);
@@ -276,7 +279,7 @@ const CorrectionPopup = ({
   const { score, keywordStats, recommendation } = feedbackDetails || {};
   const hasFeedback = typeof score === "number";
   const canGoNext = typeof onNext === "function";
-  const nextDisabled = !selectedGrade;
+  const nextDisabled = nachoModeEnabled ? false : !selectedGrade;
 
   const handleCloseWithReset = () => {
     setShowSuccessSparkles(false);
@@ -448,73 +451,97 @@ const CorrectionPopup = ({
             </div>
           )}
 
-          <div style={buttonContainerStyle}>
-            <button
-              type="button"
-              style={{
-                ...buttonStyles.base,
-                backgroundColor:
-                  selectedGrade === "failure" ? "#EF4444" : "#fca5a5",
-                color: "white",
-                flexDirection: "column",
-                gap: "0.5rem",
-                padding: "1rem 0.5rem",
-                height: "auto",
-                opacity: selectedGrade && selectedGrade !== "failure" ? 0.5 : 1,
-                transform:
-                  selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
-                border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
-              }}
-              onClick={() => handleGradeClick("failure")}
-            >
-              <XCircle size={24} />
-              <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
-            </button>
+          {!nachoModeEnabled && (
+            <div style={buttonContainerStyle}>
+              <button
+                type="button"
+                style={{
+                  ...buttonStyles.base,
+                  backgroundColor:
+                    selectedGrade === "failure" ? "#EF4444" : "#fca5a5",
+                  color: "white",
+                  flexDirection: "column",
+                  gap: "0.5rem",
+                  padding: "1rem 0.5rem",
+                  height: "auto",
+                  opacity: selectedGrade && selectedGrade !== "failure" ? 0.5 : 1,
+                  transform:
+                    selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
+                  border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
+                }}
+                onClick={() => handleGradeClick("failure")}
+              >
+                <XCircle size={24} />
+                <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
+              </button>
 
-            <button
-              type="button"
-              style={{
-                ...buttonStyles.base,
-                backgroundColor:
-                  selectedGrade === "partial" ? "#F59E0B" : "#fcd34d",
-                color: "white",
-                flexDirection: "column",
-                gap: "0.5rem",
-                padding: "1rem 0.5rem",
-                height: "auto",
-                opacity: selectedGrade && selectedGrade !== "partial" ? 0.5 : 1,
-                transform:
-                  selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
-                border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
-              }}
-              onClick={() => handleGradeClick("partial")}
-            >
-              <AlertCircle size={24} />
-              <span style={{ fontSize: "0.9rem" }}>A medias</span>
-            </button>
+              <button
+                type="button"
+                style={{
+                  ...buttonStyles.base,
+                  backgroundColor:
+                    selectedGrade === "partial" ? "#F59E0B" : "#fcd34d",
+                  color: "white",
+                  flexDirection: "column",
+                  gap: "0.5rem",
+                  padding: "1rem 0.5rem",
+                  height: "auto",
+                  opacity: selectedGrade && selectedGrade !== "partial" ? 0.5 : 1,
+                  transform:
+                    selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
+                  border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
+                }}
+                onClick={() => handleGradeClick("partial")}
+              >
+                <AlertCircle size={24} />
+                <span style={{ fontSize: "0.9rem" }}>A medias</span>
+              </button>
 
-            <button
-              type="button"
-              style={{
-                ...buttonStyles.base,
-                backgroundColor:
-                  selectedGrade === "success" ? "#10B981" : "#6ee7b7",
-                color: "white",
-                flexDirection: "column",
-                gap: "0.5rem",
-                padding: "1rem 0.5rem",
-                height: "auto",
-                opacity: selectedGrade && selectedGrade !== "success" ? 0.5 : 1,
-                transform:
-                  selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
-                border: selectedGrade === "success" ? "2px solid #065f46" : "none",
-              }}
-              onClick={() => handleGradeClick("success")}
-            >
-              <CheckCircle2 size={24} />
-              <span style={{ fontSize: "0.9rem" }}>La clavo</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                style={{
+                  ...buttonStyles.base,
+                  backgroundColor:
+                    selectedGrade === "success" ? "#10B981" : "#6ee7b7",
+                  color: "white",
+                  flexDirection: "column",
+                  gap: "0.5rem",
+                  padding: "1rem 0.5rem",
+                  height: "auto",
+                  opacity: selectedGrade && selectedGrade !== "success" ? 0.5 : 1,
+                  transform:
+                    selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
+                  border: selectedGrade === "success" ? "2px solid #065f46" : "none",
+                }}
+                onClick={() => handleGradeClick("success")}
+              >
+                <CheckCircle2 size={24} />
+                <span style={{ fontSize: "0.9rem" }}>La clavo</span>
+              </button>
+            </div>
+          )}
+
+          {nachoModeEnabled && (
+            <div style={{ margin: "1rem 0 0.5rem" }}>
+              <div
+                className={`nacho-result-pill nacho-${autoGradeResult?.grade || "unknown"}`}
+              >
+                {autoGradeResult?.grade === "perfect" && "Evaluación automática: ¡La clavaste!"}
+                {autoGradeResult?.grade === "partial" && "Evaluación automática: A medias"}
+                {autoGradeResult?.grade === "wrong" && "Evaluación automática: Nada que ver"}
+                {!autoGradeResult && "Evaluación automática lista"}
+              </div>
+              {autoGradeResult && (
+                <p className="nacho-metrics">
+                  Similaridad: {(autoGradeResult.similarity * 100).toFixed(0)}% · Palabras clave:{" "}
+                  {autoGradeResult.keywordsMatched}/{autoGradeResult.keywordsTotal || 0}
+                </p>
+              )}
+              {nachoTimeout && (
+                <p className="nacho-metrics">Tiempo agotado: respuesta marcada automáticamente.</p>
+              )}
+            </div>
+          )}
 
           <div style={autoCloseToggleStyle}>
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>

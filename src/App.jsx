@@ -1735,6 +1735,10 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
   const [tabsOpen, setTabsOpen] = useState(true);
+  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
+  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
+  const [nachoTimeoutFired, setNachoTimeoutFired] = useState(false);
+  const nachoControlsRef = useRef(null);
 
 
 
@@ -1806,6 +1810,14 @@ export default function App() {
       cardId: card?.id || null,
       text: typeof answerText === "string" ? answerText.trim() : "",
     };
+  }, []);
+
+  const registerNachoControls = useCallback((controls) => {
+    nachoControlsRef.current = controls;
+  }, []);
+
+  const handleNachoTimeout = useCallback(() => {
+    setNachoTimeoutFired(true);
   }, []);
 
 
@@ -1960,6 +1972,11 @@ export default function App() {
     () => currentCard?.listItems,
     [currentCard]
   );
+
+  useEffect(() => {
+    setNachoTimeoutFired(false);
+    setNachoAutoGradeResult(null);
+  }, [currentCardId, nachoModeEnabled]);
 
   const hasKeywordDetail =
     autoScoreDetail &&
@@ -2903,9 +2920,6 @@ export default function App() {
       setDefectiveMessage("");
 
 
-      setCurrentIndex(0);
-
-
     }
 
 
@@ -3664,7 +3678,8 @@ export default function App() {
   };
 
   const handleCreateCardFromBinder = () => {
-    const targetDeck = decks.find((d) => d.id === binderCardDeckId);
+    const selectedDeckId = binderCardDeckId || activeDeckId;
+    const targetDeck = decks.find((d) => d.id === selectedDeckId);
     if (!targetDeck) {
       setBinderCardError("Debes elegir un mazo válido.");
       return;
@@ -8316,6 +8331,11 @@ export default function App() {
             reactionMessage={reactionMessage}
             modeContent={modeContent}
             answerFeedback={answerFeedback}
+            nachoModeEnabled={nachoModeEnabled}
+            onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
+            onNachoTimeout={handleNachoTimeout}
+            registerNachoControls={registerNachoControls}
+            nachoAutoGradeResult={nachoAutoGradeResult}
             controlsOpen={controlsOpen}
             setControlsOpen={setControlsOpen}
             activeDeckId={activeDeckId}
@@ -8333,6 +8353,7 @@ export default function App() {
             goToNextCard={goToNextCard}
             getButtonStyle={getButtonStyle}
             onCheckAnswer={checkHandlerForCard}
+            autoCloseCorrectionPopup={autoCloseCorrectionPopup}
           />
         )}
 
@@ -8386,6 +8407,168 @@ export default function App() {
 
       </div>
 
+      <AnimatePresence>
+        {showBinderCreateCard && (
+          <motion.div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(6, 12, 34, 0.7)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 1200,
+              padding: "1.25rem",
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowBinderCreateCard(false)}
+          >
+            <motion.div
+              style={{
+                background: "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+                borderRadius: "22px",
+                width: "100%",
+                maxWidth: "720px",
+                maxHeight: "90vh",
+                overflowY: "auto",
+                padding: "1.35rem 1.5rem",
+                boxShadow: "0 30px 70px rgba(15, 23, 42, 0.25)",
+                border: `1px solid ${colors.border}`,
+              }}
+              initial={{ scale: 0.94, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 16 }}
+              transition={{ type: "spring", stiffness: 280, damping: 24 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "0.75rem",
+                  marginBottom: "0.75rem",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: colors.textLight,
+                    }}
+                  >
+                    Card Binder
+                  </div>
+                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: colors.text }}>
+                    Crear nueva carta
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 0.9rem" }}
+                  onClick={() => setShowBinderCreateCard(false)}
+                >
+                  Cerrar
+                </button>
+              </div>
+
+              <div style={{ display: "grid", gap: "0.8rem" }}>
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Mazo de destino
+                  </div>
+                  <select
+                    value={binderCardDeckId || activeDeckId}
+                    onChange={(e) => setBinderCardDeckId(e.target.value)}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    {decks.map((deck) => (
+                      <option key={deck.id} value={deck.id}>
+                        {deck.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Pregunta
+                  </div>
+                  <input
+                    value={binderCardFront}
+                    onChange={(e) => setBinderCardFront(e.target.value)}
+                    style={{ ...textInputStyle, width: "100%" }}
+                    placeholder="Escribe la pregunta"
+                  />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Respuesta
+                  </div>
+                  <textarea
+                    value={binderCardBack}
+                    onChange={(e) => setBinderCardBack(e.target.value)}
+                    rows={4}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder="Usa / para separar ítems si el mazo es de lista. Marca [palabras clave] para mazos normales."
+                  />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Nota (opcional)
+                  </div>
+                  <textarea
+                    value={binderCardNote}
+                    onChange={(e) => setBinderCardNote(e.target.value)}
+                    rows={2}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder="Contexto extra o aclaraciones"
+                  />
+                </div>
+              </div>
+
+              {binderCardError && (
+                <div style={{ color: "#b91c1c", fontWeight: 700, marginTop: "0.65rem" }}>
+                  {binderCardError}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.9rem" }}>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.65rem 0.95rem" }}
+                  onClick={handleCreateCardFromBinder}
+                >
+                  Crear carta
+                </button>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
+                  onClick={() => setShowBinderCreateCard(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {binderPreviewCard && (
+        <BinderCardModal
+          card={binderPreviewCard}
+          averageScore={binderAverageScore}
+          wordSummary={binderWordSummary}
+          onClose={closeBinderPreview}
+          onSave={handleBinderEditSave}
+        />
+      )}
 
       <CorrectionPopup
         isOpen={showCorrectionPopup}
@@ -8402,12 +8585,17 @@ export default function App() {
           setPopupKeywords([]);
           setPopupFeedbackDetails(null);
           setPopupNote("");
+          setNachoAutoGradeResult(null);
+          setNachoTimeoutFired(false);
         }}
         selectedGrade={popupSelectedGrade}
         keywords={popupKeywords}
         feedbackDetails={popupFeedbackDetails}
         reactionGifSrc={`${assetBase}${reactionGifSrc}`}
         autoCloseEnabled={autoCloseCorrectionPopup}
+        nachoModeEnabled={nachoModeEnabled}
+        autoGradeResult={nachoAutoGradeResult}
+        nachoTimeout={nachoTimeoutFired}
         onToggleAutoClose={() =>
           setAutoCloseCorrectionPopup((prev) => !prev)
         }

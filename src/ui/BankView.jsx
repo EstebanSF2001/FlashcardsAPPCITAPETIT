@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { colors, layoutStyles, buttonStyles, textInputStyle, selectStyle, textAreaStyle } from "./theme";
 
 export default function BankView({
@@ -21,7 +21,115 @@ export default function BankView({
     bulkError,
     bulkMessage,
     getButtonStyle,
+    handleDeleteDeck,
 }) {
+    const [pdfUrl, setPdfUrl] = useState("");
+    const [pdfNumPages, setPdfNumPages] = useState(null);
+    const [pdfPage, setPdfPage] = useState(1);
+    const [pdfError, setPdfError] = useState("");
+    const [isLoadingPdf, setIsLoadingPdf] = useState(false);
+    const [sideEditorText, setSideEditorText] = useState("");
+    const [sideMessage, setSideMessage] = useState("");
+    const [showSideSection, setShowSideSection] = useState(false);
+    const objectUrlRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (objectUrlRef.current) {
+                URL.revokeObjectURL(objectUrlRef.current);
+            }
+        };
+    }, []);
+
+    const resetPdfState = () => {
+        setPdfUrl("");
+        setPdfNumPages(null);
+        setPdfPage(1);
+    };
+
+    const handlePdfFileChange = async (event) => {
+        const file = event.target.files?.[0];
+        setSideMessage("");
+
+        if (!file) return;
+
+        const isPdfType = file.type === "application/pdf";
+        const isPdfName = file.name?.toLowerCase().endsWith(".pdf");
+
+        if (!isPdfType && !isPdfName) {
+            setPdfError("Sube un archivo PDF válido.");
+            resetPdfState();
+            return;
+        }
+
+        setPdfError("");
+        setIsLoadingPdf(true);
+        resetPdfState();
+
+        if (objectUrlRef.current) {
+            URL.revokeObjectURL(objectUrlRef.current);
+        }
+
+        try {
+            const url = URL.createObjectURL(file);
+            objectUrlRef.current = url;
+            setPdfUrl(url);
+            setPdfPage(1);
+
+            const arrayBuffer = await file.arrayBuffer();
+            const [{ GlobalWorkerOptions, getDocument }, workerSrcModule] = await Promise.all([
+                import("pdfjs-dist"),
+                import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+            ]);
+
+            if (workerSrcModule?.default) {
+                GlobalWorkerOptions.workerSrc = workerSrcModule.default;
+            }
+
+            const pdf = await getDocument({ data: arrayBuffer }).promise;
+            setPdfNumPages(pdf.numPages || null);
+        } catch (error) {
+            console.error("Error al leer PDF", error);
+            setPdfError("No se pudo leer el PDF. Intenta con otro archivo.");
+            resetPdfState();
+        } finally {
+            setIsLoadingPdf(false);
+        }
+    };
+
+    const handlePrevPage = () => {
+        setPdfPage((prev) => Math.max(1, prev - 1));
+    };
+
+    const handleNextPage = () => {
+        setPdfPage((prev) => {
+            if (pdfNumPages) {
+                return Math.min(pdfNumPages, prev + 1);
+            }
+            return prev + 1;
+        });
+    };
+
+    const handleReplaceBaseText = () => {
+        setBulkQuestionsText(sideEditorText);
+        setSideMessage("Base de preguntas reemplazada con tu texto.");
+    };
+
+    const handleAppendBaseText = () => {
+        const cleanedSide = sideEditorText;
+        if (!cleanedSide) return;
+        const next = bulkQuestionsText
+            ? `${bulkQuestionsText.trimEnd()}\n${cleanedSide}`
+            : cleanedSide;
+        setBulkQuestionsText(next);
+        setSideMessage("Texto agregado al final de la base actual.");
+    };
+
+    const pdfViewerSrc = useMemo(() => {
+        if (!pdfUrl) return "";
+        return `${pdfUrl}#page=${pdfPage}`;
+    }, [pdfUrl, pdfPage]);
+
     return (
         <section style={layoutStyles.studyCard}>
             <div style={layoutStyles.sectionTitle}>Ingreso de cuestionarios</div>
@@ -136,6 +244,15 @@ export default function BankView({
                     >
                         Crear mazo
                     </button>
+                    <button
+                        type="button"
+                        className="study-btn secondary"
+                        style={{ ...getButtonStyle("secondary"), backgroundColor: "#fee2e2", color: "#7f1d1d" }}
+                        onClick={handleDeleteDeck}
+                        title="Eliminar mazo seleccionado"
+                    >
+                        Eliminar mazo
+                    </button>
                 </div>
 
                 {deckError && (
@@ -241,6 +358,213 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                     {bulkMessage}
                 </p>
             )}
+
+            <div
+                style={{
+                    marginTop: "1.5rem",
+                    paddingTop: "1.25rem",
+                    borderTop: `1px solid ${colors.border}`,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.85rem",
+                }}
+            >
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.75rem",
+                        flexWrap: "wrap",
+                    }}
+                >
+                    <div>
+                        <h3 style={{ margin: "0 0 0.25rem 0", color: colors.text }}>Utiliza tu texto</h3>
+                        <p style={{ margin: 0, color: colors.muted }}>
+                            Carga un PDF de referencia, navega por sus páginas y escribe al lado las preguntas en el formato
+                            habitual (por ejemplo: <code>1.- Pregunta / Respuesta</code>). Luego envía ese texto al campo principal de
+                            la base de preguntas.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        className="study-btn secondary"
+                        style={getButtonStyle("secondary")}
+                        onClick={() => setShowSideSection((prev) => !prev)}
+                    >
+                        {showSideSection ? "Ocultar sección" : "Mostrar sección"}
+                    </button>
+                </div>
+
+                {showSideSection && (
+                    <>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                            <label style={{ fontWeight: 600, color: colors.text }}>Sube tu PDF</label>
+                            <input
+                                type="file"
+                                accept="application/pdf"
+                                onChange={handlePdfFileChange}
+                                style={{ ...textInputStyle, maxWidth: "360px", padding: "0.6rem" }}
+                            />
+                            {pdfError && <span style={{ color: "#dc2626", fontWeight: 600 }}>{pdfError}</span>}
+                        </div>
+
+                        <div
+                            style={{
+                                display: "flex",
+                                gap: "1rem",
+                                flexWrap: "wrap",
+                                alignItems: "flex-start",
+                            }}
+                        >
+                            <div
+                                style={{
+                                    flex: "1 1 320px",
+                                    minWidth: "300px",
+                                    maxWidth: "100%",
+                                    backgroundColor: "#f8fafc",
+                                    border: `1px solid ${colors.border}`,
+                                    borderRadius: "14px",
+                                    padding: "0.85rem",
+                                    boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        gap: "0.5rem",
+                                        marginBottom: "0.65rem",
+                                        flexWrap: "wrap",
+                                    }}
+                                >
+                                    <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                                        <button
+                                            type="button"
+                                            className="study-btn secondary"
+                                            style={getButtonStyle("secondary")}
+                                            onClick={handlePrevPage}
+                                            disabled={!pdfUrl || pdfPage <= 1}
+                                        >
+                                            Página anterior
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="study-btn secondary"
+                                            style={getButtonStyle("secondary")}
+                                            onClick={handleNextPage}
+                                            disabled={!pdfUrl || (pdfNumPages ? pdfPage >= pdfNumPages : false)}
+                                        >
+                                            Página siguiente
+                                        </button>
+                                    </div>
+                                    <div style={{ color: colors.muted, fontWeight: 600 }}>
+                                        Página {pdfUrl ? pdfPage : "-"} de {pdfNumPages ?? "?"}
+                                    </div>
+                                </div>
+
+                                <div
+                                    style={{
+                                        width: "100%",
+                                        minHeight: "420px",
+                                        backgroundColor: "#fff",
+                                        border: `1px dashed ${colors.border}`,
+                                        borderRadius: "12px",
+                                        overflow: "hidden",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                    }}
+                                >
+                                    {isLoadingPdf && <span style={{ color: colors.muted }}>Cargando PDF...</span>}
+                                    {!isLoadingPdf && pdfViewerSrc && (
+                                        <iframe
+                                            title="Visor PDF"
+                                            src={pdfViewerSrc}
+                                            style={{
+                                                width: "100%",
+                                                height: "520px",
+                                                border: "none",
+                                            }}
+                                        />
+                                    )}
+                                    {!isLoadingPdf && !pdfViewerSrc && (
+                                        <div style={{ padding: "1rem", textAlign: "center", color: colors.muted }}>
+                                            Sube un PDF para previsualizarlo aquí.
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div
+                                style={{
+                                    flex: "1 1 320px",
+                                    minWidth: "300px",
+                                    maxWidth: "100%",
+                                    border: `1px solid ${colors.border}`,
+                                    borderRadius: "14px",
+                                    padding: "0.9rem",
+                                    background:
+                                        "linear-gradient(135deg, rgba(255,255,255,0.98), rgba(239,246,255,0.95))",
+                                    boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
+                                }}
+                            >
+                                <div style={{ marginBottom: "0.65rem" }}>
+                                    <div style={{ fontWeight: 700, color: colors.text, marginBottom: "0.25rem" }}>
+                                        Redacta tu base de preguntas
+                                    </div>
+                                    <div style={{ color: colors.muted, fontSize: "0.95rem" }}>
+                                        Usa el formato existente, por ejemplo:
+                                        <br />
+                                        <code>1.- Pregunta / Respuesta</code>
+                                        <br />
+                                        Para listas: <code>Concepto: item 1 / item 2 / item 3</code>
+                                    </div>
+                                </div>
+
+                                <textarea
+                                    value={sideEditorText}
+                                    onChange={(e) => setSideEditorText(e.target.value)}
+                                    placeholder="Escribe aquí tus preguntas y respuestas..."
+                                    style={{ ...textAreaStyle, minHeight: "220px" }}
+                                />
+
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        flexWrap: "wrap",
+                                        gap: "0.5rem",
+                                        marginTop: "0.65rem",
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        className="study-btn primary"
+                                        style={getButtonStyle("primary")}
+                                        onClick={handleReplaceBaseText}
+                                    >
+                                        Reemplazar base de preguntas con este texto
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="study-btn secondary"
+                                        style={getButtonStyle("secondary")}
+                                        onClick={handleAppendBaseText}
+                                    >
+                                        Agregar al final de la base actual
+                                    </button>
+                                </div>
+
+                                {sideMessage && (
+                                    <div style={{ marginTop: "0.5rem", color: colors.primary, fontWeight: 700 }}>
+                                        {sideMessage}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
         </section>
     );
 }
