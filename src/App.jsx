@@ -2152,6 +2152,9 @@ export default function App() {
   const [binderDeckIsList, setBinderDeckIsList] = useState(false);
   const [binderDeckError, setBinderDeckError] = useState("");
   const [binderDeckMessage, setBinderDeckMessage] = useState("");
+  // DRAG: estado de arrastre para CardBinder
+  const [draggedCardId, setDraggedCardId] = useState(null);
+  const [draggedFromDeckId, setDraggedFromDeckId] = useState(null);
 
   const [showBinderCreateCard, setShowBinderCreateCard] = useState(false);
   const [binderCardDeckId, setBinderCardDeckId] = useState("");
@@ -4518,6 +4521,76 @@ export default function App() {
     },
     []
   );
+
+  // DRAG: mover carta entre mazos sin alterar datos de la carta
+  const handleMoveCardToDeck = useCallback(
+    (cardId, sourceDeckId, targetDeckId) => {
+      if (!cardId || !sourceDeckId || !targetDeckId || sourceDeckId === targetDeckId) return;
+      setDecks((prev) => {
+        const sourceDeck = prev.find((d) => d.id === sourceDeckId);
+        const targetDeck = prev.find((d) => d.id === targetDeckId);
+        if (!sourceDeck || !targetDeck) return prev;
+        const card = (sourceDeck.cards || []).find((c) => c && c.id === cardId);
+        if (!card) return prev;
+        return prev.map((deck) => {
+          if (deck.id === sourceDeckId) {
+            return { ...deck, cards: (deck.cards || []).filter((c) => c && c.id !== cardId) };
+          }
+          if (deck.id === targetDeckId) {
+            return { ...deck, cards: [...(deck.cards || []), card] };
+          }
+          return deck;
+        });
+      });
+      setDraggedCardId(null);
+      setDraggedFromDeckId(null);
+    },
+    []
+  );
+
+  // DRAG: fusionar dos mazos al soltar un fuelle sobre otro
+  const handleMergeDecks = useCallback(
+    (sourceDeckId, targetDeckId) => {
+      if (!sourceDeckId || !targetDeckId || sourceDeckId === targetDeckId) return;
+      setDecks((prev) => {
+        const sourceDeck = prev.find((d) => d.id === sourceDeckId);
+        const targetDeck = prev.find((d) => d.id === targetDeckId);
+        if (!sourceDeck || !targetDeck) return prev;
+        const mergedCards = [...(targetDeck.cards || []), ...(sourceDeck.cards || [])];
+        // Nota: si en el futuro se quisieran fusionar estadísticas/metadata del mazo,
+        // este es el lugar para sumarlas o combinar estructuras similares.
+        const mergedSubdecks = Array.from(
+          new Map(
+            ([...(targetDeck.subdecks || []), ...(sourceDeck.subdecks || [])] || []).map((sd) => [
+              sd?.id,
+              sd,
+            ])
+          ).values()
+        );
+        const nextDecks = prev
+          .filter((d) => d.id !== sourceDeckId)
+          .map((d) => (d.id === targetDeckId ? { ...d, cards: mergedCards, subdecks: mergedSubdecks } : d));
+        return nextDecks;
+      });
+      // Ajustar mazo activo si se fusionó sobre otro
+      setActiveDeckId((prev) => (prev === sourceDeckId ? targetDeckId : prev));
+    },
+    []
+  );
+
+  // TRASH: eliminar carta desde binder (arrastre al basurero)
+  const handleDeleteCardFromDeck = useCallback((cardId, deckId) => {
+    if (!cardId || !deckId) return;
+    setDecks((prev) =>
+      prev.map((deck) =>
+        deck.id === deckId
+          ? { ...deck, cards: (deck.cards || []).filter((c) => c && c.id !== cardId) }
+          : deck
+      )
+    );
+    setDraggedCardId(null);
+    setDraggedFromDeckId(null);
+  }, []);
 
 
 
@@ -8615,6 +8688,13 @@ export default function App() {
             handleToggleCardSubdeck={handleToggleCardSubdeck}
             handleDeleteDeck={handleDeleteDeck}
             handleDeleteSubdeck={handleDeleteSubdeck}
+            handleMoveCardToDeck={handleMoveCardToDeck}
+            handleMergeDecks={handleMergeDecks}
+            handleDeleteCardFromDeck={handleDeleteCardFromDeck}
+            draggedCardId={draggedCardId}
+            draggedFromDeckId={draggedFromDeckId}
+            setDraggedCardId={setDraggedCardId}
+            setDraggedFromDeckId={setDraggedFromDeckId}
             binderPage={binderPage}
             studiedToday={studiedToday}
             dueCount={dueCount}

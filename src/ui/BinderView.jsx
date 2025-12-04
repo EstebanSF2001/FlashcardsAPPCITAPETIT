@@ -28,6 +28,13 @@ function BinderView({
     handleToggleCardSubdeck,
     handleDeleteDeck,
     handleDeleteSubdeck,
+    handleMoveCardToDeck,
+    handleMergeDecks,
+    handleDeleteCardFromDeck,
+    draggedCardId,
+    draggedFromDeckId,
+    setDraggedCardId,
+    setDraggedFromDeckId,
     binderPage,
     studiedToday,
     dueCount,
@@ -47,6 +54,12 @@ function BinderView({
     const [newSubdeckName, setNewSubdeckName] = useState("");
     const [newSubdeckColor, setNewSubdeckColor] = useState(binderTabColors[0]);
     const [assignSubdeckId, setAssignSubdeckId] = useState("");
+    // DRAG: control de arrastre de cartas
+    const [dragHoverDeckId, setDragHoverDeckId] = useState("");
+    const [hoveringTrash, setHoveringTrash] = useState(false);
+    // DRAG: arrastre de mazos para fusión
+    const [draggedDeckId, setDraggedDeckId] = useState("");
+    const [deckDropHoverId, setDeckDropHoverId] = useState("");
     const binderPages = useMemo(() => chunkCards(cards, 60), [cards]);
     const pageIndex = Math.min(binderPage, Math.max(binderPages.length - 1, 0));
     const pageCards = binderPages[pageIndex] || [];
@@ -55,6 +68,96 @@ function BinderView({
         const nextColor = binderTabColors[subdecks.length % binderTabColors.length] || binderTabColors[0];
         setNewSubdeckColor(nextColor);
     }, [subdecks.length]);
+
+    const isDraggingCard = Boolean(draggedCardId);
+    const isDraggingDeck = Boolean(draggedDeckId);
+
+    // DRAG: helpers para arrastrar cartas y soltar en mazos o basurero
+    const resetHoverTargets = () => {
+        setDragHoverDeckId("");
+        setHoveringTrash(false);
+        setDeckDropHoverId("");
+    };
+
+    const handleCardDragStart = (cardId, event) => {
+        if (!cardId || !activeDeckId) return;
+        if (event?.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", String(cardId));
+        }
+        setDraggedCardId?.(cardId);
+        setDraggedFromDeckId?.(activeDeckId);
+    };
+
+    const handleCardDragEnd = () => {
+        resetHoverTargets();
+        setDraggedCardId?.(null);
+        setDraggedFromDeckId?.(null);
+    };
+
+    const handleDeckDragOver = (deckId, event) => {
+        if (!deckId) return;
+        // Si arrastramos carta, permitir drop de carta
+        if (isDraggingCard) {
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "move";
+            }
+            setDragHoverDeckId(deckId);
+        }
+        // Si arrastramos mazo, permitir hover para fusión
+        if (isDraggingDeck && deckId !== draggedDeckId) {
+            event.preventDefault();
+            setDeckDropHoverId(deckId);
+        }
+    };
+
+    const handleDeckDrop = (deckId, event) => {
+        event.preventDefault();
+        // DROP: mover carta a mazo
+        if (isDraggingCard && draggedCardId && draggedFromDeckId) {
+            handleMoveCardToDeck?.(draggedCardId, draggedFromDeckId, deckId);
+        }
+        // DROP: fusionar mazos
+        if (isDraggingDeck && draggedDeckId && deckId !== draggedDeckId) {
+            const source = decks.find((d) => d.id === draggedDeckId);
+            const target = decks.find((d) => d.id === deckId);
+            const sourceName = source?.name || "este mazo";
+            const targetName = target?.name || "este mazo";
+            const confirmMsg = `¿Quieres fusionar el mazo "${sourceName}" dentro del mazo "${targetName}"?\nTodas las cartas del mazo origen pasarán al mazo destino y el mazo origen dejará de existir.`;
+            const shouldMerge = window.confirm(confirmMsg);
+            if (shouldMerge) {
+                handleMergeDecks?.(draggedDeckId, deckId);
+            }
+        }
+        resetHoverTargets();
+        setDraggedDeckId("");
+    };
+
+    const handleDeckDragStart = (deckId, event) => {
+        if (!deckId) return;
+        if (event?.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/deck-id", String(deckId));
+        }
+        setDraggedDeckId(deckId);
+    };
+
+    const handleDeckDragEnd = () => {
+        setDraggedDeckId("");
+        setDeckDropHoverId("");
+    };
+
+    // TRASH: confirma y borra carta al soltar sobre el basurero
+    const handleTrashDrop = (event) => {
+        event.preventDefault();
+        if (!draggedCardId || !draggedFromDeckId) return;
+        const shouldDelete = window.confirm("¿Seguro que quieres eliminar esta carta? Esta acción no se puede deshacer.");
+        if (shouldDelete) {
+            handleDeleteCardFromDeck?.(draggedCardId, draggedFromDeckId);
+        }
+        resetHoverTargets();
+    };
 
     return (
         <section style={layoutStyles.studyCard}>
@@ -74,33 +177,36 @@ function BinderView({
             <div
                 style={{
                     display: "flex",
-                    justifyContent: "space-between",
+                    justifyContent: "flex-end",
                     marginBottom: "0.35rem",
                     alignItems: "center",
+                    gap: "0.5rem",
+                    flexWrap: "wrap",
                 }}
             >
-                <div />
-                <button
-                    type="button"
-                    style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.55rem 0.9rem", fontWeight: 800 }}
-                    onClick={() => {
-                        setBinderDeckError("");
-                        setBinderDeckMessage("");
-                        setShowBinderCreateDeck(true);
-                    }}
-                >
-                    Crear mazo
-                </button>
-                {activeDeck && (
+                <div style={{ display: "flex", gap: "0.35rem" }}>
                     <button
                         type="button"
-                        style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
-                        onClick={() => handleDeleteDeck?.()}
-                        title="Eliminar este mazo"
+                        style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.55rem 0.9rem", fontWeight: 800 }}
+                        onClick={() => {
+                            setBinderDeckError("");
+                            setBinderDeckMessage("");
+                            setShowBinderCreateDeck(true);
+                        }}
                     >
-                        Eliminar mazo
+                        Crear mazo
                     </button>
-                )}
+                    {activeDeck && (
+                        <button
+                            type="button"
+                            style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
+                            onClick={() => handleDeleteDeck?.()}
+                            title="Eliminar este mazo"
+                        >
+                            Eliminar mazo
+                        </button>
+                    )}
+                </div>
             </div>
 
             {activeDeck && (
@@ -239,13 +345,33 @@ function BinderView({
                 {decks.map((deck, idx) => {
                     const isActive = deck.id === activeDeckId;
                     const color = binderTabColors[idx % binderTabColors.length];
+                    const isHoveringCard = dragHoverDeckId === deck.id;
+                    const isHoveringDeck = deckDropHoverId === deck.id;
                     return (
                         <button
                             key={deck.id}
                             type="button"
+                            draggable
+                            // DRAG: arrastrar mazo para fusionar
+                            onDragStart={(e) => handleDeckDragStart(deck.id, e)}
+                            onDragEnd={handleDeckDragEnd}
                             onClick={() => handleSelectBinderDeck(deck.id)}
+                            // DROP: los encabezados aceptan drop de cartas o mazos
+                            onDragEnter={(e) => handleDeckDragOver(deck.id, e)}
+                            onDragOver={(e) => handleDeckDragOver(deck.id, e)}
+                            onDragLeave={() => {
+                                setDragHoverDeckId("");
+                                setDeckDropHoverId("");
+                            }}
+                            onDrop={(e) => handleDeckDrop(deck.id, e)}
                             style={{
-                                border: isActive ? `2px solid ${colors.border}` : "1px solid rgba(15,23,42,0.1)",
+                                border: isActive
+                                    ? `2px solid ${colors.border}`
+                                    : isHoveringDeck
+                                        ? `2px solid ${colors.primary}`
+                                        : isHoveringCard
+                                            ? `2px dashed ${colors.primary}`
+                                        : "1px solid rgba(15,23,42,0.1)",
                                 background: `linear-gradient(135deg, ${color}, ${color}dd)`,
                                 color: "#0b1021",
                                 padding: "0.55rem 0.9rem 0.45rem",
@@ -255,15 +381,18 @@ function BinderView({
                                 borderBottomRightRadius: "4px",
                                 boxShadow: isActive
                                     ? "0 10px 18px rgba(0,0,0,0.18)"
-                                    : "0 6px 12px rgba(0,0,0,0.12)",
+                                    : (isHoveringDeck || isHoveringCard)
+                                        ? `0 0 0 4px ${colors.primary}44`
+                                        : "0 6px 12px rgba(0,0,0,0.12)",
                                 transform: isActive ? "translateY(0)" : "translateY(4px)",
-                                transition: "transform 0.15s ease, box-shadow 0.15s ease",
-                                cursor: isActive ? "default" : "pointer",
+                                transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.12s ease",
+                            cursor: isActive ? "default" : "pointer",
                                 fontWeight: 800,
                                 fontSize: "0.9rem",
                                 minWidth: "130px",
                                 textAlign: "center",
                             }}
+                            title="Soltar aquí para mover la carta a este mazo"
                         >
                             <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                 {deck.name}
@@ -415,6 +544,11 @@ function BinderView({
                                             isCurrent={isCurrentCard}
                                             selectionMode={isAssigning}
                                             selectedForSubdeck={isSelected}
+                                            draggable
+                                            isDragging={draggedCardId === card.id}
+                                            // DRAG: iniciar / terminar arrastre
+                                            onDragStart={(e) => handleCardDragStart(card.id, e)}
+                                            onDragEnd={handleCardDragEnd}
                                             onClick={() =>
                                                 isAssigning
                                                     ? handleToggleCardSubdeck?.(card.id, assignSubdeckId)
@@ -454,6 +588,74 @@ function BinderView({
                         </div>
                     </>
                 )}
+
+            {/* TRASH: zona fija para eliminar cartas arrastradas */}
+            <div
+                onDragEnter={(e) => {
+                    if (!isDraggingCard) return;
+                    e.preventDefault();
+                    setHoveringTrash(true);
+                }}
+                onDragOver={(e) => {
+                    if (!isDraggingCard) return;
+                    e.preventDefault();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                    setHoveringTrash(true);
+                }}
+                onDragLeave={() => setHoveringTrash(false)}
+                onDrop={handleTrashDrop}
+                style={{
+                    position: "fixed",
+                    right: isMobile ? "0.75rem" : "1.25rem",
+                    bottom: isMobile ? "0.75rem" : "1.25rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.55rem",
+                    padding: "0.6rem 0.9rem",
+                    background: hoveringTrash ? "#fee2e2" : "#f8fafc",
+                    border: `2px dashed ${hoveringTrash ? "#b91c1c" : colors.border}`,
+                    color: "#0f172a",
+                    borderRadius: "14px",
+                    boxShadow: "0 12px 24px rgba(0,0,0,0.15)",
+                    opacity: isDraggingCard ? 1 : 0.9,
+                    transform: hoveringTrash ? "scale(1.02)" : "scale(1)",
+                    transition: "all 0.15s ease",
+                    zIndex: 1050,
+                }}
+                title="Arrastra una carta aquí para eliminarla"
+            >
+                <div
+                    style={{
+                        width: "36px",
+                        height: "36px",
+                        display: "grid",
+                        placeItems: "center",
+                        borderRadius: "12px",
+                        background: hoveringTrash ? "#fecdd3" : "#e2e8f0",
+                        border: `1px solid ${hoveringTrash ? "#b91c1c" : "#cbd5e1"}`,
+                    }}
+                >
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        width="22"
+                        height="22"
+                        fill="none"
+                        stroke={hoveringTrash ? "#7f1d1d" : "#0f172a"}
+                        strokeWidth="2"
+                    >
+                        <path d="M3 6h18" />
+                        <path d="M8 6v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1" />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                        <path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14" />
+                    </svg>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.1 }}>
+                    <span style={{ fontWeight: 800 }}>Basurero</span>
+                    <span style={{ fontSize: "0.8rem", color: "#475569" }}>Suelta para borrar</span>
+                </div>
+            </div>
         </section>
     );
 }

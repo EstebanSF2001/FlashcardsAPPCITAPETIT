@@ -20,6 +20,10 @@ function BinderCard({
     subdecks = [],
     selectionMode = false,
     selectedForSubdeck = false,
+    draggable = false,
+    isDragging = false,
+    onDragStart,
+    onDragEnd,
 }) {
     if (!card) return null;
 
@@ -94,10 +98,23 @@ function BinderCard({
                     border: subdeckColor ? `2px solid ${subdeckColor}` : undefined,
                     overflow: "visible",
                     cursor: isInteractive ? "pointer" : "default",
+                    opacity: isDragging ? 0.7 : 1, // DRAG: ghost cuando se arrastra
+                    transform: isDragging ? "scale(0.98)" : undefined,
                 }}
                 whileHover={isInteractive ? { y: -4, scale: 1.02 } : undefined}
                 transition={{ type: "spring", stiffness: 220, damping: 18 }}
                 onClick={onClick}
+                draggable={draggable}
+                onDragStart={(e) => {
+                    if (draggable && onDragStart) {
+                        onDragStart(e);
+                    }
+                }}
+                onDragEnd={(e) => {
+                    if (draggable && onDragEnd) {
+                        onDragEnd(e);
+                    }
+                }}
                 role={isInteractive ? "button" : undefined}
                 tabIndex={isInteractive ? 0 : undefined}
                 onKeyDown={handleKeyDown}
@@ -200,6 +217,8 @@ function BinderCard({
                                     border: "1px solid rgba(255,255,255,0.15)",
                                     background: "linear-gradient(135deg, rgba(255,255,255,0.08), rgba(15,23,42,0.35))",
                                 }}
+                                // DRAG: evitar que la imagen capture el arrastre
+                                onDragStart={(e) => e.preventDefault()}
                             >
                                 <img
                                     src={card.coverImage || fallbackCover}
@@ -209,11 +228,14 @@ function BinderCard({
                                         height: "100%",
                                         objectFit: "cover",
                                         display: "block",
+                                        userSelect: "none",
+                                        pointerEvents: "none",
                                     }}
+                                    draggable={false}
                                 />
                                 {labelConfig && (
                                     <div className="balatro-card-label-sticker" title={labelConfig.label}>
-                                        <img src={labelConfig.icon} alt={labelConfig.label} />
+                                        <img src={labelConfig.icon} alt={labelConfig.label} draggable={false} style={{ pointerEvents: "none" }} />
                                     </div>
                                 )}
                             </div>

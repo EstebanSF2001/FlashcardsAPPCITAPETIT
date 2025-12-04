@@ -195,6 +195,8 @@ function StudyView({
     const cardControls = useAnimation();
     const dragX = useMotionValue(0);
     const dragRotate = useTransform(dragX, [-220, 0, 220], [-6, 0, 6]);
+    // DRAG: desvanecer progresivo hacia los extremos
+    const dragOpacity = useTransform(dragX, [-260, 0, 260], [0.35, 1, 0.35]);
     const [lastSwipeDirection, setLastSwipeDirection] = useState(null);
 
     const cardMotionVariants = {
@@ -389,6 +391,7 @@ function StudyView({
         nachoTimerRunning,
         nachoTimeLeft,
         nachoHasEvaluated,
+        currentCard?.id, // DRAG: reanudar animación suave al cambiar carta
     ]);
 
     const handleCardClick = () => {
@@ -449,16 +452,33 @@ function StudyView({
             x: direction * (typeof window !== "undefined" ? window.innerWidth : 800),
             opacity: 0,
             rotate: direction * 10,
-            transition: { duration: 0.18, ease: "easeInOut" },
+            scale: 0.97,
+            transition: { duration: 0.22, ease: "easeInOut" },
         }).catch(() => {});
 
         console.log("[CARD DEBUG] swipe accepted -> goToNextCard");
         goToNextCard?.();
 
         dragX.set(0);
-        cardControls.set({ x: 0, opacity: 1, rotate: 0 });
         dragX.set(0);
     };
+
+    // DRAG: cuando cambia la carta, hacer fade in suave al centro
+    useEffect(() => {
+        // DRAG: reset y fade-in del nuevo slide sin saltos
+        cardControls.stop();
+        dragX.set(0);
+        cardControls.set({ x: 0, rotate: 0, opacity: 0, scale: 0.98 });
+        cardControls
+            .start({
+                x: 0,
+                rotate: 0,
+                opacity: 1,
+                scale: 1,
+                transition: { duration: 0.24, ease: "easeOut" },
+            })
+            .catch(() => {});
+    }, [cardControls, currentCard?.id, dragX]);
 
     return (
         <>
@@ -563,6 +583,7 @@ function StudyView({
                                             ...cardClickableStyle,
                                             x: dragX,
                                             rotate: dragRotate,
+                                            opacity: dragOpacity,
                                             position: "relative",
                                             zIndex: 20,
                                         }}
