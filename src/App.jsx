@@ -2333,11 +2333,9 @@ export default function App() {
     []
   );
 
-  const standardModeOptions = useMemo(() => STUDY_MODES, []);
-
   const modeOptions = useMemo(
-    () => (currentIsListCard ? listModeOptions : standardModeOptions),
-    [currentIsListCard, listModeOptions, standardModeOptions]
+    () => [...STUDY_MODES, ...listModeOptions],
+    [listModeOptions]
   );
 
 
@@ -2539,17 +2537,6 @@ export default function App() {
     view,
     currentIndex,
   ]);
-
-
-
-
-  useEffect(() => {
-    const availableIds = new Set(modeOptions.map((m) => m.id));
-    if (!availableIds.has(mode) && modeOptions.length > 0) {
-      setMode(modeOptions[0].id);
-    }
-  }, [modeOptions, mode]);
-
 
 
 
@@ -2793,6 +2780,11 @@ export default function App() {
     const candidateIds = modeOptions
       .map((opt) => opt.id)
       .filter((id) => id !== "random")
+      .filter((id) =>
+        currentIsListCard
+          ? ["list-written", "list-slots", "list-mixed", "mental", "reorder"].includes(id)
+          : !id.startsWith("list")
+      )
       .filter((id) =>
         id === "choice" || id === "list-mixed" ? studyCardsLength >= 3 : true
       );

@@ -111,9 +111,9 @@ export function buildMixedOptionsForCard(
 
     const distractorPool = [];
     for (const deck of allDecks) {
-        if (deck.kind !== "list") continue;
+        if (!deck || !Array.isArray(deck.cards)) continue;
         for (const card of deck.cards) {
-            if (!Array.isArray(card.listItems)) continue;
+            if (!Array.isArray(card.listItems) || card.listItems.length === 0) continue;
             for (const item of card.listItems) {
                 const norm = normalizeListItem(item);
                 if (!norm || correctNorm.has(norm)) continue;
