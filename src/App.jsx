@@ -4152,6 +4152,30 @@ export default function App() {
     });
   };
 
+  const handleToggleCardSubdeck = (cardId, subdeckId) => {
+    if (!cardId) return;
+    setDecks((prevDecks) =>
+      prevDecks.map((deck) => {
+        if (!deck || !Array.isArray(deck.cards)) return deck;
+        const hasCard = deck.cards.some((c) => c && c.id === cardId);
+        if (!hasCard) return deck;
+        const updatedCards = deck.cards.map((card) =>
+          card && card.id === cardId
+            ? {
+              ...card,
+              subdeckId: card.subdeckId === subdeckId ? null : subdeckId,
+            }
+            : card
+        );
+        return { ...deck, cards: updatedCards };
+      })
+    );
+    setBinderPreviewCard((prev) => {
+      if (!prev || prev.id !== cardId) return prev;
+      return { ...prev, subdeckId: prev.subdeckId === subdeckId ? null : subdeckId };
+    });
+  };
+
 
 
   const handleBulkImport = () => {
@@ -7834,6 +7858,7 @@ export default function App() {
             handleSelectBinderDeck={handleSelectBinderDeck}
             handleCreateSubdeck={handleCreateSubdeck}
             handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
+            handleToggleCardSubdeck={handleToggleCardSubdeck}
             binderPage={binderPage}
             studiedToday={studiedToday}
             dueCount={dueCount}

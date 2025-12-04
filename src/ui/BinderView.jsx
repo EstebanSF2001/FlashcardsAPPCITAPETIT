@@ -25,6 +25,7 @@ export default function BinderView({
     handleSelectBinderDeck,
     handleCreateSubdeck,
     handleOpenCreateCardForDeck,
+    handleToggleCardSubdeck,
     binderPage,
     studiedToday,
     dueCount,
@@ -43,6 +44,7 @@ export default function BinderView({
     const subdecks = activeDeck?.subdecks || [];
     const [newSubdeckName, setNewSubdeckName] = useState("");
     const [newSubdeckColor, setNewSubdeckColor] = useState(binderTabColors[0]);
+    const [assignSubdeckId, setAssignSubdeckId] = useState("");
 
     return (
         <section style={layoutStyles.studyCard}>
@@ -104,16 +106,19 @@ export default function BinderView({
                             {subdecks.map((sd) => (
                                 <span
                                     key={sd.id}
+                                    onClick={() => setAssignSubdeckId((prev) => (prev === sd.id ? "" : sd.id))}
                                     style={{
                                         display: "inline-flex",
                                         alignItems: "center",
                                         gap: "0.35rem",
                                         padding: "0.35rem 0.6rem",
                                         borderRadius: "999px",
-                                        border: `1px solid ${sd.color || colors.border}`,
-                                        backgroundColor: "rgba(255,255,255,0.9)",
+                                        border: `2px solid ${sd.color || colors.border}`,
+                                        backgroundColor: assignSubdeckId === sd.id ? sd.color + "22" : "rgba(255,255,255,0.9)",
                                         color: colors.text,
                                         fontWeight: 700,
+                                        cursor: "pointer",
+                                        boxShadow: assignSubdeckId === sd.id ? `0 0 0 4px ${(sd.color || colors.primary)}33` : "none",
                                     }}
                                 >
                                     <span
@@ -153,18 +158,28 @@ export default function BinderView({
                                 </option>
                             ))}
                         </select>
-                        <button
-                            type="button"
-                            style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
-                            onClick={() => {
-                                handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
-                                setNewSubdeckName("");
-                            }}
-                        >
-                            Crear submazo
-                        </button>
+                            <button
+                                type="button"
+                                style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
+                                onClick={() => {
+                                    handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
+                                    setNewSubdeckName("");
+                                    setAssignSubdeckId("");
+                                }}
+                            >
+                                Crear submazo
+                            </button>
+                            {assignSubdeckId && (
+                                <button
+                                    type="button"
+                                    style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.45rem 0.8rem" }}
+                                    onClick={() => setAssignSubdeckId("")}
+                                >
+                                    Salir de asignación
+                                </button>
+                            )}
+                        </div>
                     </div>
-                </div>
             )}
 
             <div
@@ -348,6 +363,8 @@ export default function BinderView({
                                 {pageCards.map((card) => {
                                     const isCurrentCard =
                                         currentCard && card.id === currentCard.id;
+                                    const isAssigning = !!assignSubdeckId;
+                                    const isSelected = isAssigning && card.subdeckId === assignSubdeckId;
 
                                     return (
                                         <BinderCard
@@ -356,7 +373,13 @@ export default function BinderView({
                                             subdecks={subdecks}
                                             isMobile={isMobile}
                                             isCurrent={isCurrentCard}
-                                            onClick={() => openBinderPreview({ ...card, deckSubdecks: subdecks })}
+                                            selectionMode={isAssigning}
+                                            selectedForSubdeck={isSelected}
+                                            onClick={() =>
+                                                isAssigning
+                                                    ? handleToggleCardSubdeck?.(card.id, assignSubdeckId)
+                                                    : openBinderPreview({ ...card, deckSubdecks: subdecks })
+                                            }
                                         />
                                     );
                                 })}

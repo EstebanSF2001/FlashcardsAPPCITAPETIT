@@ -18,6 +18,8 @@ export default function BinderCard({
     paddingTop,
     minHeight,
     subdecks = [],
+    selectionMode = false,
+    selectedForSubdeck = false,
 }) {
     if (!card) return null;
 
@@ -292,6 +294,29 @@ export default function BinderCard({
                                     {rarity === "legendary" ? "DORADA" : "PLATEADA"}
                                 </span>
                             )}
+                        </div>
+                    )}
+                    {selectionMode && (
+                        <div
+                            style={{
+                                position: "absolute",
+                                top: "8px",
+                                left: "8px",
+                                width: "26px",
+                                height: "26px",
+                                borderRadius: "999px",
+                                border: "2px solid rgba(255,255,255,0.9)",
+                                background: selectedForSubdeck ? "rgba(34,197,94,0.85)" : "rgba(15,23,42,0.55)",
+                                color: "#fff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                boxShadow: "0 6px 12px rgba(0,0,0,0.25)",
+                                fontWeight: 900,
+                                zIndex: 7,
+                            }}
+                        >
+                            {selectedForSubdeck ? "✓" : ""}
                         </div>
                     )}
                 </div>
