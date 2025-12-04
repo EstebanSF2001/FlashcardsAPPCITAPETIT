@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState, memo } from "react";
 import {
     colors,
     layoutStyles,
@@ -18,7 +18,7 @@ const binderTabColors = [
     "#fb923c",
 ];
 
-export default function BinderView({
+function BinderView({
     activeDeck,
     decks,
     activeDeckId,
@@ -45,6 +45,14 @@ export default function BinderView({
     const [newSubdeckName, setNewSubdeckName] = useState("");
     const [newSubdeckColor, setNewSubdeckColor] = useState(binderTabColors[0]);
     const [assignSubdeckId, setAssignSubdeckId] = useState("");
+    const binderPages = useMemo(() => chunkCards(cards, 60), [cards]);
+    const pageIndex = Math.min(binderPage, Math.max(binderPages.length - 1, 0));
+    const pageCards = binderPages[pageIndex] || [];
+
+    useEffect(() => {
+        const nextColor = binderTabColors[subdecks.length % binderTabColors.length] || binderTabColors[0];
+        setNewSubdeckColor(nextColor);
+    }, [subdecks.length]);
 
     return (
         <section style={layoutStyles.studyCard}>
@@ -162,11 +170,13 @@ export default function BinderView({
                                 type="button"
                                 style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
                                 onClick={() => {
-                                    handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
-                                    setNewSubdeckName("");
-                                    setAssignSubdeckId("");
-                                }}
-                            >
+                                handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
+                                setNewSubdeckName("");
+                                setAssignSubdeckId("");
+                                const nextColor = binderTabColors[(subdecks.length + 1) % binderTabColors.length] || binderTabColors[0];
+                                setNewSubdeckColor(nextColor);
+                            }}
+                        >
                                 Crear submazo
                             </button>
                             {assignSubdeckId && (
@@ -286,12 +296,7 @@ export default function BinderView({
                 </div>
             )}
 
-            {activeDeck && activeDeck.cards.length > 0 && (() => {
-                const pages = chunkCards(activeDeck.cards, 60);
-                const pageIndex = Math.min(binderPage, pages.length - 1);
-                const pageCards = pages[pageIndex];
-
-                return (
+            {activeDeck && activeDeck.cards.length > 0 && (
                     <>
                         <div
                             style={{
@@ -413,8 +418,8 @@ export default function BinderView({
                             </div>
                         </div>
                     </>
-                );
-            })()}
+                )}
         </section>
     );
 }
+export default memo(BinderView);

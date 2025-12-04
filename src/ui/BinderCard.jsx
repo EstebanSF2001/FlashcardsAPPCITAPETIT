@@ -1,10 +1,10 @@
-import React from "react";
+import React, { memo } from "react";
 import { motion } from "framer-motion";
 import { Sparkles, Trophy, Crown, Star } from "lucide-react";
-import { getCardAnimalImage, getCardRarity, getBinderCardColor } from "../utils/cardUtils";
+import { getCardRarity, getBinderCardColor } from "../utils/cardUtils";
 import { getLabelConfig } from "../config/cardLabels";
 
-export default function BinderCard({
+function BinderCard({
     card,
     isMobile,
     isCurrent = false,
@@ -26,7 +26,9 @@ export default function BinderCard({
     const progressValue = Math.min(100, Math.max(0, card.colorProgress ?? 0));
     const rarity = getCardRarity(card);
     const bg = getBinderCardColor(card);
-    const animalImage = getCardAnimalImage(card);
+    const assetBase =
+        (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL) || "/";
+    const fallbackCover = `${assetBase}icons/Iconobase.jpg`;
     const perfectCount = (card.perfectDays ?? []).length;
     const hasMvpBadge = perfectCount >= 3 && (card.bestScore ?? 0) >= 95;
     const labelConfig = getLabelConfig(card.labelType);
@@ -187,7 +189,7 @@ export default function BinderCard({
                             boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
                         }}
                     >
-                        {(card.coverImage || animalImage) && (
+                        {(card.coverImage || fallbackCover) && (
                             <div
                                 style={{
                                     position: "relative",
@@ -200,7 +202,7 @@ export default function BinderCard({
                                 }}
                             >
                                 <img
-                                    src={card.coverImage || animalImage}
+                                    src={card.coverImage || fallbackCover}
                                     alt={card.front || "Caratula"}
                                     style={{
                                         width: "100%",
@@ -342,3 +344,4 @@ export default function BinderCard({
         </div>
     );
 }
+export default memo(BinderCard);

@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, memo } from "react";
 import { colors, layoutStyles, buttonStyles, textInputStyle, selectStyle, textAreaStyle } from "./theme";
 
-export default function BankView({
+function BankView({
     isListTarget,
     newDeckName,
     setNewDeckName,
@@ -588,3 +588,4 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
         </section>
     );
 }
+export default memo(BankView);

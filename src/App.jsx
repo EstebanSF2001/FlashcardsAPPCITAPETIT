@@ -415,7 +415,7 @@ function extractKeywordsFromDefinition(rawDefinition) {
 
 
 
-/* ========= Utilidad de importación masiva ========= */
+/* ========= Utilidad de importaciÃƒÂ³n masiva ========= */
 
 
 
@@ -833,7 +833,7 @@ function parseBulkListQuestions(text) {
 }
 
 
-// FASE 2: Parser mixto de importación (listas + escritas)
+// FASE 2: Parser mixto de importaciÃƒÂ³n (listas + escritas)
 function parseBulkMixedQuestions(text) {
   const lines = text.split("\n");
   const cards = [];
@@ -981,13 +981,13 @@ const initialCards = [
     id: "c1",
 
 
-    front: "Definición de arrendamiento (art. 1915 CC chileno).",
+    front: "DefiniciÃƒÂ³n de arrendamiento (art. 1915 CC chileno).",
 
 
     back:
 
 
-      "El arrendamiento es un contrato en que las dos partes se obligan recíprocamente, " +
+      "El arrendamiento es un contrato en que las dos partes se obligan recÃƒÂ­procamente, " +
 
 
       "la una a conceder el goce de una cosa, obra o servicio, y la otra a pagar por este goce, obra o servicio un precio determinado.",
@@ -999,13 +999,13 @@ const initialCards = [
     clozeBack:
 
 
-      "El arrendamiento es un contrato en que las dos partes se obligan {recíprocamente}, " +
+      "El arrendamiento es un contrato en que las dos partes se obligan {recÃƒÂ­procamente}, " +
 
 
       "la una a {conceder el goce de una cosa, obra o servicio}, y la otra a {pagar un precio determinado}.",
 
 
-    tags: ["arrendamiento", "definición"],
+    tags: ["arrendamiento", "definiciÃƒÂ³n"],
     labelType: null,
     subdeckId: null,
 
@@ -1061,25 +1061,25 @@ const initialCards = [
     front:
 
 
-      "Elementos esenciales de un contrato bilateral con condiciones resolutorias tácitas.",
+      "Elementos esenciales de un contrato bilateral con condiciones resolutorias tÃƒÂ¡citas.",
 
 
     back:
 
 
-      "En todo contrato bilateral se entiende incorporada de pleno derecho la condición resolutoria tácita, que permite al acreedor resolver el contrato por incumplimiento grave de la contraparte.",
+      "En todo contrato bilateral se entiende incorporada de pleno derecho la condiciÃƒÂ³n resolutoria tÃƒÂ¡cita, que permite al acreedor resolver el contrato por incumplimiento grave de la contraparte.",
 
 
     clozeBack:
 
 
-      "En todo contrato {bilateral} se entiende {incorporada de pleno derecho} la condición {resolutoria tácita}, " +
+      "En todo contrato {bilateral} se entiende {incorporada de pleno derecho} la condiciÃƒÂ³n {resolutoria tÃƒÂ¡cita}, " +
 
 
       "que permite al acreedor {resolver el contrato} por {incumplimiento grave} de la contraparte.",
 
 
-    tags: ["condición resolutoria tácita"],
+    tags: ["condiciÃƒÂ³n resolutoria tÃƒÂ¡cita"],
     labelType: null,
     subdeckId: null,
 
@@ -1132,13 +1132,13 @@ const initialCards = [
     id: "c3",
 
 
-    front: "¿Qué caracteriza a las obligaciones recíprocas en un contrato bilateral?",
+    front: "Ã‚Â¿QuÃƒÂ© caracteriza a las obligaciones recÃƒÂ­procas en un contrato bilateral?",
 
 
     back:
 
 
-      "En las obligaciones recíprocas cada parte es a la vez acreedora y deudora, y el cumplimiento de una está condicionado al cumplimiento de la otra.",
+      "En las obligaciones recÃƒÂ­procas cada parte es a la vez acreedora y deudora, y el cumplimiento de una estÃƒÂ¡ condicionado al cumplimiento de la otra.",
 
 
     note: "",
@@ -1147,7 +1147,7 @@ const initialCards = [
     clozeBack: null,
 
 
-    tags: ["obligaciones recíprocas"],
+    tags: ["obligaciones recÃƒÂ­procas"],
     labelType: null,
     subdeckId: null,
 
@@ -1278,19 +1278,19 @@ function SuccessGRP({ mode }) {
       <span>
 
 
-        {mode === "written" && "¡Respuesta top!"}
+        {mode === "written" && "Ã‚Â¡Respuesta top!"}
 
 
-        {mode === "cloze" && "¡Cloze perfecto!"}
+        {mode === "cloze" && "Ã‚Â¡Cloze perfecto!"}
 
 
-        {mode === "initials" && "¡La reconstruiste genial!"}
+        {mode === "initials" && "Ã‚Â¡La reconstruiste genial!"}
 
 
-        {mode === "mental" && "¡Memoria afilada!"}
+        {mode === "mental" && "Ã‚Â¡Memoria afilada!"}
 
 
-        {!mode && "¡Bien hecho!"}
+        {!mode && "Ã‚Â¡Bien hecho!"}
 
 
       </span>
@@ -1426,7 +1426,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
       ? "Sin datos"
       : entries
         .map((entry) => `${entry.label} (${Math.round(entry.accuracy * 100)}%)`)
-        .join(" · ");
+        .join(" Ã‚Â· ");
 
   const handleTypeChange = (nextType) => {
     if (nextType === editType) return;
@@ -1466,7 +1466,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
     const isListType = editType === "list";
 
     if (!frontText || !backText) {
-      setEditError("La pregunta y la respuesta no pueden estar vacías.");
+      setEditError("La pregunta y la respuesta no pueden estar vacÃƒÂ­as.");
       return;
     }
 
@@ -1545,12 +1545,12 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
         }
 
         if (dataUrlSize(output) > MAX_COVER_BYTES) {
-          setEditError("La carátula es muy pesada incluso tras optimizar (límite 1.5MB).");
+          setEditError("La carÃƒÂ¡tula es muy pesada incluso tras optimizar (lÃƒÂ­mite 1.5MB).");
           return;
         }
 
         setEditCover(output);
-        setEditMessage("Carátula cargada y optimizada.");
+        setEditMessage("CarÃƒÂ¡tula cargada y optimizada.");
       };
       image.onerror = () => setEditError("No se pudo procesar la imagen.");
       image.src = dataUrl;
@@ -1676,12 +1676,12 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                 {card.coverImage ? (
                   <img
                     src={card.coverImage}
-                    alt="Carátula de la carta"
+                    alt="CarÃƒÂ¡tula de la carta"
                     style={{ width: "100%", height: "100%", objectFit: "cover" }}
                   />
                 ) : (
                   <span style={{ color: colors.textLight, fontSize: "0.8rem", padding: "0.35rem", textAlign: "center" }}>
-                    Sin carátula
+                    Sin carÃƒÂ¡tula
                   </span>
                 )}
               </div>
@@ -1708,7 +1708,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                   }
                 }}
               >
-                {isEditing ? "Cancelar edición" : "Editar"}
+                {isEditing ? "Cancelar ediciÃƒÂ³n" : "Editar"}
               </button>
               <button
                 type="button"
@@ -1737,7 +1737,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                 Editar contenido
               </div>
               <div style={{ fontSize: "0.85rem", color: colors.textLight, lineHeight: 1.4 }}>
-                Usa corchetes [ ] en la respuesta para marcar palabras clave. Si agregas #nota al final también se guardará como nota (o escribe la nota en el campo dedicado).
+                Usa corchetes [ ] en la respuesta para marcar palabras clave. Si agregas #nota al final tambiÃƒÂ©n se guardarÃƒÂ¡ como nota (o escribe la nota en el campo dedicado).
               </div>
               <div>
                 <label htmlFor={typeSelectId} style={labelStyle}>Tipo de carta</label>
@@ -1826,7 +1826,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                 />
               </div>
               <div>
-                <div style={labelStyle}>Carátula (opcional)</div>
+                <div style={labelStyle}>CarÃƒÂ¡tula (opcional)</div>
                 <div
                   style={{
                     display: "flex",
@@ -1852,12 +1852,12 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                     {editCover ? (
                       <img
                         src={editCover}
-                        alt="Carátula seleccionada"
+                        alt="CarÃƒÂ¡tula seleccionada"
                         style={{ width: "100%", height: "100%", objectFit: "cover" }}
                       />
                     ) : (
                       <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
-                        Sin carátula
+                        Sin carÃƒÂ¡tula
                       </span>
                     )}
                   </div>
@@ -1876,7 +1876,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
                         style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
                         onClick={() => setEditCover("")}
                       >
-                        Quitar carátula
+                        Quitar carÃƒÂ¡tula
                       </button>
                     </div>
                   </div>
@@ -1939,11 +1939,11 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, sub
               <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
             </div>
             <div style={statCardStyle}>
-              <div style={statLabelStyle}>Precisión promedio</div>
+              <div style={statLabelStyle}>PrecisiÃƒÂ³n promedio</div>
               <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
             </div>
             <div style={statCardStyle}>
-              <div style={statLabelStyle}>Palabras más recordadas</div>
+              <div style={statLabelStyle}>Palabras mÃƒÂ¡s recordadas</div>
               <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
                 {formatWords(bestWords)}
               </div>
@@ -2014,7 +2014,7 @@ export default function App() {
 
 
 
-  // Estado de interacción por modo
+  // Estado de interacciÃƒÂ³n por modo
 
 
   const [writtenAnswer, setWrittenAnswer] = useState("");
@@ -2176,6 +2176,7 @@ export default function App() {
   const [cardQualities, setCardQualities] = useState({});
 
   const [labelFilters, setLabelFilters] = useState([]);
+  const [selectedSubdeckId, setSelectedSubdeckId] = useState("");
 
   const [seenCardIds, setSeenCardIds] = useState(() => new Set());
 
@@ -2215,7 +2216,6 @@ export default function App() {
   const [binderCardLabelType, setBinderCardLabelType] = useState(null);
   const [binderCardSubdeckId, setBinderCardSubdeckId] = useState("");
   const [binderCardError, setBinderCardError] = useState("");
-  const [selectedSubdeckId, setSelectedSubdeckId] = useState("");
 
 
 
@@ -2567,7 +2567,7 @@ export default function App() {
           .map((deck) => {
             const kind = deck.kind === "list" ? "list" : "normal";
             const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
-            // A partir de ahora la lógica depende de cada carta (listItems) y no del kind del mazo.
+            // A partir de ahora la lÃƒÂ³gica depende de cada carta (listItems) y no del kind del mazo.
       const normalizedCards = cardsArray.map((card) => {
         if (!card) {
           return card;
@@ -3761,7 +3761,7 @@ export default function App() {
 
 
 
-  const goToNextCard = () => {
+  const goToNextCard = useCallback(() => {
 
     console.log("[CARD DEBUG] goToNextCard called", {
       currentIndex,
@@ -3795,7 +3795,7 @@ export default function App() {
     });
 
 
-  };
+  }, [studyCardsLength]);
 
 
   useEffect(() => {
@@ -3867,7 +3867,7 @@ export default function App() {
       setDefectiveMessage(
 
 
-        "No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!"
+        "No hay cartas defectuosas que repetir. Ã‚Â¡Todas estÃƒÂ¡n \"La clavÃƒÂ©\"!"
 
 
       );
@@ -3901,21 +3901,27 @@ export default function App() {
 
 
 
-  const openBinderPreview = (card) => {
-    const deckSubdecks = activeDeck?.subdecks || [];
-    setBinderPreviewCard(card ? { ...card, deckSubdecks } : null);
-  };
+  const openBinderPreview = useCallback(
+    (card) => {
+      const deckSubdecks = activeDeck?.subdecks || [];
+      setBinderPreviewCard(card ? { ...card, deckSubdecks } : null);
+    },
+    [activeDeck]
+  );
 
-  const closeBinderPreview = () => {
+  const closeBinderPreview = useCallback(() => {
     setBinderPreviewCard(null);
-  };
+  }, []);
 
-  const handleSelectBinderDeck = (deckId) => {
-    if (!deckId || deckId === activeDeckId) return;
-    setActiveDeckId(deckId);
-    setBinderPage(0);
-    setBinderPreviewCard(null);
-  };
+  const handleSelectBinderDeck = useCallback(
+    (deckId) => {
+      if (!deckId || deckId === activeDeckId) return;
+      setActiveDeckId(deckId);
+      setBinderPage(0);
+      setBinderPreviewCard(null);
+    },
+    [activeDeckId]
+  );
 
   const handleCreateDeckFromBinder = () => {
     const name = (binderDeckName || "").trim();
@@ -3942,16 +3948,15 @@ export default function App() {
     setShowBinderCreateDeck(false);
   };
 
-  const handleCreateSubdeck = (deckId, name, color) => {
+  const handleCreateSubdeck = useCallback((deckId, name, color) => {
     const trimmed = (name || "").trim();
     if (!deckId || !trimmed) return;
+    const deck = decks.find((d) => d.id === deckId);
+    const currentCount = Array.isArray(deck?.subdecks) ? deck.subdecks.length : 0;
     const chosenColor =
       color ||
-      SUBDECK_COLORS[
-        Math.abs(
-          trimmed.length + Math.floor(Math.random() * SUBDECK_COLORS.length)
-        ) % SUBDECK_COLORS.length
-      ];
+      SUBDECK_COLORS[currentCount % SUBDECK_COLORS.length] ||
+      SUBDECK_COLORS[0];
     const newSubdeck = {
       id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `subdeck-${Date.now()}`,
       name: trimmed,
@@ -3967,7 +3972,7 @@ export default function App() {
           : deck
       )
     );
-  };
+  }, [decks]);
 
   const handleOpenCreateCardForDeck = (deckId) => {
     const deck = decks.find((d) => d.id === deckId) || activeDeck;
@@ -3986,7 +3991,7 @@ export default function App() {
     const selectedDeckId = binderCardDeckId || activeDeckId;
     const targetDeck = decks.find((d) => d.id === selectedDeckId);
     if (!targetDeck) {
-      setBinderCardError("Debes elegir un mazo válido.");
+      setBinderCardError("Debes elegir un mazo vÃƒÂ¡lido.");
       return;
     }
     const front = (binderCardFront || "").trim();
@@ -4014,7 +4019,7 @@ export default function App() {
         .filter(Boolean);
       backText = listItems.join(" / ");
       if (listItems.length === 0) {
-        setBinderCardError("Ingresa al menos un ítem separado por / para una carta de lista.");
+        setBinderCardError("Ingresa al menos un ÃƒÂ­tem separado por / para una carta de lista.");
         return;
       }
     } else {
@@ -4144,7 +4149,7 @@ export default function App() {
     });
   };
 
-  const handleToggleCardSubdeck = (cardId, subdeckId) => {
+  const handleToggleCardSubdeck = useCallback((cardId, subdeckId) => {
     if (!cardId) return;
     setDecks((prevDecks) =>
       prevDecks.map((deck) => {
@@ -4166,7 +4171,7 @@ export default function App() {
       if (!prev || prev.id !== cardId) return prev;
       return { ...prev, subdeckId: prev.subdeckId === subdeckId ? null : subdeckId };
     });
-  };
+  }, []);
 
 
 
@@ -4179,7 +4184,7 @@ export default function App() {
     if (!activeBulkDeck) {
 
 
-      setBulkError("Debes seleccionar un mazo de destino válido.");
+      setBulkError("Debes seleccionar un mazo de destino vÃƒÂ¡lido.");
 
 
       setBulkMessage("");
@@ -4324,7 +4329,7 @@ export default function App() {
       (ignoredCount > 0
 
 
-        ? ` Se ignoraron ${ignoredCount} línea(s) por no cumplir el formato.`
+        ? ` Se ignoraron ${ignoredCount} lÃƒÂ­nea(s) por no cumplir el formato.`
 
 
         : "")
@@ -4486,47 +4491,22 @@ export default function App() {
 
 
 
-  const handleDeleteDeck = () => {
-
-
-    const deckToDelete = decks.find((deck) => deck.id === bulkTargetDeckId);
-
+  
+const handleDeleteDeck = useCallback(() => {
+    const targetId = bulkTargetDeckId || activeDeckId;
+    const deckToDelete = decks.find((deck) => deck.id === targetId);
 
     if (!deckToDelete) {
-
-
-      setDeckError("Selecciona un mazo válido para eliminar.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
+        setDeckError("Selecciona un mazo valido para eliminar.");
+        setDeckMessage("");
+        return;
     }
-
 
     if (decks.length <= 1) {
-
-
-      setDeckError(
-
-
-        "Debe existir al menos un mazo. Crea otro antes de borrar este."
-
-
-      );
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
+        setDeckError("Debe existir al menos un mazo. Crea otro antes de borrar este.");
+        setDeckMessage("");
+        return;
     }
-
 
     const confirmed =
 
@@ -4540,7 +4520,7 @@ export default function App() {
         : window.confirm(
 
 
-          `¿Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
+          `Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
 
 
         );
@@ -4600,7 +4580,7 @@ export default function App() {
     setDeckMessage(`Mazo "${deckToDelete.name}" eliminado correctamente.`);
 
 
-  };
+  }, [activeDeckId, bulkTargetDeckId, decks]);
 
 
 
@@ -4853,7 +4833,7 @@ export default function App() {
       >
 
 
-        ¿Cómo te fue?
+        Ã‚Â¿CÃƒÂ³mo te fue?
 
 
       </div>
@@ -4883,7 +4863,7 @@ export default function App() {
           <CheckCircle2 size={16} />
 
 
-          La clavé
+          La clavÃƒÂ©
 
 
         </button>
@@ -4970,7 +4950,7 @@ export default function App() {
         >
 
 
-          Autoevaluación registrada para esta tarjeta.
+          AutoevaluaciÃƒÂ³n registrada para esta tarjeta.
 
 
         </div>
@@ -5015,7 +4995,7 @@ export default function App() {
       >
 
 
-        ¿Cómo te fue?
+        Ã‚Â¿CÃƒÂ³mo te fue?
 
 
       </div>
@@ -5045,7 +5025,7 @@ export default function App() {
           <XCircle size={16} />
 
 
-          No la sabía
+          No la sabÃƒÂ­a
 
 
         </button>
@@ -5072,7 +5052,7 @@ export default function App() {
           <CircleHelp size={16} />
 
 
-          La sabía a medias
+          La sabÃƒÂ­a a medias
 
 
         </button>
@@ -5099,7 +5079,7 @@ export default function App() {
           <CheckCircle2 size={16} />
 
 
-          La sabía perfecto
+          La sabÃƒÂ­a perfecto
 
 
         </button>
@@ -5132,7 +5112,7 @@ export default function App() {
         >
 
 
-          Autoevaluación registrada para esta tarjeta.
+          AutoevaluaciÃƒÂ³n registrada para esta tarjeta.
 
 
         </div>
@@ -5150,7 +5130,7 @@ export default function App() {
 
 
 
-  /* ========= Renderizado específico por modo ========= */
+  /* ========= Renderizado especÃƒÂ­fico por modo ========= */
 
 
 
@@ -5165,22 +5145,22 @@ export default function App() {
     answerMood === "success"
 
 
-      ? "¡Respuesta correcta!"
+      ? "Ã‚Â¡Respuesta correcta!"
 
 
       : answerMood === "failure"
 
 
-        ? "¡Sigue intentando!"
+        ? "Ã‚Â¡Sigue intentando!"
 
 
         : answerMood === "partial"
 
 
-          ? "Buen intento, repásala una vez más"
+          ? "Buen intento, repÃƒÂ¡sala una vez mÃƒÂ¡s"
 
 
-          : "Concentra tu energía";
+          : "Concentra tu energÃƒÂ­a";
 
 
 
@@ -5314,7 +5294,7 @@ export default function App() {
               <p style={layoutStyles.helperText}>
 
 
-                Escribe todos los elementos de la lista. Puedes separarlos por saltos de línea o con "/".
+                Escribe todos los elementos de la lista. Puedes separarlos por saltos de lÃƒÂ­nea o con "/".
 
 
               </p>
@@ -5338,7 +5318,7 @@ export default function App() {
               style={{ ...textAreaStyle, minHeight: "160px" }}
 
 
-              placeholder={"Ejemplo:\nOcupación\nTradición\nPrescripción\nAccesión\nLey"}
+              placeholder={"Ejemplo:\nOcupaciÃƒÂ³n\nTradiciÃƒÂ³n\nPrescripciÃƒÂ³n\nAccesiÃƒÂ³n\nLey"}
 
 
             />
@@ -5488,7 +5468,7 @@ export default function App() {
               <p style={layoutStyles.helperText}>
 
 
-                Completa cada casilla con los elementos correctos. El orden no importa; la aplicación se encarga de emparejar tus respuestas con la lista oficial.
+                Completa cada casilla con los elementos correctos. El orden no importa; la aplicaciÃƒÂ³n se encarga de emparejar tus respuestas con la lista oficial.
 
 
               </p>
@@ -5592,7 +5572,7 @@ export default function App() {
                       style={slotStyle}
 
 
-                      placeholder="Escribe aquí..."
+                      placeholder="Escribe aquÃƒÂ­..."
 
 
                     />
@@ -5770,7 +5750,7 @@ export default function App() {
               <p style={layoutStyles.helperText}>
 
 
-                Selecciona todos los elementos que realmente pertenecen a esta lista y luego presiona "Verificar selección".
+                Selecciona todos los elementos que realmente pertenecen a esta lista y luego presiona "Verificar selecciÃƒÂ³n".
 
 
               </p>
@@ -5984,7 +5964,7 @@ export default function App() {
               >
 
 
-                Verificar selección
+                Verificar selecciÃƒÂ³n
 
 
               </button>
@@ -6064,7 +6044,7 @@ export default function App() {
             <p style={layoutStyles.helperText}>
 
 
-              Escribe la respuesta completa y luego compárala con la oficial.
+              Escribe la respuesta completa y luego compÃƒÂ¡rala con la oficial.
 
 
             </p>
@@ -6088,7 +6068,7 @@ export default function App() {
             style={textAreaStyle}
 
 
-            placeholder="Escribe aquí tu respuesta completa..."
+            placeholder="Escribe aquÃƒÂ­ tu respuesta completa..."
 
 
           />
@@ -6129,7 +6109,7 @@ export default function App() {
             <div style={warningCardStyle}>
 
 
-              Esta tarjeta no tiene versión cloze configurada. Elige otra tarjeta
+              Esta tarjeta no tiene versiÃƒÂ³n cloze configurada. Elige otra tarjeta
 
 
               o usa otro modo.
@@ -6438,7 +6418,7 @@ export default function App() {
             <div style={warningCardStyle}>
 
 
-              Necesitas al menos 3 tarjetas en el mazo para usar el modo de selección múltiple.
+              Necesitas al menos 3 tarjetas en el mazo para usar el modo de selecciÃƒÂ³n mÃƒÂºltiple.
 
 
             </div>
@@ -6471,7 +6451,7 @@ export default function App() {
             <div style={warningCardStyle}>
 
 
-              No se pudieron generar opciones por ahora. Revisa tu mazo e inténtalo nuevamente.
+              No se pudieron generar opciones por ahora. Revisa tu mazo e intÃƒÂ©ntalo nuevamente.
 
 
             </div>
@@ -6684,7 +6664,7 @@ export default function App() {
                     >
 
 
-                      Opción {index + 1}
+                      OpciÃƒÂ³n {index + 1}
 
 
                     </div>
@@ -6780,7 +6760,7 @@ export default function App() {
                         </span>
 
 
-                        ¡Correcto!
+                        Ã‚Â¡Correcto!
 
 
                       </div>
@@ -6844,7 +6824,7 @@ export default function App() {
             <p style={layoutStyles.helperText}>
 
 
-              Reconstruye la respuesta apoyándote en las iniciales si lo necesitas.
+              Reconstruye la respuesta apoyÃƒÂ¡ndote en las iniciales si lo necesitas.
 
 
             </p>
@@ -7009,7 +6989,7 @@ export default function App() {
             <p style={layoutStyles.helperText}>
 
 
-              Reproduce la respuesta mentalmente antes de revelar la solución.
+              Reproduce la respuesta mentalmente antes de revelar la soluciÃƒÂ³n.
 
 
             </p>
@@ -7222,7 +7202,7 @@ export default function App() {
             <p style={layoutStyles.helperText}>
 
 
-              Reordena los fragmentos clave para reconstruir la definición en el
+              Reordena los fragmentos clave para reconstruir la definiciÃƒÂ³n en el
 
 
               orden correcto.
@@ -7423,7 +7403,7 @@ export default function App() {
                     Haz clic en los fragmentos para ir construyendo la
 
 
-                    definición.
+                    definiciÃƒÂ³n.
 
 
                   </span>
@@ -7839,6 +7819,7 @@ export default function App() {
             bulkError={bulkError}
             bulkMessage={bulkMessage}
             getButtonStyle={getButtonStyle}
+            handleDeleteDeck={handleDeleteDeck}
           />
         )}
 
@@ -8060,7 +8041,7 @@ export default function App() {
                     style={{ ...textAreaStyle, width: "100%" }}
                     placeholder={
                       binderCardType === "list"
-                        ? "Usa / para separar ítems si eliges tipo lista."
+                        ? "Usa / para separar ÃƒÂ­tems si eliges tipo lista."
                         : "Marca [palabras clave] para mazos escritos."
                     }
                   />

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { motion, useAnimation, useMotionValue, useTransform } from "framer-motion";
 import { colors, layoutStyles, controlCardStyle, controlLabelStyle, selectStyle, summaryStatItemStyle, summaryStatLabelStyle, summaryStatValueStyle, miniBinderGridStyle, miniBinderCardStyle, miniBinderCardInnerStyle } from "./theme";
 import { getModeLabel } from "../config/studyModes";
@@ -6,7 +6,7 @@ import { CARD_LABELS } from "../config/cardLabels";
 import BinderCard from "./BinderCard";
 import GlepReaction from "./GlepReaction";
 
-export default function StudyView({
+function StudyView({
     isMobile,
     currentCard,
     currentIndex,
@@ -1028,3 +1028,4 @@ export default function StudyView({
         </>
     );
 }
+export default memo(StudyView);
