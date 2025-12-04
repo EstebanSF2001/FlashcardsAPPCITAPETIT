@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
     colors,
     layoutStyles,
@@ -23,6 +23,7 @@ export default function BinderView({
     decks,
     activeDeckId,
     handleSelectBinderDeck,
+    handleCreateSubdeck,
     handleOpenCreateCardForDeck,
     binderPage,
     studiedToday,
@@ -39,6 +40,9 @@ export default function BinderView({
     setShowBinderCreateDeck,
 }) {
     const cards = activeDeck ? activeDeck.cards : [];
+    const subdecks = activeDeck?.subdecks || [];
+    const [newSubdeckName, setNewSubdeckName] = useState("");
+    const [newSubdeckColor, setNewSubdeckColor] = useState(binderTabColors[0]);
 
     return (
         <section style={layoutStyles.studyCard}>
@@ -76,6 +80,92 @@ export default function BinderView({
                     Crear mazo
                 </button>
             </div>
+
+            {activeDeck && (
+                <div
+                    style={{
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: "12px",
+                        padding: "0.75rem 0.9rem",
+                        marginBottom: "0.75rem",
+                        background: "linear-gradient(135deg, rgba(255,255,255,0.95), rgba(241,245,249,0.95))",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.45rem",
+                    }}
+                >
+                    <div style={{ fontSize: "0.8rem", letterSpacing: "0.08em", textTransform: "uppercase", color: colors.textLight, fontWeight: 700 }}>
+                        Submazos
+                    </div>
+                    {subdecks.length === 0 ? (
+                        <div style={{ color: colors.muted, fontSize: "0.9rem" }}>Aún no hay submazos. Crea uno para agrupar cartas.</div>
+                    ) : (
+                        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                            {subdecks.map((sd) => (
+                                <span
+                                    key={sd.id}
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "0.35rem",
+                                        padding: "0.35rem 0.6rem",
+                                        borderRadius: "999px",
+                                        border: `1px solid ${sd.color || colors.border}`,
+                                        backgroundColor: "rgba(255,255,255,0.9)",
+                                        color: colors.text,
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    <span
+                                        style={{
+                                            width: "10px",
+                                            height: "10px",
+                                            borderRadius: "999px",
+                                            backgroundColor: sd.color || "#94a3b8",
+                                            boxShadow: `0 0 0 3px ${sd.color || "#cbd5e1"}33`,
+                                        }}
+                                    />
+                                    {sd.name}
+                                </span>
+                            ))}
+                        </div>
+                    )}
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+                        <input
+                            value={newSubdeckName}
+                            onChange={(e) => setNewSubdeckName(e.target.value)}
+                            placeholder="Nombre del submazo"
+                            style={{
+                                flex: "1 1 180px",
+                                padding: "0.5rem 0.65rem",
+                                borderRadius: "10px",
+                                border: `1px solid ${colors.border}`,
+                            }}
+                        />
+                        <select
+                            value={newSubdeckColor}
+                            onChange={(e) => setNewSubdeckColor(e.target.value)}
+                            style={{ padding: "0.5rem", borderRadius: "10px", border: `1px solid ${colors.border}` }}
+                        >
+                            {binderTabColors.map((c) => (
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
+                            onClick={() => {
+                                handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
+                                setNewSubdeckName("");
+                            }}
+                        >
+                            Crear submazo
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div
                 style={{
@@ -263,9 +353,10 @@ export default function BinderView({
                                         <BinderCard
                                             key={card.id}
                                             card={card}
+                                            subdecks={subdecks}
                                             isMobile={isMobile}
                                             isCurrent={isCurrentCard}
-                                            onClick={() => openBinderPreview(card)}
+                                            onClick={() => openBinderPreview({ ...card, deckSubdecks: subdecks })}
                                         />
                                     );
                                 })}

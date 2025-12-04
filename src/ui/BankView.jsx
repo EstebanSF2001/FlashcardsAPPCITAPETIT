@@ -213,8 +213,13 @@ export default function BankView({
                         alignItems: "center",
                     }}
                 >
+                    <label htmlFor="new-deck-name-input" style={{ fontWeight: 600, color: colors.text }}>
+                        Nombre del mazo
+                    </label>
                     <input
                         type="text"
+                        id="new-deck-name-input"
+                        name="new-deck-name"
                         value={newDeckName}
                         onChange={(e) => setNewDeckName(e.target.value)}
                         style={{ ...textInputStyle, maxWidth: "260px" }}
@@ -228,9 +233,12 @@ export default function BankView({
                             fontSize: "0.85rem",
                             color: colors.muted,
                         }}
+                        htmlFor="new-deck-is-list"
                     >
                         <input
                             type="checkbox"
+                            id="new-deck-is-list"
+                            name="new-deck-is-list"
                             checked={newDeckIsList}
                             onChange={(e) => setNewDeckIsList(e.target.checked)}
                         />
@@ -274,10 +282,12 @@ export default function BankView({
                 }}
             >
                 <div>
-                    <label style={{ fontWeight: 600, color: colors.text }}>
+                    <label htmlFor="bulk-target-deck" style={{ fontWeight: 600, color: colors.text }}>
                         Selecciona el mazo de destino
                     </label>
                     <select
+                        id="bulk-target-deck"
+                        name="bulk-target-deck"
                         value={bulkTargetDeckId}
                         onChange={(e) => setBulkTargetDeckId(e.target.value)}
                         style={selectStyle}
@@ -291,10 +301,12 @@ export default function BankView({
                 </div>
 
                 <div>
-                    <label style={{ fontWeight: 600, color: colors.text }}>
+                    <label htmlFor="bulk-merge-mode" style={{ fontWeight: 600, color: colors.text }}>
                         Modo de fusión
                     </label>
                     <select
+                        id="bulk-merge-mode"
+                        name="bulk-merge-mode"
                         value={bulkMergeMode}
                         onChange={(e) => setBulkMergeMode(e.target.value)}
                         style={selectStyle}
@@ -310,18 +322,19 @@ export default function BankView({
                                 marginTop: "0.35rem",
                             }}
                         >
-                            ??Esta opci?n eliminar? las tarjetas actuales del mazo
-                            seleccionado y las reemplazar? por las nuevas.
+                            Esta opcion eliminara las tarjetas actuales del mazo seleccionado y las reemplazara por las nuevas.
                         </p>
                     )}
                 </div>
             </div>
 
             <div>
-                <label style={{ fontWeight: 600, color: colors.text }}>
+                <label htmlFor="bulk-questions-textarea" style={{ fontWeight: 600, color: colors.text }}>
                     Pegado del cuestionario
                 </label>
                 <textarea
+                    id="bulk-questions-textarea"
+                    name="bulk-questions-text"
                     value={bulkQuestionsText}
                     onChange={(e) => setBulkQuestionsText(e.target.value)}
                     style={{ ...textAreaStyle, minHeight: "200px" }}
@@ -398,9 +411,11 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                 {showSideSection && (
                     <>
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                            <label style={{ fontWeight: 600, color: colors.text }}>Sube tu PDF</label>
+                            <label htmlFor="pdf-file-input" style={{ fontWeight: 600, color: colors.text }}>Sube tu PDF</label>
                             <input
                                 type="file"
+                                id="pdf-file-input"
+                                name="pdf-file-input"
                                 accept="application/pdf"
                                 onChange={handlePdfFileChange}
                                 style={{ ...textInputStyle, maxWidth: "360px", padding: "0.6rem" }}
@@ -522,7 +537,12 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitacion / Ser
                                     </div>
                                 </div>
 
+                                <label htmlFor="side-editor-text" style={{ fontWeight: 600, color: colors.text }}>
+                                    Editor lateral
+                                </label>
                                 <textarea
+                                    id="side-editor-text"
+                                    name="side-editor-text"
                                     value={sideEditorText}
                                     onChange={(e) => setSideEditorText(e.target.value)}
                                     placeholder="Escribe aquí tus preguntas y respuestas..."

@@ -135,18 +135,25 @@ export function createEmptyCard({
     isList = false,
     listItems = [],
     keywords = [],
+    labelType = null,
+    subdeckId = null,
 }) {
+    const normalizedListItems = Array.isArray(listItems)
+        ? listItems.filter(Boolean)
+        : [];
     const todayISO = new Date().toISOString();
     return {
         id: `user-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
         front: front || "",
         back: backText || "",
         note: note || "",
-        listItems: isList ? listItems : undefined,
+        listItems: isList ? normalizedListItems : [],
         clozeBack: null,
         tags: [],
-        keywords: isList ? [] : keywords,
+        keywords: isList ? [] : (keywords || []),
         coverImage: "",
+        subdeckId: subdeckId ?? null,
+        labelType: labelType ?? null,
         nextReview: todayISO,
         easeFactor: 2.5,
         intervalDays: 0,

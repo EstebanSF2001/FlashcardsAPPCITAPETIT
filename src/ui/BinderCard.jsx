@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Sparkles, Trophy, Crown, Star } from "lucide-react";
 import { getCardAnimalImage, getCardRarity, getBinderCardColor } from "../utils/cardUtils";
+import { getLabelConfig } from "../config/cardLabels";
 
 export default function BinderCard({
     card,
@@ -16,6 +17,7 @@ export default function BinderCard({
     variant = "default",
     paddingTop,
     minHeight,
+    subdecks = [],
 }) {
     if (!card) return null;
 
@@ -25,6 +27,9 @@ export default function BinderCard({
     const animalImage = getCardAnimalImage(card);
     const perfectCount = (card.perfectDays ?? []).length;
     const hasMvpBadge = perfectCount >= 3 && (card.bestScore ?? 0) >= 95;
+    const labelConfig = getLabelConfig(card.labelType);
+    const subdeckColor =
+        subdecks.find((sd) => sd.id === card.subdeckId)?.color || null;
     const rarityFrame =
         rarity === "legendary"
             ? "linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
@@ -82,7 +87,8 @@ export default function BinderCard({
                     borderRadius: "12px",
                     background: rarityFrame,
                     boxShadow: finalShadow,
-                    overflow: "hidden",
+                    border: subdeckColor ? `2px solid ${subdeckColor}` : undefined,
+                    overflow: "visible",
                     cursor: isInteractive ? "pointer" : "default",
                 }}
                 whileHover={isInteractive ? { y: -4, scale: 1.02 } : undefined}
@@ -94,20 +100,20 @@ export default function BinderCard({
                 className={className}
             >
                 <div
-                    style={{
-                        position: "absolute",
-                        inset: "6px",
-                        borderRadius: "14px",
-                        background:
-                            "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
-                        padding: "4px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
-                        overflow: "hidden",
-                    }}
-                >
+                        style={{
+                            position: "absolute",
+                            inset: "6px",
+                            borderRadius: "14px",
+                            background:
+                                "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
+                            padding: "4px",
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "space-between",
+                            boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
+                            overflow: "hidden",
+                        }}
+                    >
                     <div
                         style={{
                             position: "absolute",
@@ -175,6 +181,7 @@ export default function BinderCard({
                             display: "flex",
                             flexDirection: "column",
                             padding: "6px",
+                            paddingBottom: "44px",
                             boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
                         }}
                     >
@@ -200,6 +207,11 @@ export default function BinderCard({
                                         display: "block",
                                     }}
                                 />
+                                {labelConfig && (
+                                    <div className="balatro-card-label-sticker" title={labelConfig.label}>
+                                        <img src={labelConfig.icon} alt={labelConfig.label} />
+                                    </div>
+                                )}
                             </div>
                         )}
 
@@ -222,44 +234,6 @@ export default function BinderCard({
                             </div>
                         ) : null}
 
-                        {showStats && (
-                            <div
-                                style={{
-                                    marginTop: "auto",
-                                    fontSize: isMobile ? "0.6rem" : "0.62rem",
-                                    color: "#0f172a",
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                }}
-                            >
-                                <span>{Math.round(progressValue)}%</span>
-                                <span
-                                    style={{
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        gap: "0.2rem",
-                                    }}
-                                >
-                                    <Sparkles size={12} />
-                                    {perfectCount}
-                                </span>
-                            </div>
-                        )}
-
-                        {showStats && rarity !== "normal" && (
-                            <div
-                                style={{
-                                    fontSize: "0.58rem",
-                                    textAlign: "right",
-                                    fontWeight: 700,
-                                    color: "#0f172a",
-                                    marginTop: "0.2rem",
-                                }}
-                            >
-                                {rarity === "legendary" ? "DORADA" : "PLATEADA"}
-                            </div>
-                        )}
                     </div>
 
                     {hasMvpBadge && (
@@ -281,6 +255,43 @@ export default function BinderCard({
                         >
                             <Trophy size={12} />
                             MVP
+                        </div>
+                    )}
+                    {showStats && (
+                        <div
+                            style={{
+                                position: "absolute",
+                                left: "10px",
+                                right: "10px",
+                                bottom: "10px",
+                                borderRadius: "10px",
+                                background: "linear-gradient(135deg, rgba(15,23,42,0.82), rgba(15,23,42,0.72))",
+                                color: "#e5e7eb",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                padding: "0.35rem 0.6rem",
+                                fontSize: isMobile ? "0.65rem" : "0.68rem",
+                                boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
+                            }}
+                        >
+                            <span>{Math.round(progressValue)}%</span>
+                            <span
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.25rem",
+                                    fontWeight: 700,
+                                }}
+                            >
+                                <Sparkles size={12} />
+                                {perfectCount}
+                            </span>
+                            {rarity !== "normal" && (
+                                <span style={{ fontWeight: 700 }}>
+                                    {rarity === "legendary" ? "DORADA" : "PLATEADA"}
+                                </span>
+                            )}
                         </div>
                     )}
                 </div>

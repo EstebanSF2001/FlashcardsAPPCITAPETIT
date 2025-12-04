@@ -104,9 +104,6 @@ import {
   textInputStyle,
 
 
-  feedbackCardStyle,
-
-
   questionBoxStyle,
 
 
@@ -170,6 +167,7 @@ import {
   updateWordStatsForCard,
   summarizeWordStats,
 } from "./utils/cardUtils";
+import { CARD_LABELS } from "./config/cardLabels";
 
 import StudyView from "./ui/StudyView";
 import BankView from "./ui/BankView";
@@ -280,6 +278,7 @@ const STORAGE_KEY = "flashcards-memorizacion-state";
 
 
 const COLOR_PROGRESS_DAILY_MAX = 24;
+const SUBDECK_COLORS = ["#F59E0B", "#60A5FA", "#34D399", "#F472B6", "#A78BFA", "#F97316"];
 
 
 
@@ -329,6 +328,35 @@ const assetBase =
 
 
   (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL) || "/";
+
+// FASE 1: helpers de tipo de carta y modo efectivo
+function isListCard(card) {
+  return !!(card && Array.isArray(card.listItems) && card.listItems.length > 0);
+}
+
+function getEffectiveModeForCard(requestedMode, card, options = {}) {
+  const baseMode =
+    requestedMode === "random"
+      ? options.randomResolvedMode || "mental"
+      : requestedMode;
+
+  const list = isListCard(card);
+
+  if (list) {
+    if (baseMode === "written") return "list-written";
+    if (baseMode === "cloze") return "list-slots";
+    if (baseMode === "choice") return "list-mixed";
+    if (!["list-written", "list-slots", "list-mixed"].includes(baseMode)) {
+      return "list-written";
+    }
+  } else {
+    if (baseMode === "list-written") return "written";
+    if (baseMode === "list-slots") return "cloze";
+    if (baseMode === "list-mixed") return "choice";
+  }
+
+  return baseMode;
+}
 
 
 
@@ -535,6 +563,8 @@ function parseBulkQuestions(text) {
 
 
       tags: [],
+      labelType: null,
+      subdeckId: null,
 
 
       coverImage: "",
@@ -745,6 +775,8 @@ function parseBulkListQuestions(text) {
 
 
       keywords: [],
+      labelType: null,
+      subdeckId: null,
 
 
       nextReview: new Date().toISOString(),
@@ -801,6 +833,130 @@ function parseBulkListQuestions(text) {
 }
 
 
+// FASE 2: Parser mixto de importación (listas + escritas)
+function parseBulkMixedQuestions(text) {
+  const lines = text.split("\n");
+  const cards = [];
+  let ignoredCount = 0;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const { main: lineWithoutNote, note } = splitNoteFromText(line);
+    if (!lineWithoutNote) continue;
+
+    const firstSlash = lineWithoutNote.indexOf("/");
+    const colonIndex = lineWithoutNote.indexOf(":");
+    const slashCount = (lineWithoutNote.match(/\//g) || []).length;
+    const isListLine =
+      colonIndex !== -1 &&
+      (firstSlash === -1 || colonIndex < firstSlash) &&
+      slashCount >= 2;
+
+    if (isListLine) {
+      const left = lineWithoutNote.slice(0, colonIndex).trim();
+      const right = lineWithoutNote.slice(colonIndex + 1).trim();
+      if (!left || !right) {
+        ignoredCount++;
+        continue;
+      }
+      const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+      const { main: itemsText, note: inlineNote } = splitNoteFromText(right);
+      const rawItems = (itemsText || "")
+        .split("/")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!concept || rawItems.length === 0) {
+        ignoredCount++;
+        continue;
+      }
+      const listText = rawItems.join(" / ");
+      cards.push({
+        id: `mixed-list-${Date.now()}-${cards.length}`,
+        front: concept,
+      back: listText,
+      note: note || inlineNote || "",
+      listItems: rawItems,
+      labelType: null,
+      subdeckId: null,
+      clozeBack: null,
+      tags: [],
+      coverImage: "",
+      keywords: [],
+      nextReview: new Date().toISOString(),
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        totalAttempts: 0,
+        totalScoreAccum: 0,
+        bestScore: 0,
+        perfectDays: [],
+        animalId: getRandomAnimalId(),
+        colorProgress: 0,
+        colorProgressToday: 0,
+        colorProgressDate: null,
+        wordStats: {},
+      });
+      continue;
+    }
+
+    if (firstSlash === -1) {
+      ignoredCount++;
+      continue;
+    }
+
+    const left = lineWithoutNote.slice(0, firstSlash).trim();
+    const right = lineWithoutNote.slice(firstSlash + 1).trim();
+    if (!left || !right) {
+      ignoredCount++;
+      continue;
+    }
+    const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+    const { main: answer, note: inlineNote } = splitNoteFromText(right);
+    if (!question || !answer) {
+      ignoredCount++;
+      continue;
+    }
+
+    let cleanDefinition = answer;
+    let keywords = [];
+    if (answer.includes("[") && answer.includes("]")) {
+      const extracted = extractKeywordsFromDefinition(answer);
+      cleanDefinition = extracted.cleanDefinition;
+      keywords = extracted.keywords;
+    }
+
+    cards.push({
+      id: `mixed-${Date.now()}-${cards.length}`,
+      front: question,
+      back: cleanDefinition,
+      note: note || inlineNote || "",
+      clozeBack: null,
+      labelType: null,
+      subdeckId: null,
+      tags: [],
+      coverImage: "",
+      keywords,
+      nextReview: new Date().toISOString(),
+      easeFactor: 2.5,
+      intervalDays: 0,
+      repetitions: 0,
+      totalAttempts: 0,
+      totalScoreAccum: 0,
+      bestScore: 0,
+      perfectDays: [],
+      animalId: getRandomAnimalId(),
+      colorProgress: 0,
+      colorProgressToday: 0,
+      colorProgressDate: null,
+      wordStats: {},
+    });
+  }
+
+  return { cards, ignoredCount };
+}
+
 
 
 
@@ -850,6 +1006,8 @@ const initialCards = [
 
 
     tags: ["arrendamiento", "definición"],
+    labelType: null,
+    subdeckId: null,
 
 
     nextReview: todayISO,
@@ -922,6 +1080,8 @@ const initialCards = [
 
 
     tags: ["condición resolutoria tácita"],
+    labelType: null,
+    subdeckId: null,
 
 
     nextReview: todayISO,
@@ -988,6 +1148,8 @@ const initialCards = [
 
 
     tags: ["obligaciones recíprocas"],
+    labelType: null,
+    subdeckId: null,
 
 
     nextReview: todayISO,
@@ -1159,13 +1321,13 @@ function createInitialDecks() {
 
       : "";
 
-  const { newCards } = parseBulkQuestions(safeText);
+  const { cards: mixedCards } = parseBulkMixedQuestions(safeText);
 
   const cards =
 
-    Array.isArray(newCards) && newCards.length > 0
+    Array.isArray(mixedCards) && mixedCards.length > 0
 
-      ? newCards
+      ? mixedCards
 
       : Array.isArray(initialCards)
 
@@ -1176,6 +1338,8 @@ function createInitialDecks() {
   const normalizedCards = (Array.isArray(cards) ? cards : []).map((card) => ({
     ...card,
     coverImage: card.coverImage || "",
+    labelType: card.labelType ?? null,
+    subdeckId: card.subdeckId ?? null,
   }));
 
   return [
@@ -1187,6 +1351,7 @@ function createInitialDecks() {
       name: "Mazo Civil Base",
 
       kind: "normal",
+      subdecks: [],
 
       cards: normalizedCards,
 
@@ -1198,7 +1363,7 @@ function createInitialDecks() {
 
 
 
-function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
+function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave, subdecks }) {
   if (!card) return null;
 
   const [isEditing, setIsEditing] = useState(false);
@@ -1206,10 +1371,19 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const [editBack, setEditBack] = useState(card.back || getCardBackText(card) || "");
   const [editNote, setEditNote] = useState(card.note || "");
   const [editCover, setEditCover] = useState(card.coverImage || "");
+  const [editLabelType, setEditLabelType] = useState(card.labelType ?? null);
+  const [editSubdeckId, setEditSubdeckId] = useState(card.subdeckId ?? "");
+  const [editType, setEditType] = useState(isListCard(card) ? "list" : "written");
   const [editError, setEditError] = useState("");
   const [editMessage, setEditMessage] = useState("");
   const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
   const MAX_COVER_DIMENSION = 1200;
+  const typeSelectId = `binder-edit-type-${card.id}`;
+  const labelSelectId = `binder-edit-label-${card.id}`;
+  const subdeckSelectId = `binder-edit-subdeck-${card.id}`;
+  const editQuestionId = `binder-edit-front-${card.id}`;
+  const editAnswerId = `binder-edit-back-${card.id}`;
+  const editNoteId = `binder-edit-note-${card.id}`;
 
   useEffect(() => {
     setIsEditing(false);
@@ -1217,6 +1391,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     setEditBack(card.back || getCardBackText(card) || "");
     setEditNote(card.note || "");
     setEditCover(card.coverImage || "");
+    setEditLabelType(card.labelType ?? null);
+    setEditSubdeckId(card.subdeckId ?? "");
+    setEditType(isListCard(card) ? "list" : "written");
     setEditError("");
     setEditMessage("");
   }, [card]);
@@ -1251,22 +1428,57 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
         .map((entry) => `${entry.label} (${Math.round(entry.accuracy * 100)}%)`)
         .join(" · ");
 
+  const handleTypeChange = (nextType) => {
+    if (nextType === editType) return;
+    const normalizedNext = nextType === "list" ? "list" : "written";
+    if (normalizedNext === "list") {
+      const items = (editBack || "")
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      setEditBack(items.join(" / "));
+    } else {
+      const items = (editBack || "")
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const merged = items.length > 0 ? items.join(" / ") : (editBack || "");
+      setEditBack(merged);
+    }
+    setEditType(normalizedNext);
+    setEditError("");
+  };
+
   const handleCancelEdit = () => {
     setIsEditing(false);
     setEditFront(card.front || "");
     setEditBack(card.back || getCardBackText(card) || "");
     setEditNote(card.note || "");
     setEditCover(card.coverImage || "");
+    setEditLabelType(card.labelType ?? null);
+    setEditType(isListCard(card) ? "list" : "written");
     setEditError("");
   };
 
   const handleSaveClick = () => {
     const frontText = (editFront || "").trim();
     const backText = (editBack || "").trim();
+    const isListType = editType === "list";
 
     if (!frontText || !backText) {
       setEditError("La pregunta y la respuesta no pueden estar vacías.");
       return;
+    }
+
+    if (isListType) {
+      const items = backText
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (items.length === 0) {
+        setEditError("Ingresa al menos un elemento separado por / para una carta de lista.");
+        return;
+      }
     }
 
     setEditError("");
@@ -1275,6 +1487,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
       backText,
       note: (editNote || "").trim(),
       coverImage: editCover || "",
+      labelType: editLabelType || null,
+      subdeckId: editSubdeckId || "",
+      type: editType,
     });
     setIsEditing(false);
     setEditMessage("Carta actualizada en el mazo.");
@@ -1525,8 +1740,57 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                 Usa corchetes [ ] en la respuesta para marcar palabras clave. Si agregas #nota al final también se guardará como nota (o escribe la nota en el campo dedicado).
               </div>
               <div>
-                <div style={labelStyle}>Pregunta</div>
+                <label htmlFor={typeSelectId} style={labelStyle}>Tipo de carta</label>
+                <select
+                  id={typeSelectId}
+                  name={typeSelectId}
+                  value={editType}
+                  onChange={(e) => handleTypeChange(e.target.value)}
+                  style={{ ...selectStyle, width: "100%" }}
+                >
+                  <option value="written">Escrita</option>
+                  <option value="list">Lista</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={labelSelectId} style={labelStyle}>Etiqueta</label>
+                <select
+                  id={labelSelectId}
+                  name={labelSelectId}
+                  value={editLabelType || ""}
+                  onChange={(e) => setEditLabelType(e.target.value || null)}
+                  style={{ ...selectStyle, width: "100%" }}
+                >
+                  <option value="">Sin etiqueta</option>
+                  {CARD_LABELS.map((label) => (
+                    <option key={label.id} value={label.id}>
+                      {label.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={subdeckSelectId} style={labelStyle}>Submazo</label>
+                <select
+                  id={subdeckSelectId}
+                  name={subdeckSelectId}
+                  value={editSubdeckId || ""}
+                  onChange={(e) => setEditSubdeckId(e.target.value)}
+                  style={{ ...selectStyle, width: "100%" }}
+                >
+                  <option value="">Sin submazo</option>
+                  {(subdecks || []).map((sd) => (
+                    <option key={sd.id} value={sd.id}>
+                      {sd.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={editQuestionId} style={labelStyle}>Pregunta</label>
                 <input
+                  id={editQuestionId}
+                  name={editQuestionId}
                   value={editFront}
                   onChange={(e) => setEditFront(e.target.value)}
                   style={{ ...textInputStyle, width: "100%" }}
@@ -1534,18 +1798,26 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                 />
               </div>
               <div>
-                <div style={labelStyle}>Respuesta</div>
+                <label htmlFor={editAnswerId} style={labelStyle}>Respuesta</label>
                 <textarea
+                  id={editAnswerId}
+                  name={editAnswerId}
                   value={editBack}
                   onChange={(e) => setEditBack(e.target.value)}
                   rows={4}
                   style={{ ...textAreaStyle, width: "100%" }}
-                  placeholder="Respuesta; marca palabras clave con [corchetes]"
+                  placeholder={
+                    editType === "list"
+                      ? "Lista separada por / (ej: Item 1 / Item 2 / Item 3)"
+                      : "Respuesta; marca palabras clave con [corchetes]"
+                  }
                 />
               </div>
               <div>
-                <div style={labelStyle}>Nota (opcional)</div>
+                <label htmlFor={editNoteId} style={labelStyle}>Nota (opcional)</label>
                 <textarea
+                  id={editNoteId}
+                  name={editNoteId}
                   value={editNote}
                   onChange={(e) => setEditNote(e.target.value)}
                   rows={2}
@@ -1748,10 +2020,6 @@ export default function App() {
   const [writtenAnswer, setWrittenAnswer] = useState("");
 
 
-  const [showOfficialBack, setShowOfficialBack] = useState(false);
-
-
-
 
 
   const [showCloze, setShowCloze] = useState(false);
@@ -1804,6 +2072,18 @@ export default function App() {
   const [popupNote, setPopupNote] = useState("");
   const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(true);
   const lastAnswerRef = useRef({ cardId: null, text: "" });
+  const openCorrection = useCallback(
+    ({ correctAnswer, userAnswer, note, keywords, feedbackDetails }) => {
+      setPopupCorrectAnswer(correctAnswer || "");
+      setPopupUserAnswer(userAnswer || "");
+      setPopupNote(note || "");
+      setPopupKeywords(Array.isArray(keywords) ? keywords : []);
+      setPopupFeedbackDetails(feedbackDetails || null);
+      setPopupSelectedGrade(null);
+      setShowCorrectionPopup(true);
+    },
+    []
+  );
 
   const rememberUserAnswerForStats = useCallback((card, answerText) => {
     lastAnswerRef.current = {
@@ -1895,6 +2175,7 @@ export default function App() {
 
   const [cardQualities, setCardQualities] = useState({});
 
+  const [labelFilters, setLabelFilters] = useState([]);
 
   const [seenCardIds, setSeenCardIds] = useState(() => new Set());
 
@@ -1930,7 +2211,11 @@ export default function App() {
   const [binderCardFront, setBinderCardFront] = useState("");
   const [binderCardBack, setBinderCardBack] = useState("");
   const [binderCardNote, setBinderCardNote] = useState("");
+  const [binderCardType, setBinderCardType] = useState("written");
+  const [binderCardLabelType, setBinderCardLabelType] = useState(null);
+  const [binderCardSubdeckId, setBinderCardSubdeckId] = useState("");
   const [binderCardError, setBinderCardError] = useState("");
+  const [selectedSubdeckId, setSelectedSubdeckId] = useState("");
 
 
 
@@ -1944,19 +2229,26 @@ export default function App() {
   const cards = useMemo(() => activeDeck ? activeDeck.cards : [], [activeDeck]);
 
 
-  const isListDeck = activeDeck?.kind === "list";
-
-
   const studyCards = useMemo(() => {
-    if (
+    const baseCards =
       isDefectiveRound &&
-      Array.isArray(defectiveQueue) &&
-      defectiveQueue.length > 0
-    ) {
-      return defectiveQueue;
+        Array.isArray(defectiveQueue) &&
+        defectiveQueue.length > 0
+        ? defectiveQueue
+        : cards;
+    let safeBase = Array.isArray(baseCards) ? baseCards : [];
+    if (selectedSubdeckId) {
+      safeBase = safeBase.filter(
+        (card) => card && card.subdeckId === selectedSubdeckId
+      );
     }
-    return cards;
-  }, [cards, defectiveQueue, isDefectiveRound]);
+    if (!labelFilters || labelFilters.length === 0) {
+      return safeBase;
+    }
+    return safeBase.filter(
+      (card) => card && card.labelType && labelFilters.includes(card.labelType)
+    );
+  }, [cards, defectiveQueue, isDefectiveRound, labelFilters, selectedSubdeckId]);
 
   const studyCardsLength = studyCards.length;
 
@@ -1973,10 +2265,20 @@ export default function App() {
     [currentCard]
   );
 
+  const currentIsListCard = isListCard(currentCard);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+    setSeenCardIds(new Set());
+  }, [labelFilters, selectedSubdeckId]);
+
   useEffect(() => {
     setNachoTimeoutFired(false);
     setNachoAutoGradeResult(null);
   }, [currentCardId, nachoModeEnabled]);
+  useEffect(() => {
+    setSelectedSubdeckId("");
+  }, [activeDeckId]);
 
   const hasKeywordDetail =
     autoScoreDetail &&
@@ -2010,9 +2312,9 @@ export default function App() {
 
 
   const effectiveMode =
-
-
-    mode === "random" ? currentRandomMode || "mental" : mode;
+    getEffectiveModeForCard(mode, currentCard, {
+      randomResolvedMode: currentRandomMode,
+    });
 
 
   const targetDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
@@ -2021,9 +2323,21 @@ export default function App() {
   const isListTarget = targetDeck?.kind === "list";
 
 
+  const listModeOptions = useMemo(
+    () => [
+      ...LIST_STUDY_MODES,
+      { id: "mental", label: getModeLabel("mental") },
+      { id: "reorder", label: getModeLabel("reorder") },
+      { id: "random", label: getModeLabel("random") },
+    ],
+    []
+  );
+
+  const standardModeOptions = useMemo(() => STUDY_MODES, []);
+
   const modeOptions = useMemo(
-    () => (isListDeck ? LIST_STUDY_MODES : STUDY_MODES),
-    [isListDeck]
+    () => (currentIsListCard ? listModeOptions : standardModeOptions),
+    [currentIsListCard, listModeOptions, standardModeOptions]
   );
 
 
@@ -2082,7 +2396,9 @@ export default function App() {
 
 
   const hasCompletedRound =
-    view === "study" && cards.length > 0 && seenCardIds.size >= cards.length;
+    view === "study" &&
+    studyCardsLength > 0 &&
+    studyCards.every((card) => card && seenCardIds.has(card.id));
 
 
   const defectiveCards = cards.filter(
@@ -2186,13 +2502,18 @@ export default function App() {
 
 
   }, [view, activeDeckId, reshuffleDeck]);
+  useEffect(() => {
+    if (view !== "study") {
+      setSelectedSubdeckId("");
+    }
+  }, [view]);
 
 
   useEffect(() => {
 
 
     if (
-      !isListDeck ||
+      !currentIsListCard ||
       !currentCardId ||
       !Array.isArray(currentListItems)
     ) {
@@ -2211,7 +2532,7 @@ export default function App() {
 
 
   }, [
-    isListDeck,
+    currentIsListCard,
     currentCardId,
     currentListItems,
     activeDeckId,
@@ -2223,33 +2544,11 @@ export default function App() {
 
 
   useEffect(() => {
-
-
-    const isCurrentListMode = LIST_MODE_IDS.includes(mode);
-
-
-    if (isListDeck) {
-
-
-      if (!isCurrentListMode) {
-
-
-        setMode("list-written");
-
-
-      }
-
-
-    } else if (isCurrentListMode) {
-
-
-      setMode("written");
-
-
+    const availableIds = new Set(modeOptions.map((m) => m.id));
+    if (!availableIds.has(mode) && modeOptions.length > 0) {
+      setMode(modeOptions[0].id);
     }
-
-
-  }, [isListDeck, mode]);
+  }, [modeOptions, mode]);
 
 
 
@@ -2281,10 +2580,11 @@ export default function App() {
           .map((deck) => {
             const kind = deck.kind === "list" ? "list" : "normal";
             const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
-            const normalizedCards = cardsArray.map((card) => {
-              if (!card) {
-                return card;
-              }
+            // A partir de ahora la lógica depende de cada carta (listItems) y no del kind del mazo.
+      const normalizedCards = cardsArray.map((card) => {
+        if (!card) {
+          return card;
+        }
 
               const fixedBack = fixMojibakeString(card.back);
               const splitBack = splitNoteFromText(fixedBack || "");
@@ -2293,27 +2593,7 @@ export default function App() {
                   ? fixMojibakeString(card.note)
                   : splitBack.note;
               const cleanedBack = splitBack.main || fixedBack || "";
-
-              const baseCard = {
-                ...card,
-                front: fixMojibakeString(card.front),
-                back: cleanedBack,
-                note: normalizedNote || "",
-                clozeBack: fixMojibakeString(card.clozeBack),
-                tags: Array.isArray(card.tags)
-                  ? card.tags.map((tag) => fixMojibakeString(tag))
-                  : card.tags,
-                wordStats:
-                  card && typeof card.wordStats === "object" && card.wordStats
-                    ? card.wordStats
-                    : {},
-              };
-
-              if (kind !== "list") {
-                return baseCard;
-              }
-
-              const listItemsArray = Array.isArray(card.listItems)
+              const normalizedListItems = Array.isArray(card.listItems)
                 ? card.listItems
                 : typeof card.listItems === "string"
                   ? card.listItems
@@ -2322,21 +2602,37 @@ export default function App() {
                     .filter(Boolean)
                   : [];
 
-              return {
-                ...baseCard,
-                listItems: listItemsArray.map((item) =>
-                  fixMojibakeString(item)
-                ),
-              };
-            });
+          const baseCard = {
+            ...card,
+            front: fixMojibakeString(card.front),
+            back: cleanedBack,
+            note: normalizedNote || "",
+            clozeBack: fixMojibakeString(card.clozeBack),
+            tags: Array.isArray(card.tags)
+              ? card.tags.map((tag) => fixMojibakeString(tag))
+              : card.tags,
+            subdeckId: card.subdeckId ?? null,
+            labelType: card && typeof card.labelType === "string" ? card.labelType : null,
+            wordStats:
+              card && typeof card.wordStats === "object" && card.wordStats
+                ? card.wordStats
+                : {},
+            listItems: normalizedListItems.map((item) =>
+              fixMojibakeString(item)
+            ),
+          };
 
-            return {
-              ...deck,
-              kind,
-              name: fixMojibakeString(deck.name),
-              cards: normalizedCards,
-            };
-          });
+          return baseCard;
+        });
+
+        return {
+          ...deck,
+          kind,
+          name: fixMojibakeString(deck.name),
+          subdecks: Array.isArray(deck.subdecks) ? deck.subdecks : [],
+          cards: normalizedCards,
+        };
+      });
 
 
         setDecks(normalizedDecks);
@@ -2494,27 +2790,17 @@ export default function App() {
 
 
 
+    const candidateIds = modeOptions
+      .map((opt) => opt.id)
+      .filter((id) => id !== "random")
+      .filter((id) =>
+        id === "choice" || id === "list-mixed" ? studyCardsLength >= 3 : true
+      );
 
-    const available = ["written", "initials", "mental", "reorder"];
-
-
-    if (getClozeTemplateForCard(card)) {
-
-
-      available.push("cloze");
-
-
-    }
-
-
-    if (cards.length >= 3) {
-
-
-      available.push("choice");
-
-
-    }
-
+    const available =
+      candidateIds.length > 0
+        ? candidateIds
+        : [currentIsListCard ? "list-written" : "mental"];
 
     const randomIndex = Math.floor(Math.random() * available.length);
 
@@ -2522,17 +2808,12 @@ export default function App() {
     setCurrentRandomMode(available[randomIndex]);
 
 
-  }, [mode, currentIndex, currentCard, studyCardsLength]);
-
-
-
-
-
+  }, [mode, currentCard, modeOptions, studyCardsLength, currentIsListCard]);
   useEffect(() => {
 
 
     if (
-      !isListDeck ||
+      !currentIsListCard ||
       !currentCard ||
       !Array.isArray(currentCard.listItems) ||
       shuffledListItems.length === 0
@@ -2551,7 +2832,7 @@ export default function App() {
     setListSlotsInputs(new Array(shuffledListItems.length).fill(""));
 
 
-  }, [isListDeck, currentCard, shuffledListItems]);
+  }, [currentIsListCard, currentCard, shuffledListItems]);
 
 
 
@@ -2572,7 +2853,6 @@ export default function App() {
     setWrittenAnswer("");
 
 
-    setShowOfficialBack(false);
 
 
 
@@ -2850,7 +3130,7 @@ export default function App() {
 
 
 
-    if (card && isListDeck && effectiveMode === "list-mixed") {
+    if (card && currentIsListCard && effectiveMode === "list-mixed") {
 
 
       setMixedOptions(buildMixedOptionsForCard(card, decks, shuffledListItems));
@@ -2890,7 +3170,7 @@ export default function App() {
     currentCardId,
     effectiveMode,
     view,
-    isListDeck,
+    currentIsListCard,
     shuffledListItems,
     isDefectiveRound,
   ]);
@@ -3630,7 +3910,8 @@ export default function App() {
 
 
   const openBinderPreview = (card) => {
-    setBinderPreviewCard(card || null);
+    const deckSubdecks = activeDeck?.subdecks || [];
+    setBinderPreviewCard(card ? { ...card, deckSubdecks } : null);
   };
 
   const closeBinderPreview = () => {
@@ -3658,6 +3939,7 @@ export default function App() {
       name,
       kind: isList ? "list" : "normal",
       cards: [],
+      subdecks: [],
     };
     setDecks((prev) => [...prev, newDeck]);
     setActiveDeckId(newDeckId);
@@ -3668,11 +3950,42 @@ export default function App() {
     setShowBinderCreateDeck(false);
   };
 
+  const handleCreateSubdeck = (deckId, name, color) => {
+    const trimmed = (name || "").trim();
+    if (!deckId || !trimmed) return;
+    const chosenColor =
+      color ||
+      SUBDECK_COLORS[
+        Math.abs(
+          trimmed.length + Math.floor(Math.random() * SUBDECK_COLORS.length)
+        ) % SUBDECK_COLORS.length
+      ];
+    const newSubdeck = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `subdeck-${Date.now()}`,
+      name: trimmed,
+      color: chosenColor,
+    };
+    setDecks((prev) =>
+      prev.map((deck) =>
+        deck.id === deckId
+          ? {
+            ...deck,
+            subdecks: [...(deck.subdecks || []), newSubdeck],
+          }
+          : deck
+      )
+    );
+  };
+
   const handleOpenCreateCardForDeck = (deckId) => {
+    const deck = decks.find((d) => d.id === deckId) || activeDeck;
     setBinderCardDeckId(deckId);
     setBinderCardFront("");
     setBinderCardBack("");
     setBinderCardNote("");
+    setBinderCardType(deck?.kind === "list" ? "list" : "written");
+    setBinderCardLabelType(null);
+    setBinderCardSubdeckId("");
     setBinderCardError("");
     setShowBinderCreateCard(true);
   };
@@ -3686,28 +3999,34 @@ export default function App() {
     }
     const front = (binderCardFront || "").trim();
     const rawBack = (binderCardBack || "").trim();
-    const note = (binderCardNote || "").trim();
+    const providedNote = (binderCardNote || "").trim();
     if (!front || !rawBack) {
       setBinderCardError("Pregunta y respuesta son obligatorias.");
       return;
     }
 
-    let backText = rawBack;
+    const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBack);
+    const finalNote = providedNote || inlineNote || "";
+    const isListType = binderCardType === "list";
+    const selectedLabelType = binderCardLabelType || null;
+    const selectedSubdeck = binderCardSubdeckId || "";
+
+    let backText = backWithoutNote;
     let keywords = [];
     let listItems = [];
 
-    if (targetDeck.kind === "list") {
-      listItems = rawBack
+    if (isListType) {
+      listItems = backWithoutNote
         .split("/")
         .map((s) => s.trim())
         .filter(Boolean);
       backText = listItems.join(" / ");
       if (listItems.length === 0) {
-        setBinderCardError("Ingresa al menos un ítem separado por / para un mazo de listas.");
+        setBinderCardError("Ingresa al menos un ítem separado por / para una carta de lista.");
         return;
       }
     } else {
-      const { cleanDefinition, keywords: extracted } = extractKeywordsFromDefinition(rawBack);
+      const { cleanDefinition, keywords: extracted } = extractKeywordsFromDefinition(backWithoutNote);
       backText = cleanDefinition;
       keywords = extracted;
     }
@@ -3715,10 +4034,12 @@ export default function App() {
     const newCard = createEmptyCard({
       front,
       backText,
-      note,
-      isList: targetDeck.kind === "list",
+      note: finalNote,
+      isList: isListType,
       listItems,
       keywords,
+      labelType: selectedLabelType,
+      subdeckId: selectedSubdeck || null,
     });
 
     setDecks((prev) =>
@@ -3728,6 +4049,8 @@ export default function App() {
     );
     setBinderCardError("");
     setShowBinderCreateCard(false);
+    setBinderCardSubdeckId("");
+    setBinderCardLabelType(null);
     setBinderPreviewCard(newCard);
   };
 
@@ -3739,11 +4062,20 @@ export default function App() {
     );
 
     if (!deckWithCard) return;
+    const cardToUpdate = deckWithCard.cards.find((item) => item && item.id === cardId) || null;
 
     const trimmedFront = (payload?.front || "").trim();
     const rawBackInput = (payload?.backText || "").trim();
     const providedNote = (payload?.note || "").trim();
     const updatedCoverImage = payload?.coverImage || "";
+    const updatedLabelType =
+      payload && Object.prototype.hasOwnProperty.call(payload, "labelType")
+        ? payload.labelType || null
+        : cardToUpdate?.labelType ?? null;
+    const updatedSubdeckId =
+      payload && Object.prototype.hasOwnProperty.call(payload, "subdeckId")
+        ? payload.subdeckId || ""
+        : cardToUpdate?.subdeckId ?? "";
 
     if (!trimmedFront || !rawBackInput) {
       return;
@@ -3752,12 +4084,20 @@ export default function App() {
     const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBackInput);
     const finalNote = providedNote || inlineNote || "";
 
-    const isListDeck = deckWithCard.kind === "list";
+    const requestedType =
+      payload?.type === "list"
+        ? "list"
+        : payload?.type === "written"
+          ? "written"
+          : isListCard(cardToUpdate)
+            ? "list"
+            : "written";
+    const willBeList = requestedType === "list";
     let updatedBack = backWithoutNote;
     let updatedKeywords = [];
-    let updatedListItems = undefined;
+    let updatedListItems = [];
 
-    if (isListDeck) {
+    if (willBeList) {
       updatedListItems = backWithoutNote
         .split("/")
         .map((item) => item.trim())
@@ -3781,8 +4121,10 @@ export default function App() {
               back: updatedBack,
               note: finalNote,
               coverImage: updatedCoverImage,
-              keywords: isListDeck ? [] : updatedKeywords,
-              ...(isListDeck ? { listItems: updatedListItems || [] } : {}),
+              keywords: willBeList ? [] : updatedKeywords,
+              listItems: willBeList ? updatedListItems : [],
+              labelType: updatedLabelType,
+              subdeckId: updatedSubdeckId || null,
             }
             : card
         );
@@ -3799,12 +4141,12 @@ export default function App() {
         back: updatedBack,
         note: finalNote,
         coverImage: updatedCoverImage,
-        keywords: isListDeck ? [] : updatedKeywords,
+        keywords: willBeList ? [] : updatedKeywords,
+        listItems: willBeList ? updatedListItems : [],
+        labelType: updatedLabelType,
+        subdeckId: updatedSubdeckId || null,
+        deckSubdecks: deckWithCard.subdecks || [],
       };
-
-      if (isListDeck) {
-        nextPreview.listItems = updatedListItems || [];
-      }
 
       return nextPreview;
     });
@@ -3839,25 +4181,13 @@ export default function App() {
     const trimmed = bulkQuestionsText.trim();
 
 
-    const isListDeck = activeBulkDeck.kind === "list";
-
-
-
-
-
     if (!trimmed) {
 
 
       setBulkError(
 
 
-        isListDeck
-
-
-          ? "Debes pegar al menos una línea con el formato 'Concepto: elemento 1 / elemento 2 / elemento 3'."
-
-
-          : "Debes pegar al menos una línea con el formato 1.- Pregunta / Respuesta."
+        "Debes pegar al menos una linea con el formato Pregunta / Respuesta o Concepto: item1 / item2 / item3."
 
 
       );
@@ -3874,32 +4204,18 @@ export default function App() {
 
 
 
-
-    const { newCards, ignoredCount } = isListDeck
-
-
-      ? parseBulkListQuestions(trimmed)
-
-
-      : parseBulkQuestions(trimmed);
+    const { cards: newCards, ignoredCount } = parseBulkMixedQuestions(trimmed);
 
 
 
 
-
-    if (newCards.length === 0) {
+    if (!newCards || newCards.length === 0) {
 
 
       setBulkError(
 
 
-        isListDeck
-
-
-          ? "No se pudo importar ninguna tarjeta. Revisa el formato (usa ':' para separar el concepto de la lista y '/' para separar los elementos)."
-
-
-          : "No se pudo importar ninguna tarjeta. Revisa el formato (usa una barra / para separar pregunta y respuesta)."
+        "No se pudo importar ninguna tarjeta. Revisa el formato (usa '/' para separar pregunta y respuesta o ':' + '/' para listas)."
 
 
       );
@@ -4279,10 +4595,6 @@ export default function App() {
 
     if (!currentCard) return;
 
-    setPopupCorrectAnswer(getCardBackText(currentCard));
-
-    setPopupNote(currentCard?.note || "");
-
     const trimmedAnswer = (writtenAnswer || "").trim();
     rememberUserAnswerForStats(currentCard, trimmedAnswer);
 
@@ -4335,7 +4647,7 @@ export default function App() {
     if (
 
 
-      !isListDeck &&
+      !currentIsListCard &&
 
 
       Array.isArray(currentCard.keywords) &&
@@ -4412,12 +4724,12 @@ export default function App() {
       keywordStats:
         finalDetail && currentCard?.keywords?.length > 0
           ? {
-            found: Math.round(
-              (finalDetail.keywordScoreRatio || 0) *
-              currentCard.keywords.length
-            ),
-            total: currentCard.keywords.length,
-          }
+              found: Math.round(
+                (finalDetail.keywordScoreRatio || 0) *
+                currentCard.keywords.length
+              ),
+              total: currentCard.keywords.length,
+            }
           : null,
       recommendation,
     };
@@ -4430,32 +4742,15 @@ export default function App() {
 
 
     setAutoRecommendation(recommendation);
-    setPopupUserAnswer(trimmedAnswer);
-    setPopupKeywords(currentCard?.keywords || []);
-    setPopupFeedbackDetails(feedback);
-    setShowCorrectionPopup(true);
+    openCorrection({
+      correctAnswer: getCardBackText(currentCard),
+      userAnswer: trimmedAnswer,
+      note: currentCard?.note || "",
+      keywords: currentCard?.keywords || [],
+      feedbackDetails: feedback,
+    });
 
 
-    // Auto-mood and auto-grade logic disabled in favor of popup
-    /*
-    if (finalScore >= 80) {
-      setAnswerMood("success");
-    } else if (finalScore < 40) {
-      setAnswerMood("failure");
-    } else {
-      setAnswerMood("neutral");
-    }
-
-    if (finalScore >= 80 || (recommendation && recommendation.quality === 5)) {
-      triggerSuccessGRP("written");
-    }
-
-    if (finalScore >= 95) {
-      if (!hasGradedCurrent) {
-        handleGrade(5);
-      }
-    }
-    */
   };
 
   const handlePopupGrade = (qualityId) => {
@@ -4489,16 +4784,15 @@ export default function App() {
 
 
     setChoiceAnswered(true);
-
-
-    setPopupCorrectAnswer(getCardBackText(currentCard));
-
-    setPopupNote(currentCard?.note || "");
-    setPopupUserAnswer(option.text || "");
-    setPopupKeywords(currentCard?.keywords || []);
-    setPopupFeedbackDetails(null);
-    setPopupSelectedGrade(null);
-    setShowCorrectionPopup(true);
+    const gradeId = option.isCorrect ? "success" : "failure";
+    openCorrection({
+      correctAnswer: getCardBackText(currentCard),
+      userAnswer: option.text || "",
+      note: currentCard?.note || "",
+      keywords: currentCard?.keywords || [],
+      feedbackDetails: null,
+    });
+    setPopupSelectedGrade(gradeId);
 
 
     if (!hasGradedCurrent) {
@@ -4904,7 +5198,7 @@ export default function App() {
 
 
 
-    if (isListDeck) {
+    if (currentIsListCard) {
 
 
       if (listItems.length === 0) {
@@ -4969,9 +5263,19 @@ export default function App() {
           rememberUserAnswerForStats(currentCard, parts.join(" | "));
 
           const result = compareListResponses(parts, expectedItems);
-
-
           setListFeedback(result);
+          const feedbackDetails = {
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: parts.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
+          });
 
 
         };
@@ -5069,25 +5373,6 @@ export default function App() {
               </button>
 
 
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
 
 
             </div>
@@ -5096,149 +5381,13 @@ export default function App() {
 
 
 
-            {showOfficialBack && (
 
 
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
 
 
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
 
 
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
 
-
-                  {expectedItems.map((item, idx) => (
-
-
-                    <li key={idx}>
-                      {highlightMatches(item, listSlotsInputs[idx] || "")}
-                    </li>
-
-
-                  ))}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && !showCorrectionPopup && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Te faltó mencionar:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos que no corresponden:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score)}%
-                              {match.correct ? " · aceptable" : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
 
 
           </div>
@@ -5285,36 +5434,22 @@ export default function App() {
 
           const result = compareListAnswers(expectedItems, userEntries);
 
-          const matches = result.correct.map((official, idx) => ({
-            officialIndex: idx,
-            official,
-            userIndex: idx,
-            user: userEntries[idx] || official,
-            score: result.scorePercent,
-          }));
-
-
           setListFeedback(result);
 
 
           setListSlotsChecked(true);
-
-          setPopupCorrectAnswer(
-            `Aciertos: ${result.correctCount} de ${result.totalExpected} (${result.scorePercent}%)\n` +
-            (result.missing.length > 0
-              ? `Correctos que no ingresaste: ${result.missing.join(", ")}`
-              : "Seleccionaste todos los correctos")
-          );
-          setPopupNote(currentCard?.note || "");
-          setPopupUserAnswer(userEntries.join(", "));
-          setPopupKeywords([]);
-          setPopupFeedbackDetails({
+          const feedbackDetails = {
             score: result.scorePercent,
             keywordStats: null,
             recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: userEntries.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
           });
-          setPopupSelectedGrade(null);
-          setShowCorrectionPopup(true);
 
 
         };
@@ -5504,182 +5639,10 @@ export default function App() {
               </button>
 
 
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
 
 
             </div>
 
-
-
-
-
-            {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, officialIndex) => {
-                    const match = listFeedback?.matches?.find(
-                      (m) => m.officialIndex === officialIndex
-                    );
-                    const userText = match?.user || "";
-                    return (
-                      <li key={officialIndex}>
-                        {highlightMatches(item, userText)}
-                      </li>
-                    );
-                  })}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos correctos no ingresados o mal escritos:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Respuestas incorrectas o sobrantes:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score ?? 0)}%
-                              {match.correct
-                                ? " · aceptable"
-                                : match.score >= 40
-                                  ? " · casi"
-                                  : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
 
 
           </div>
@@ -5757,24 +5720,18 @@ export default function App() {
 
 
           setMixedChecked(true);
-
-          const correctText = `Aciertos: ${result.correctCount} de ${result.totalExpected} (${result.scorePercent}%)`;
-          const missingText =
-            result.missing.length > 0
-              ? `Correctos que no seleccionaste: ${result.missing.join(", ")}`
-              : "Seleccionaste todos los correctos";
-
-          setPopupCorrectAnswer(`${correctText}\n${missingText}`);
-          setPopupNote(currentCard?.note || "");
-          setPopupUserAnswer(selectedArray.join(", "));
-          setPopupKeywords([]);
-          setPopupFeedbackDetails({
+          const feedbackDetails = {
             score: result.scorePercent,
             keywordStats: null,
             recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: selectedArray.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
           });
-          setPopupSelectedGrade(null);
-          setShowCorrectionPopup(true);
 
 
         };
@@ -6017,25 +5974,6 @@ export default function App() {
               </button>
 
 
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
 
 
             </div>
@@ -6044,106 +5982,8 @@ export default function App() {
 
 
 
-            {showOfficialBack && (
 
 
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, idx) => (
-
-
-                    <li key={idx}>{item}</li>
-
-
-                  ))}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Correctos que no seleccionaste:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Seleccionaste elementos que no pertenecen:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
 
 
           </div>
@@ -6238,187 +6078,6 @@ export default function App() {
           />
 
 
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Tu respuesta</h4>
-
-
-              <p>
-
-
-                {writtenAnswer && writtenAnswer.trim().length > 0 ? (
-
-
-                  writtenAnswer
-
-
-                ) : (
-
-
-                  <em>(No escribiste ninguna respuesta.)</em>
-
-
-                )}
-
-
-              </p>
-
-
-              <h4>Respuesta oficial (palabras coincidentes marcadas)</h4>
-
-
-              <p>{highlightMatches(getCardBackText(currentCard), writtenAnswer)}</p>
-
-
-              {autoScore != null && autoScoreDetail && (
-
-
-                <div
-
-
-                  style={{
-
-
-                    marginTop: "0.75rem",
-
-
-                    padding: "0.75rem 0.9rem",
-
-
-                    borderRadius: "14px",
-
-
-                    border: `1px solid ${colors.border}`,
-
-
-                    backgroundColor: "#eef2ff",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
-
-
-                    Evaluación automática de tu respuesta
-
-
-                  </div>
-
-
-                  <div>
-
-
-                    Coincidencia global: <strong>{autoScore}%</strong>
-
-
-                    {autoRecommendation && (
-
-
-                      <>
-
-
-                        {" "}
-
-
-                        · <em>{autoRecommendation.label}</em>
-
-
-                      </>
-
-
-                    )}
-
-
-                  </div>
-
-
-                  <div style={{ marginTop: "0.25rem", color: colors.muted }}>
-
-                    {hasKeywordDetail
-                      ? "Palabras clave recuperadas:"
-                      : "Palabras coincidentes:"}{" "}
-                    <strong>
-                      {keywordDisplayMatched} / {keywordDisplayTotal}
-                    </strong>{" "}
-                    ({keywordPercent}%) - Orden aproximado:{" "}
-                    <strong>{orderPercent}%</strong>
-                  </div>
-
-                  {autoRecommendation && (
-
-
-                    <div style={{ marginTop: "0.4rem" }}>
-
-
-                      <button
-
-
-                        type="button"
-
-
-                        className="study-btn secondary"
-
-
-                        style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-                        onClick={() => {
-
-
-                          if (!hasGradedCurrent) {
-
-
-                            handleGrade(autoRecommendation.quality);
-
-
-                          }
-
-
-                        }}
-
-
-                        disabled={hasGradedCurrent}
-
-
-                      >
-
-
-                        Aplicar recomendación automática
-
-
-                      </button>
-
-
-                    </div>
-
-
-                  )}
-
-
-                </div>
-
-
-              )}
-
-
-              {renderEvaluationButtonsStandard()}
-
-
-            </div>
-
-
-          )}
 
 
         </div>
@@ -6481,28 +6140,30 @@ export default function App() {
           setClozeChecked(true);
           const userCombined = (clozeInputs || []).join(" | ");
           rememberUserAnswerForStats(currentCard, userCombined);
-          setPopupCorrectAnswer(getCardBackText(currentCard));
-          setPopupNote(currentCard?.note || "");
-          setPopupUserAnswer(userCombined);
-          setPopupKeywords(currentCard?.keywords || []);
-          setPopupFeedbackDetails(null);
-          setPopupSelectedGrade(null);
-          setShowCorrectionPopup(true);
-
-
-          const allCorrect = gaps.every((gap, index) => {
-
-
+          const correctCount = gaps.reduce((acc, gap, index) => {
             const user = clozeInputs[index] || "";
-
-
-            return normalizeForCompare(user) === normalizeForCompare(gap);
-
-
+            return (
+              acc +
+              (normalizeForCompare(user) === normalizeForCompare(gap) ? 1 : 0)
+            );
+          }, 0);
+          const scorePercent =
+            gaps.length === 0 ? 0 : Math.round((correctCount / gaps.length) * 100);
+          const feedbackDetails = {
+            score: scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(scorePercent),
+          };
+          openCorrection({
+            correctAnswer: getCardBackText(currentCard),
+            userAnswer: userCombined,
+            note: currentCard?.note || "",
+            keywords: currentCard?.keywords || [],
+            feedbackDetails,
           });
 
 
-          if (allCorrect) {
+          if (correctCount === gaps.length && gaps.length > 0) {
 
 
             triggerSuccessGRP("cloze");
@@ -6720,103 +6381,6 @@ export default function App() {
                 </button>
 
 
-                {clozeChecked && (
-
-
-                  <div style={feedbackCardStyle}>
-
-
-                    <h4 style={{ marginTop: 0 }}>Soluciones</h4>
-
-
-                    <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                      {gaps.map((gap, index) => {
-
-
-                        const user = clozeInputs[index] || "";
-
-
-                        const correct =
-
-
-                          normalizeForCompare(user) ===
-
-
-                          normalizeForCompare(gap);
-
-
-                        return (
-
-
-                          <li key={index}>
-
-
-                            <strong>Espacio {index + 1}:</strong>{" "}
-
-
-                            <span
-
-
-                              style={{
-
-
-                                color: correct ? "#0f9d58" : "#dc2626",
-
-
-                                fontWeight: 600,
-
-
-                              }}
-
-
-                            >
-
-
-                              {correct ? "Correcto" : "Incorrecto"}
-
-
-                            </span>{" "}
-
-
-                            {user && (
-
-
-                              <>
-
-
-                                | Tu respuesta: <code>{user}</code>{" "}
-
-
-                              </>
-
-
-                            )}
-
-
-                            | Solución: <code>{gap}</code>
-
-
-                          </li>
-
-
-                        );
-
-
-                      })}
-
-
-                    </ul>
-
-
-                    {renderEvaluationButtonsStandard()}
-
-
-                  </div>
-
-
-                )}
 
 
               </div>
@@ -6837,7 +6401,7 @@ export default function App() {
     } else if (effectiveMode === "choice") {
 
 
-      if (cards.length < 3) {
+      if (studyCardsLength < 3) {
 
 
         modeContent = (
@@ -7221,52 +6785,6 @@ export default function App() {
             </div>
 
 
-            {choiceAnswered && (
-
-
-              <div style={feedbackCardStyle}>
-
-
-                {choiceOptions.find((opt) => opt.id === choiceSelectedId)?.isCorrect ? (
-
-
-                  <>
-
-
-                    <h4 style={{ marginTop: 0 }}>?¡Correcto!</h4>
-
-
-                    <p>Esta es la definición oficial:</p>
-
-
-                  </>
-
-
-                ) : (
-
-
-                  <>
-
-
-                    <h4 style={{ marginTop: 0 }}>?No es la correcta.</h4>
-
-
-                    <p>Revisa la definición oficial:</p>
-
-
-                  </>
-
-
-                )}
-
-
-                <p>{getCardBackText(currentCard) || "Sin respuesta disponible."}</p>
-
-
-              </div>
-
-
-            )}
 
 
           </div>
@@ -7282,6 +6800,17 @@ export default function App() {
 
 
       const hint = buildInitialsHint(getCardBackText(currentCard));
+      const handleInitialsReveal = () => {
+        rememberUserAnswerForStats(currentCard, initialsAnswer);
+        openCorrection({
+          correctAnswer: getCardBackText(currentCard),
+          userAnswer: initialsAnswer,
+          note: currentCard?.note || "",
+          keywords: currentCard?.keywords || [],
+          feedbackDetails: null,
+        });
+      };
+      checkHandlerForCard = handleInitialsReveal;
 
 
       modeContent = (
@@ -7414,7 +6943,7 @@ export default function App() {
               style={getButtonStyle("primary")}
 
 
-              onClick={() => setShowOfficialBack(true)}
+              onClick={handleInitialsReveal}
 
 
             >
@@ -7429,27 +6958,6 @@ export default function App() {
           </div>
 
 
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
-
-
-              <p>{getCardBackText(currentCard)}</p>
-
-
-              {renderEvaluationButtonsStandard()}
-
-
-            </div>
-
-
-          )}
-
-
         </div>
 
 
@@ -7458,6 +6966,17 @@ export default function App() {
 
     } else if (effectiveMode === "mental") {
 
+
+      const handleMentalReveal = () => {
+        openCorrection({
+          correctAnswer: getCardBackText(currentCard),
+          userAnswer: "(Respuesta mental)",
+          note: currentCard?.note || "",
+          keywords: currentCard?.keywords || [],
+          feedbackDetails: null,
+        });
+      };
+      checkHandlerForCard = handleMentalReveal;
 
       modeContent = (
 
@@ -7492,7 +7011,7 @@ export default function App() {
             style={getButtonStyle("primary")}
 
 
-            onClick={() => setShowOfficialBack(true)}
+            onClick={handleMentalReveal}
 
 
           >
@@ -7502,27 +7021,6 @@ export default function App() {
 
 
           </button>
-
-
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
-
-
-              <p>{getCardBackText(currentCard)}</p>
-
-
-              {renderEvaluationButtonsMental()}
-
-
-            </div>
-
-
-          )}
 
 
         </div>
@@ -7631,6 +7129,30 @@ export default function App() {
 
 
         }
+
+        const correctText = reorderAnswer.map((chunk) => chunk.text).join(" | ");
+        const userText = reorderUserOrder.map((chunk) => chunk.text).join(" | ");
+        const alignedCount = reorderUserOrder.reduce(
+          (acc, chunk, index) =>
+            acc + (chunk.id === reorderAnswer[index]?.id ? 1 : 0),
+          0
+        );
+        const scorePercent =
+          reorderAnswer.length === 0
+            ? 0
+            : Math.round((alignedCount / reorderAnswer.length) * 100);
+        const feedbackDetails = {
+          score: scorePercent,
+          keywordStats: null,
+          recommendation: mapScoreToRecommendation(scorePercent),
+        };
+        openCorrection({
+          correctAnswer: correctText,
+          userAnswer: userText,
+          note: currentCard?.note || "",
+          keywords: currentCard?.keywords || [],
+          feedbackDetails,
+        });
 
 
       };
@@ -8074,91 +7596,8 @@ export default function App() {
 
 
 
-          {reorderChecked && (
 
 
-            <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-              <h4 style={{ marginTop: 0 }}>
-
-
-                {isSuccess ? "¡Orden perfecto!" : "Revisa el orden"}
-
-
-              </h4>
-
-
-              <p style={{ marginBottom: "0.5rem" }}>
-
-
-                {isSuccess
-
-
-                  ? "Los fragmentos coinciden con la secuencia original."
-
-
-                  : "Puedes comparar con la secuencia correcta y ajustar."}
-
-
-              </p>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexDirection: "column",
-
-
-                  gap: "0.35rem",
-
-
-                  fontSize: "0.9rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderAnswer.map((chunk, index) => (
-
-
-                  <div key={chunk.id}>
-
-
-                    <strong>{index + 1}.</strong> {chunk.text}
-
-
-                  </div>
-
-
-                ))}
-
-
-              </div>
-
-
-              <div style={{ marginTop: "0.75rem" }}>
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            </div>
-
-
-          )}
 
 
         </div>
@@ -8341,12 +7780,16 @@ export default function App() {
             activeDeckId={activeDeckId}
             setActiveDeckId={setActiveDeckId}
             decks={decks}
+            activeDeckSubdecks={activeDeck?.subdecks || []}
+            selectedSubdeckId={selectedSubdeckId}
+            setSelectedSubdeckId={setSelectedSubdeckId}
             mode={mode}
             setMode={setMode}
             modeOptions={modeOptions}
             studiedToday={studiedToday}
             dueCount={dueCount}
-            cards={cards}
+            cards={studyCards}
+            totalCardsCount={cards.length}
             effectiveMode={effectiveMode}
             seenCardIds={seenCardIds}
             cardQualities={cardQualities}
@@ -8354,6 +7797,8 @@ export default function App() {
             getButtonStyle={getButtonStyle}
             onCheckAnswer={checkHandlerForCard}
             autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+            labelFilters={labelFilters}
+            setLabelFilters={setLabelFilters}
           />
         )}
 
@@ -8387,6 +7832,7 @@ export default function App() {
             decks={decks}
             activeDeckId={activeDeckId}
             handleSelectBinderDeck={handleSelectBinderDeck}
+            handleCreateSubdeck={handleCreateSubdeck}
             handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
             binderPage={binderPage}
             studiedToday={studiedToday}
@@ -8478,10 +7924,15 @@ export default function App() {
 
               <div style={{ display: "grid", gap: "0.8rem" }}>
                 <div>
-                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                  <label
+                    htmlFor="binder-card-deck"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
                     Mazo de destino
-                  </div>
+                  </label>
                   <select
+                    id="binder-card-deck"
+                    name="binder-card-deck"
                     value={binderCardDeckId || activeDeckId}
                     onChange={(e) => setBinderCardDeckId(e.target.value)}
                     style={{ ...selectStyle, width: "100%" }}
@@ -8495,10 +7946,80 @@ export default function App() {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                  <label
+                    htmlFor="binder-card-type"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
+                    Tipo de carta
+                  </label>
+                  <select
+                    id="binder-card-type"
+                    name="binder-card-type"
+                    value={binderCardType}
+                    onChange={(e) => setBinderCardType(e.target.value === "list" ? "list" : "written")}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    <option value="written">Escrita</option>
+                    <option value="list">Lista</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="binder-card-label"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
+                    Etiqueta
+                  </label>
+                  <select
+                    id="binder-card-label"
+                    name="binder-card-label"
+                    value={binderCardLabelType || ""}
+                    onChange={(e) => setBinderCardLabelType(e.target.value || null)}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    <option value="">Sin etiqueta</option>
+                    {CARD_LABELS.map((label) => (
+                      <option key={label.id} value={label.id}>
+                        {label.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="binder-card-subdeck"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
+                    Submazo
+                  </label>
+                  <select
+                    id="binder-card-subdeck"
+                    name="binder-card-subdeck"
+                    value={binderCardSubdeckId}
+                    onChange={(e) => setBinderCardSubdeckId(e.target.value)}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    <option value="">Cualquiera / sin submazo</option>
+                    {(activeDeck?.subdecks || []).map((sd) => (
+                      <option key={sd.id} value={sd.id}>
+                        {sd.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="binder-card-question"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
                     Pregunta
-                  </div>
+                  </label>
                   <input
+                    id="binder-card-question"
+                    name="binder-card-question"
                     value={binderCardFront}
                     onChange={(e) => setBinderCardFront(e.target.value)}
                     style={{ ...textInputStyle, width: "100%" }}
@@ -8507,23 +8028,37 @@ export default function App() {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                  <label
+                    htmlFor="binder-card-answer"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
                     Respuesta
-                  </div>
+                  </label>
                   <textarea
+                    id="binder-card-answer"
+                    name="binder-card-answer"
                     value={binderCardBack}
                     onChange={(e) => setBinderCardBack(e.target.value)}
                     rows={4}
                     style={{ ...textAreaStyle, width: "100%" }}
-                    placeholder="Usa / para separar ítems si el mazo es de lista. Marca [palabras clave] para mazos normales."
+                    placeholder={
+                      binderCardType === "list"
+                        ? "Usa / para separar ítems si eliges tipo lista."
+                        : "Marca [palabras clave] para mazos escritos."
+                    }
                   />
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                  <label
+                    htmlFor="binder-card-note"
+                    style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem", display: "block" }}
+                  >
                     Nota (opcional)
-                  </div>
+                  </label>
                   <textarea
+                    id="binder-card-note"
+                    name="binder-card-note"
                     value={binderCardNote}
                     onChange={(e) => setBinderCardNote(e.target.value)}
                     rows={2}
@@ -8567,6 +8102,7 @@ export default function App() {
           wordSummary={binderWordSummary}
           onClose={closeBinderPreview}
           onSave={handleBinderEditSave}
+          subdecks={activeDeck?.subdecks || []}
         />
       )}
 
@@ -8608,22 +8144,6 @@ export default function App() {
 
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, useAnimation, useMotionValue, useTransform } from "framer-motion";
 import { colors, layoutStyles, controlCardStyle, controlLabelStyle, selectStyle, summaryStatItemStyle, summaryStatLabelStyle, summaryStatValueStyle, miniBinderGridStyle, miniBinderCardStyle, miniBinderCardInnerStyle } from "./theme";
 import { getModeLabel } from "../config/studyModes";
+import { CARD_LABELS } from "../config/cardLabels";
 import BinderCard from "./BinderCard";
 import GlepReaction from "./GlepReaction";
 
@@ -26,12 +27,16 @@ export default function StudyView({
     activeDeckId,
     setActiveDeckId,
     decks,
+    activeDeckSubdecks,
+    selectedSubdeckId,
+    setSelectedSubdeckId,
     mode,
     setMode,
     modeOptions,
     studiedToday,
     dueCount,
     cards,
+    totalCardsCount,
     effectiveMode,
     seenCardIds,
     cardQualities,
@@ -39,6 +44,8 @@ export default function StudyView({
     getButtonStyle,
     onCheckAnswer,
     autoCloseCorrectionPopup,
+    labelFilters,
+    setLabelFilters,
 }) {
     const childrenArray =
         React.isValidElement(modeContent) && modeContent.props?.children
@@ -79,6 +86,7 @@ export default function StudyView({
 
     const [isExtraExpanded, setIsExtraExpanded] = useState(false);
 
+    const totalCards = typeof totalCardsCount === "number" ? totalCardsCount : cards.length;
     const MAX_BINDER_SLOTS = 30;
     const hasOverflow = cards.length > MAX_BINDER_SLOTS;
     const binderVisibleCount = hasOverflow ? MAX_BINDER_SLOTS - 1 : cards.length;
@@ -282,6 +290,22 @@ export default function StudyView({
     }, [binderExtraCount, activeDeckId]);
 
     useEffect(() => {
+        const handleEsc = (event) => {
+            if (event.key === "Escape") {
+                setIsExtraExpanded(false);
+            }
+        };
+        if (isExtraExpanded && typeof window !== "undefined") {
+            window.addEventListener("keydown", handleEsc);
+        }
+        return () => {
+            if (typeof window !== "undefined") {
+                window.removeEventListener("keydown", handleEsc);
+            }
+        };
+    }, [isExtraExpanded]);
+
+    useEffect(() => {
         if (!registerNachoControls) return;
         registerNachoControls({
             resetTimer: () => {
@@ -372,6 +396,17 @@ export default function StudyView({
         if (onCheckAnswer) {
             onCheckAnswer();
         }
+    };
+
+    const toggleLabelFilter = (id) => {
+        if (typeof setLabelFilters !== "function") return;
+        setLabelFilters((prev) => {
+            const prevArray = Array.isArray(prev) ? prev : [];
+            if (prevArray.includes(id)) {
+                return prevArray.filter((entry) => entry !== id);
+            }
+            return [...prevArray, id];
+        });
     };
 
     const handleDragStart = () => {
@@ -563,6 +598,7 @@ export default function StudyView({
                                         <BinderCard
                                             key={currentCard?.id ?? `card-${currentIndex}`}
                                             card={currentCard}
+                                            subdecks={activeDeckSubdecks}
                                             isMobile={isMobile}
                                             isCurrent
                                             variant="study"
@@ -631,6 +667,23 @@ export default function StudyView({
                                             </option>
                                         ))}
                                     </select>
+                                    {Array.isArray(activeDeckSubdecks) && activeDeckSubdecks.length > 0 && (
+                                        <div style={{ marginTop: "0.45rem" }}>
+                                            <div style={{ ...controlLabelStyle, marginBottom: "0.2rem" }}>Submazo</div>
+                                            <select
+                                                value={selectedSubdeckId || ""}
+                                                onChange={(e) => setSelectedSubdeckId(e.target.value)}
+                                                style={selectStyle}
+                                            >
+                                                <option value="">Cualquiera</option>
+                                                {activeDeckSubdecks.map((sd) => (
+                                                    <option key={sd.id} value={sd.id}>
+                                                        {sd.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div style={controlCardStyle}>
@@ -649,6 +702,61 @@ export default function StudyView({
                                         ))}
                                     </select>
                                 </div>
+                                <div
+                                    style={{
+                                        ...controlCardStyle,
+                                        background: "linear-gradient(180deg, rgba(255,255,255,0.95), rgba(243,246,255,0.95))",
+                                        borderRadius: "18px",
+                                        padding: "0.85rem 0.95rem",
+                                        border: `1px solid ${colors.border}`,
+                                        boxShadow: "0 12px 26px rgba(15,23,42,0.06)",
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontSize: "0.72rem",
+                                            letterSpacing: "0.08em",
+                                            fontWeight: 700,
+                                            textTransform: "uppercase",
+                                            color: colors.textLight,
+                                            marginBottom: "0.35rem",
+                                        }}
+                                    >
+                                        Filtros por etiqueta
+                                    </div>
+                                    <div className="study-filter-group">
+                                        <div style={{ marginBottom: "0.4rem" }}>
+                                            <select
+                                                value=""
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    if (val) {
+                                                        toggleLabelFilter(val);
+                                                    }
+                                                }}
+                                                style={{ ...selectStyle, width: "100%" }}
+                                            >
+                                                <option value="">Selecciona una etiqueta...</option>
+                                                {CARD_LABELS.map((label) => (
+                                                    <option key={label.id} value={label.id}>
+                                                        {label.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        {Array.isArray(labelFilters) && labelFilters.length > 0 && (
+                                            <div style={{ marginTop: "0.35rem" }}>
+                                                <button
+                                                    type="button"
+                                                    className="filter-tag active"
+                                                    onClick={() => setLabelFilters([])}
+                                                >
+                                                    Limpiar filtros ({labelFilters.length})
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                         )}
                     </section>
@@ -665,7 +773,7 @@ export default function StudyView({
                             </div>
                             <div style={summaryStatItemStyle}>
                                 <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
-                                <span style={summaryStatValueStyle}>{cards.length}</span>
+                                <span style={summaryStatValueStyle}>{totalCards}</span>
                             </div>
                             <div style={summaryStatItemStyle}>
                                 <span style={summaryStatLabelStyle}>Modo seleccionado</span>
@@ -719,10 +827,152 @@ export default function StudyView({
                                 position: "relative",
                             }}
                         >
-                            {(() => {
-                                return (
-                                    <>
-                                        {binderVisibleCards.map((card) => {
+                                {binderVisibleCards.map((card) => {
+                                    const seen = seenCardIds.has(card.id);
+                                    const quality = cardQualities[card.id];
+                                    const isCurrent = currentCard && card.id === currentCard.id;
+                                    let bgColor;
+                                    if (quality === 5) {
+                                        bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
+                                    } else if (quality === 3) {
+                                        bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
+                                    } else if (quality === 1) {
+                                        bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
+                                    } else if (seen) {
+                                        bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
+                                    } else {
+                                        bgColor = "#1f2937";
+                                    }
+
+                                    return (
+                                        <div
+                                            key={card.id}
+                                            className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
+                                            style={miniBinderCardStyle}
+                                            ref={isCurrent ? activeSlotRef : null}
+                                        >
+                                            <div
+                                                style={{
+                                                    ...miniBinderCardInnerStyle,
+                                                    background: bgColor,
+                                                    boxShadow: isCurrent
+                                                        ? "0 0 0 2px rgba(167,139,250,0.9)"
+                                                        : "none",
+                                                    color: "transparent",
+                                                }}
+                                            />
+                                        </div>
+                                    );
+                                })}
+
+                                {binderExtraCount > 0 && (
+                                    <div
+                                        key="extra-slot"
+                                        className="binder-slot binder-slot--extra"
+                                        style={{
+                                            ...miniBinderCardStyle,
+                                            cursor: "pointer",
+                                        }}
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={`Ver ${binderExtraCount} cartas adicionales`}
+                                        onClick={() => setIsExtraExpanded(true)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                setIsExtraExpanded(true);
+                                            }
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                ...miniBinderCardInnerStyle,
+                                                background: "linear-gradient(135deg, #111827, #020617)",
+                                                color: "#e5e7eb",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                fontWeight: 800,
+                                                transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                                            }}
+                                        >
+                                            +{binderExtraCount}
+                                        </div>
+                                    </div>
+                                )}
+                        </div>
+                        {binderExtraCount > 0 && isExtraExpanded && (
+                            <motion.div
+                                aria-label="Cartas restantes del mazo"
+                                style={{
+                                    position: "fixed",
+                                    inset: 0,
+                                    background: "rgba(8,12,26,0.78)",
+                                    zIndex: 40,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    padding: "1rem",
+                                }}
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                onClick={() => setIsExtraExpanded(false)}
+                            >
+                                <motion.div
+                                    style={{
+                                        background: "#0b1224",
+                                        borderRadius: "16px",
+                                        border: `1px solid ${colors.border}`,
+                                        boxShadow: "0 20px 40px rgba(0,0,0,0.35)",
+                                        width: "100%",
+                                        maxWidth: "920px",
+                                        maxHeight: "80vh",
+                                        padding: "0.75rem",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: "0.5rem",
+                                        overflow: "hidden",
+                                    }}
+                                    initial={{ scale: 0.96, y: 12, opacity: 0 }}
+                                    animate={{ scale: 1, y: 0, opacity: 1 }}
+                                    exit={{ scale: 0.96, y: 12, opacity: 0 }}
+                                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "space-between",
+                                            gap: "0.75rem",
+                                        }}
+                                    >
+                                        <div style={{ fontWeight: 800, color: "#e5e7eb" }}>
+                                            Cartas restantes (+{binderExtraCount})
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="study-btn secondary"
+                                            style={{ ...getButtonStyle("secondary"), padding: "0.4rem 0.7rem" }}
+                                            onClick={() => setIsExtraExpanded(false)}
+                                        >
+                                            Cerrar
+                                        </button>
+                                    </div>
+                                    <div
+                                        style={{
+                                            flex: 1,
+                                            minHeight: "220px",
+                                            maxHeight: "60vh",
+                                            overflowY: "auto",
+                                            display: "grid",
+                                            gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+                                            gap: "0.6rem",
+                                            paddingRight: "0.25rem",
+                                        }}
+                                    >
+                                        {binderExtraCards.map((card) => {
                                             const seen = seenCardIds.has(card.id);
                                             const quality = cardQualities[card.id];
                                             const isCurrent = currentCard && card.id === currentCard.id;
@@ -744,7 +994,6 @@ export default function StudyView({
                                                     key={card.id}
                                                     className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
                                                     style={miniBinderCardStyle}
-                                                    ref={isCurrent ? activeSlotRef : null}
                                                 >
                                                     <div
                                                         style={{
@@ -759,135 +1008,10 @@ export default function StudyView({
                                                 </div>
                                             );
                                         })}
-
-                                        {binderExtraCount > 0 && (
-                                            <div
-                                                key="extra-slot"
-                                                className="binder-slot binder-slot--extra"
-                                                style={{
-                                                    ...miniBinderCardStyle,
-                                                    cursor: "pointer",
-                                                }}
-                                                role="button"
-                                                tabIndex={0}
-                                                aria-label={`Ver ${binderExtraCount} cartas adicionales`}
-                                                onClick={() => setIsExtraExpanded(true)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        setIsExtraExpanded(true);
-                                                    }
-                                                }}
-                                            >
-                                                <div
-                                                    style={{
-                                                        ...miniBinderCardInnerStyle,
-                                                        background: "linear-gradient(135deg, #111827, #020617)",
-                                                        color: "#e5e7eb",
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        justifyContent: "center",
-                                                        fontWeight: 800,
-                                                        transition: "transform 0.15s ease, box-shadow 0.15s ease",
-                                                    }}
-                                                >
-                                                    +{binderExtraCount}
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {binderExtraCount > 0 && isExtraExpanded && (
-                                            <div
-                                                aria-label="Cartas restantes del mazo"
-                                                style={{
-                                                    position: "absolute",
-                                                    inset: "-0.2rem 0 0 0",
-                                                    background: "rgba(8,12,26,0.96)",
-                                                    borderRadius: "16px",
-                                                    border: `1px solid ${colors.border}`,
-                                                    boxShadow: "0 20px 40px rgba(0,0,0,0.35)",
-                                                    zIndex: 2,
-                                                    display: "flex",
-                                                    flexDirection: "column",
-                                                    padding: "0.75rem",
-                                                    gap: "0.5rem",
-                                                }}
-                                            >
-                                                <div
-                                                    style={{
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        justifyContent: "space-between",
-                                                        gap: "0.75rem",
-                                                    }}
-                                                >
-                                                    <div style={{ fontWeight: 800, color: "#e5e7eb" }}>
-                                                        Cartas restantes (+{binderExtraCount})
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        className="study-btn secondary"
-                                                        style={{ ...getButtonStyle("secondary"), padding: "0.4rem 0.7rem" }}
-                                                        onClick={() => setIsExtraExpanded(false)}
-                                                    >
-                                                        Cerrar
-                                                    </button>
-                                                </div>
-                                                <div
-                                                    style={{
-                                                        flex: 1,
-                                                        minHeight: "220px",
-                                                        maxHeight: "360px",
-                                                        overflowY: "auto",
-                                                        display: "grid",
-                                                        gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-                                                        gap: "0.6rem",
-                                                        paddingRight: "0.25rem",
-                                                    }}
-                                                >
-                                                    {binderExtraCards.map((card) => {
-                                                        const seen = seenCardIds.has(card.id);
-                                                        const quality = cardQualities[card.id];
-                                                        const isCurrent = currentCard && card.id === currentCard.id;
-                                                        let bgColor;
-                                                        if (quality === 5) {
-                                                            bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
-                                                        } else if (quality === 3) {
-                                                            bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
-                                                        } else if (quality === 1) {
-                                                            bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
-                                                        } else if (seen) {
-                                                            bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
-                                                        } else {
-                                                            bgColor = "#1f2937";
-                                                        }
-
-                                                        return (
-                                                            <div
-                                                                key={card.id}
-                                                                className={`binder-slot${isCurrent ? " binder-slot--current" : ""}`}
-                                                                style={miniBinderCardStyle}
-                                                            >
-                                                                <div
-                                                                    style={{
-                                                                        ...miniBinderCardInnerStyle,
-                                                                        background: bgColor,
-                                                                        boxShadow: isCurrent
-                                                                            ? "0 0 0 2px rgba(167,139,250,0.9)"
-                                                                            : "none",
-                                                                        color: "transparent",
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </>
-                                );
-                            })()}
-                        </div>
+                                    </div>
+                                </motion.div>
+                            </motion.div>
+                        )}
                         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.75rem" }}>
                             <button
                                 type="button"
