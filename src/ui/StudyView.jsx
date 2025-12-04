@@ -136,9 +136,9 @@ function StudyView({
     const studyAreaStyle = {
         display: isMobile ? "flex" : "grid",
         gridTemplateColumns: isMobile ? undefined : "1.2fr 1fr",
-        gap: isMobile ? "1rem" : "1.5rem",
+        gap: isMobile ? "0.85rem" : "1rem",
         alignItems: "stretch",
-        minHeight: isMobile ? "0" : "440px",
+        minHeight: isMobile ? "0" : "360px",
     };
 
     const notebookStyle = {
@@ -146,12 +146,12 @@ function StudyView({
         border: `1px solid ${colors.border}`,
         borderRadius: "18px",
         boxShadow: "0 14px 26px rgba(15,23,42,0.08)",
-        padding: isMobile ? "1rem" : "1.25rem",
+        padding: isMobile ? "0.9rem" : "1rem",
         display: "flex",
         flexDirection: "column",
         gap: "1rem",
         position: "relative",
-        minHeight: "100%",
+        minHeight: "unset",
     };
 
     const glepWrapperStyle = {
@@ -462,34 +462,6 @@ function StudyView({
 
     return (
         <>
-            {DEBUG && (
-                <div
-                    style={{
-                        position: "fixed",
-                        bottom: 8,
-                        left: 8,
-                        padding: "6px 10px",
-                        background: "rgba(0,0,0,0.75)",
-                        color: "#fff",
-                        fontSize: 10,
-                        borderRadius: 6,
-                        zIndex: 9999,
-                        lineHeight: 1.4,
-                        pointerEvents: "none",
-                    }}
-                >
-                    <div>cardIndex: {currentIndex}</div>
-                    <div>isDragging: {String(isDraggingCard)}</div>
-                    <div>lastSwipeDir: {lastSwipeDirection || "none"}</div>
-                    <div>autoClosePopup: {String(autoCloseCorrectionPopup)}</div>
-                    <div>
-                        nacho:{" "}
-                        {nachoModeEnabled
-                            ? `${nachoTimeLeft}s / running:${String(nachoTimerRunning)}`
-                            : "off"}
-                    </div>
-                </div>
-            )}
             <div
                 style={{
                     display: "grid",

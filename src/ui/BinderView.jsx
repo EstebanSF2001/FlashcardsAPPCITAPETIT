@@ -26,7 +26,8 @@ function BinderView({
     handleCreateSubdeck,
     handleOpenCreateCardForDeck,
     handleToggleCardSubdeck,
-    handleQuickCreateDeckFromBinder,
+    handleDeleteDeck,
+    handleDeleteSubdeck,
     binderPage,
     studiedToday,
     dueCount,
@@ -85,11 +86,21 @@ function BinderView({
                     onClick={() => {
                         setBinderDeckError("");
                         setBinderDeckMessage("");
-                        handleQuickCreateDeckFromBinder?.();
+                        setShowBinderCreateDeck(true);
                     }}
                 >
                     Crear mazo
                 </button>
+                {activeDeck && (
+                    <button
+                        type="button"
+                        style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
+                        onClick={() => handleDeleteDeck?.()}
+                        title="Eliminar este mazo"
+                    >
+                        Eliminar mazo
+                    </button>
+                )}
             </div>
 
             {activeDeck && (
@@ -113,9 +124,8 @@ function BinderView({
                     ) : (
                         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                             {subdecks.map((sd) => (
-                                <span
+                                <div
                                     key={sd.id}
-                                    onClick={() => setAssignSubdeckId((prev) => (prev === sd.id ? "" : sd.id))}
                                     style={{
                                         display: "inline-flex",
                                         alignItems: "center",
@@ -131,16 +141,40 @@ function BinderView({
                                     }}
                                 >
                                     <span
+                                        onClick={() => setAssignSubdeckId((prev) => (prev === sd.id ? "" : sd.id))}
                                         style={{
-                                            width: "10px",
-                                            height: "10px",
-                                            borderRadius: "999px",
-                                            backgroundColor: sd.color || "#94a3b8",
-                                            boxShadow: `0 0 0 3px ${sd.color || "#cbd5e1"}33`,
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "0.35rem",
                                         }}
-                                    />
-                                    {sd.name}
-                                </span>
+                                    >
+                                        <span
+                                            style={{
+                                                width: "10px",
+                                                height: "10px",
+                                                borderRadius: "999px",
+                                                backgroundColor: sd.color || "#94a3b8",
+                                                boxShadow: `0 0 0 3px ${sd.color || "#cbd5e1"}33`,
+                                            }}
+                                        />
+                                        {sd.name}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDeleteSubdeck?.(activeDeck.id, sd.id)}
+                                        style={{
+                                            background: "transparent",
+                                            border: "none",
+                                            color: "#b91c1c",
+                                            fontWeight: 900,
+                                            cursor: "pointer",
+                                            padding: "0 4px",
+                                        }}
+                                        title="Eliminar submazo"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
                             ))}
                         </div>
                     )}

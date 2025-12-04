@@ -4381,34 +4381,13 @@ export default function App() {
     [activeDeckId]
   );
 
-  const handleQuickCreateDeckFromBinder = useCallback(() => {
-    const name = typeof window !== "undefined" ? window.prompt("Nombre del nuevo mazo:") : "";
-    const trimmed = (name || "").trim();
-    if (!trimmed) return;
-    const slug = trimmed
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    const newId = `deck-${slug || "sin-nombre"}-${Date.now()}`;
-    const newDeck = { id: newId, name: trimmed, kind: "normal", cards: [] };
-    setDecks((prev) => [...prev, newDeck]);
-    setActiveDeckId(newId);
-    setBulkTargetDeckId(newId);
-    setCurrentIndex(0);
-    setDeckMessage(`Mazo "${trimmed}" creado correctamente.`);
-    setDeckError("");
-  }, []);
 
 
 
 
-
-  const handleDeleteDeck = () => {
-
-
-    const deckToDelete = decks.find((deck) => deck.id === bulkTargetDeckId);
+  const handleDeleteDeck = useCallback(() => {
+    const targetId = bulkTargetDeckId || activeDeckId;
+    const deckToDelete = decks.find((deck) => deck.id === targetId);
 
 
     if (!deckToDelete) {
@@ -4519,7 +4498,26 @@ export default function App() {
     setDeckMessage(`Mazo "${deckToDelete.name}" eliminado correctamente.`);
 
 
-  };
+  }, [activeDeckId, bulkTargetDeckId, decks]);
+
+  const handleDeleteSubdeck = useCallback(
+    (deckId, subdeckId) => {
+      if (!deckId || !subdeckId) return;
+      setDecks((prev) =>
+        prev.map((deck) => {
+          if (deck.id !== deckId) return deck;
+          const subdecks = Array.isArray(deck.subdecks) ? deck.subdecks : [];
+          const filteredSubdecks = subdecks.filter((sd) => sd.id !== subdeckId);
+          const cards = Array.isArray(deck.cards) ? deck.cards : [];
+          const cleanedCards = cards.map((card) =>
+            card && card.subdeckId === subdeckId ? { ...card, subdeckId: null } : card
+          );
+          return { ...deck, subdecks: filteredSubdecks, cards: cleanedCards };
+        })
+      );
+    },
+    []
+  );
 
 
 
@@ -8615,7 +8613,8 @@ export default function App() {
             handleCreateSubdeck={handleCreateSubdeck}
             handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
             handleToggleCardSubdeck={handleToggleCardSubdeck}
-            handleQuickCreateDeckFromBinder={handleQuickCreateDeckFromBinder}
+            handleDeleteDeck={handleDeleteDeck}
+            handleDeleteSubdeck={handleDeleteSubdeck}
             binderPage={binderPage}
             studiedToday={studiedToday}
             dueCount={dueCount}

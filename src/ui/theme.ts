@@ -16,10 +16,11 @@ export const layoutStyles = {
   appShell: {
     minHeight: "100vh",
     width: "100%",
+    overflowX: "hidden",
     backgroundColor: colors.background,
     backgroundImage:
       "radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.12), transparent 32%), radial-gradient(circle at 82% 8%, rgba(245, 158, 11, 0.16), transparent 28%), linear-gradient(135deg, #f7f9ff 0%, #e8ecff 100%)",
-    padding: "clamp(1.25rem, 6vw, 2.5rem) clamp(1rem, 5vw, 3rem)",
+    padding: "clamp(1rem, 5vw, 2rem) clamp(0.9rem, 4vw, 2.4rem)",
     boxSizing: "border-box",
     fontFamily:
       "'Space Grotesk', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
@@ -33,11 +34,13 @@ export const layoutStyles = {
     margin: "0 auto",
     backgroundColor: colors.board,
     borderRadius: "24px",
-    padding: "clamp(1.1rem, 2.6vw, 2.7rem)",
+    padding: "clamp(0.9rem, 2vw, 2rem)",
     boxShadow: "0 24px 70px rgba(15, 23, 42, 0.14)",
     border: `1px solid rgba(217, 226, 255, 0.9)`,
     backdropFilter: "blur(12px)",
     boxSizing: "border-box",
+    transform: "scale(0.95)",
+    transformOrigin: "top center",
   },
   sectionTitle: {
     fontSize: "0.96rem",
@@ -58,13 +61,13 @@ export const layoutStyles = {
     width: "100%",
     borderRadius: "18px",
     border: `1px solid ${colors.border}`,
-    padding: "0.85rem 1rem",
+    padding: "0.65rem 0.9rem",
     background:
       "linear-gradient(125deg, rgba(37, 99, 235, 0.1), rgba(34, 211, 238, 0.12))",
     display: "flex",
     flexDirection: "column",
-    gap: "0.5rem",
-    marginBottom: "1rem",
+    gap: "0.35rem",
+    marginBottom: "0.75rem",
   },
   statsRow: {
     display: "flex",
@@ -84,10 +87,10 @@ export const layoutStyles = {
     width: "100%",
     borderRadius: "22px",
     border: `1px solid ${colors.border}`,
-    padding: "clamp(1rem, 3vw, 1.6rem)",
+    padding: "clamp(0.85rem, 2.6vw, 1.3rem)",
     backgroundColor: "rgba(255,255,255,0.88)",
     boxShadow: "0 22px 38px rgba(15, 23, 42, 0.1)",
-    marginBottom: "1.5rem",
+    marginBottom: "1rem",
   },
   cardHeader: {
     display: "flex",
@@ -185,11 +188,11 @@ export const progressFillStyle = {
 };
 
 export const summaryStatItemStyle = {
-  flex: "1 1 150px",
+  flex: "1 1 130px",
   display: "flex",
   flexDirection: "column",
   gap: "0.2rem",
-  minWidth: "120px",
+  minWidth: "110px",
 };
 
 export const summaryStatLabelStyle = {
@@ -299,25 +302,25 @@ export const warningCardStyle = {
 };
 
 export const miniBinderContainerStyle = {
-  flex: "0 0 420px",
+  flex: "0 0 240px",
   display: "flex",
   flexDirection: "column",
   gap: "0.5rem",
   alignSelf: "flex-start",
-  maxHeight: "600px",
+  maxHeight: "260px",
   overflow: "auto",
   background: "linear-gradient(160deg, #0b1224, #111c3d)",
   borderRadius: "14px",
-  padding: "1rem 1rem 1.25rem",
-  boxShadow: "inset 0 0 22px rgba(0,0,0,0.45), 0 18px 30px rgba(11,17,34,0.85)",
+  padding: "0.6rem 0.6rem 0.75rem",
+  boxShadow: "inset 0 0 18px rgba(0,0,0,0.38), 0 14px 24px rgba(11,17,34,0.65)",
   border: "1px solid rgba(59,130,246,0.24)",
 };
 
 export const miniBinderGridStyle = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(60px, 1fr))",
-  gap: "6px",
-  maxHeight: "560px",
+  gridTemplateColumns: "repeat(auto-fill, minmax(44px, 1fr))",
+  gap: "3px",
+  maxHeight: "210px",
   overflow: "auto",
   alignItems: "start",
   justifyItems: "center",
@@ -326,8 +329,8 @@ export const miniBinderGridStyle = {
 export const miniBinderCardStyle = {
   width: "100%",
   aspectRatio: "2 / 3",
-  minHeight: "72px",
-  maxHeight: "132px",
+  minHeight: "52px",
+  maxHeight: "86px",
   position: "relative",
   borderRadius: "14px",
   background: "linear-gradient(155deg, #11172d, #1f2c45)",
