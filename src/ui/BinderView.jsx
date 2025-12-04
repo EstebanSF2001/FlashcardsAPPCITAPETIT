@@ -26,6 +26,7 @@ function BinderView({
     handleCreateSubdeck,
     handleOpenCreateCardForDeck,
     handleToggleCardSubdeck,
+    handleQuickCreateDeckFromBinder,
     binderPage,
     studiedToday,
     dueCount,
@@ -84,7 +85,7 @@ function BinderView({
                     onClick={() => {
                         setBinderDeckError("");
                         setBinderDeckMessage("");
-                        setShowBinderCreateDeck(true);
+                        handleQuickCreateDeckFromBinder?.();
                     }}
                 >
                     Crear mazo
