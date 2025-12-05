@@ -844,6 +844,43 @@ function parseBulkMixedQuestions(text) {
     const line = rawLine.trim();
     if (!line) continue;
 
+    // CartaDato: &Titulo& contenido
+    if (line.startsWith("&")) {
+      const parts = line.split("&");
+      if (parts.length >= 3) {
+        const title = parts[1]?.trim();
+        const content = parts.slice(2).join("&").trim();
+        if (title && content) {
+          cards.push({
+            id: `mixed-data-${Date.now()}-${cards.length}`,
+            type: "cartadato",
+            front: title,
+            dataContent: content,
+            back: "",
+            note: "",
+            clozeBack: null,
+            tags: [],
+            coverImage: "",
+            keywords: [],
+            nextReview: new Date().toISOString(),
+            easeFactor: 2.5,
+            intervalDays: 0,
+            repetitions: 0,
+            totalAttempts: 0,
+            totalScoreAccum: 0,
+            bestScore: 0,
+            perfectDays: [],
+            animalId: getRandomAnimalId(),
+            colorProgress: 0,
+            colorProgressToday: 0,
+            colorProgressDate: null,
+            wordStats: {},
+          });
+          continue;
+        }
+      }
+    }
+
     const { main: lineWithoutNote, note } = splitNoteFromText(line);
     if (!lineWithoutNote) continue;
 
@@ -1356,10 +1393,10 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
 
   const [isEditing, setIsEditing] = useState(false);
   const [editFront, setEditFront] = useState(card.front || "");
-  const [editBack, setEditBack] = useState(card.back || getCardBackText(card) || "");
+  const [editBack, setEditBack] = useState(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
   const [editNote, setEditNote] = useState(card.note || "");
   const [editCover, setEditCover] = useState(card.coverImage || "");
-  const [editType, setEditType] = useState(isListCard(card) ? "list" : "written");
+  const [editType, setEditType] = useState(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
   const [editError, setEditError] = useState("");
   const [editMessage, setEditMessage] = useState("");
   const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
@@ -1372,10 +1409,10 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   useEffect(() => {
     setIsEditing(false);
     setEditFront(card.front || "");
-    setEditBack(card.back || getCardBackText(card) || "");
+    setEditBack(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
     setEditNote(card.note || "");
     setEditCover(card.coverImage || "");
-    setEditType(isListCard(card) ? "list" : "written");
+    setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
     setEditError("");
     setEditMessage("");
   }, [card]);
@@ -1412,7 +1449,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
 
   const handleTypeChange = (nextType) => {
     if (nextType === editType) return;
-    const normalizedNext = nextType === "list" ? "list" : "written";
+    const normalizedNext = nextType === "list" ? "list" : nextType === "data" ? "data" : "written";
     if (normalizedNext === "list") {
       const items = (editBack || "")
         .split("/")
@@ -1434,10 +1471,10 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const handleCancelEdit = () => {
     setIsEditing(false);
     setEditFront(card.front || "");
-    setEditBack(card.back || getCardBackText(card) || "");
+    setEditBack(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
     setEditNote(card.note || "");
     setEditCover(card.coverImage || "");
-    setEditType(isListCard(card) ? "list" : "written");
+    setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
     setEditError("");
   };
 
@@ -1445,9 +1482,10 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     const frontText = (editFront || "").trim();
     const backText = (editBack || "").trim();
     const isListType = editType === "list";
+    const isDataType = editType === "data";
 
     if (!frontText || !backText) {
-      setEditError("La pregunta y la respuesta no pueden estar vacías.");
+      setEditError("La pregunta y la respuesta no pueden estar vacias.");
       return;
     }
 
@@ -1729,6 +1767,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                 >
                   <option value="written">Escrita</option>
                   <option value="list">Lista</option>
+                  <option value="data">CartaDato</option>
                 </select>
               </div>
               <div>
@@ -1754,7 +1793,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                   placeholder={
                     editType === "list"
                       ? "Lista separada por / (ej: Item 1 / Item 2 / Item 3)"
-                      : "Respuesta; marca palabras clave con [corchetes]"
+                      : editType === "data"
+                        ? "Contenido de la CartaDato (se mostrara en el popup)"
+                        : "Respuesta; marca palabras clave con [corchetes]"
                   }
                 />
               </div>
@@ -2164,8 +2205,15 @@ export default function App() {
   const [binderCardNote, setBinderCardNote] = useState("");
   const [binderCardType, setBinderCardType] = useState("written");
   const [binderCardError, setBinderCardError] = useState("");
+  const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [mediaRecorder, setMediaRecorder] = useState(null);
+  const [previewAudioUrl, setPreviewAudioUrl] = useState(null);
+  const recorderChunksRef = useRef([]);
   // Filtros de etiqueta para estudio/reto
   const [labelFilters, setLabelFilters] = useState([]);
+  const [dataCardsViewed, setDataCardsViewed] = useState(0);
+  const dataCardIdsViewedThisSession = useRef(new Set());
 
 
 
@@ -3879,6 +3927,29 @@ export default function App() {
     setShowBinderCreateDeck(false);
   };
 
+  const stopBinderRecording = () => {
+    try {
+      if (mediaRecorder) {
+        mediaRecorder.stop();
+        mediaRecorder.stream?.getTracks?.().forEach((t) => t.stop());
+      }
+    } catch (err) {
+      console.error("Error deteniendo grabacion de CartaDato:", err);
+    }
+    setMediaRecorder(null);
+    setIsRecording(false);
+  };
+
+  const resetBinderAudioState = () => {
+    stopBinderRecording();
+    if (previewAudioUrl) {
+      URL.revokeObjectURL(previewAudioUrl);
+    }
+    setPreviewAudioUrl(null);
+    setPendingAudioBlob(null);
+    recorderChunksRef.current = [];
+  };
+
   const handleOpenCreateCardForDeck = (deckId) => {
     const deck = decks.find((d) => d.id === deckId) || activeDeck;
     setBinderCardDeckId(deckId);
@@ -3887,10 +3958,68 @@ export default function App() {
     setBinderCardNote("");
     setBinderCardType(deck?.kind === "list" ? "list" : "written");
     setBinderCardError("");
+    resetBinderAudioState();
     setShowBinderCreateCard(true);
   };
 
-  const handleCreateCardFromBinder = () => {
+  const closeBinderCreateCardModal = () => {
+    resetBinderAudioState();
+    setShowBinderCreateCard(false);
+  };
+
+  const handleToggleNewCardRecording = async () => {
+    if (isRecording) {
+      stopBinderRecording();
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      console.error("MediaDevices no disponible para grabar audio.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recorderChunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e?.data && e.data.size > 0) {
+          recorderChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(recorderChunksRef.current, { type: "audio/webm" });
+        setPendingAudioBlob(blob);
+        const url = URL.createObjectURL(blob);
+        setPreviewAudioUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+      };
+
+      recorder.start();
+      setMediaRecorder(recorder);
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Error al iniciar grabacion de CartaDato:", err);
+      setIsRecording(false);
+      setMediaRecorder(null);
+    }
+  };
+
+  const handleClearNewCardAudio = () => {
+    stopBinderRecording();
+    if (previewAudioUrl) {
+      URL.revokeObjectURL(previewAudioUrl);
+    }
+    setPreviewAudioUrl(null);
+    setPendingAudioBlob(null);
+    recorderChunksRef.current = [];
+  };
+
+  const handleCreateCardFromBinder = async () => {
     const selectedDeckId = binderCardDeckId || activeDeckId;
     const targetDeck = decks.find((d) => d.id === selectedDeckId);
     if (!targetDeck) {
@@ -3908,6 +4037,7 @@ export default function App() {
     const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBack);
     const finalNote = providedNote || inlineNote || "";
     const isListType = binderCardType === "list";
+    const isDataType = binderCardType === "data";
 
     let backText = backWithoutNote;
     let keywords = [];
@@ -3923,20 +4053,39 @@ export default function App() {
         setBinderCardError("Ingresa al menos un ítem separado por / para un mazo de listas.");
         return;
       }
+    } else if (isDataType) {
+      backText = backWithoutNote;
+      keywords = [];
     } else {
       const { cleanDefinition, keywords: extracted } = extractKeywordsFromDefinition(backWithoutNote);
       backText = cleanDefinition;
       keywords = extracted;
     }
 
-    const newCard = createEmptyCard({
-      front,
-      backText,
-      note: finalNote,
-      isList: isListType,
-      listItems,
-      keywords,
-    });
+    const newCard = isDataType
+      ? {
+          ...createEmptyCard({
+            front,
+            backText: "",
+            note: finalNote,
+            isList: false,
+            listItems: [],
+            keywords: [],
+          }),
+          type: "cartadato",
+          dataContent: backText,
+          back: "",
+          listItems: [],
+          keywords: [],
+        }
+      : createEmptyCard({
+          front,
+          backText,
+          note: finalNote,
+          isList: isListType,
+          listItems,
+          keywords,
+        });
 
     setDecks((prev) =>
       prev.map((deck) =>
@@ -3946,6 +4095,17 @@ export default function App() {
     setBinderCardError("");
     setShowBinderCreateCard(false);
     setBinderPreviewCard(newCard);
+
+    if (newCard.type === "cartadato" && pendingAudioBlob && window.cartadatoAudio?.saveAudioForCard) {
+      try {
+        const arrayBuffer = await pendingAudioBlob.arrayBuffer();
+        await window.cartadatoAudio.saveAudioForCard(newCard.id, arrayBuffer);
+      } catch (err) {
+        console.error("Error guardando audio de CartaDato:", err);
+      }
+    }
+
+    resetBinderAudioState();
   };
 
   const handleBinderEditSave = (cardId, payload) => {
@@ -3973,12 +4133,15 @@ export default function App() {
     const requestedType =
       payload?.type === "list"
         ? "list"
-        : payload?.type === "written"
-          ? "written"
-          : isListCard(cardToUpdate)
-            ? "list"
-            : "written";
+        : payload?.type === "data"
+          ? "data"
+          : payload?.type === "written"
+            ? "written"
+            : isListCard(cardToUpdate)
+              ? "list"
+              : "written";
     const willBeList = requestedType === "list";
+    const willBeData = requestedType === "data";
     let updatedBack = backWithoutNote;
     let updatedKeywords = [];
     let updatedListItems = [];
@@ -3989,6 +4152,10 @@ export default function App() {
         .map((item) => item.trim())
         .filter(Boolean);
       updatedBack = updatedListItems.join(" / ");
+    } else if (willBeData) {
+      updatedBack = "";
+      updatedKeywords = [];
+      updatedListItems = [];
     } else {
       const { cleanDefinition, keywords } = extractKeywordsFromDefinition(backWithoutNote);
       updatedBack = cleanDefinition;
@@ -4001,15 +4168,27 @@ export default function App() {
 
         const updatedCards = deck.cards.map((card) =>
           card.id === cardId
-            ? {
-              ...card,
-              front: trimmedFront || card.front,
-              back: updatedBack,
-              note: finalNote,
-              coverImage: updatedCoverImage,
-              keywords: willBeList ? [] : updatedKeywords,
-              listItems: willBeList ? updatedListItems : [],
-            }
+            ? willBeData
+              ? {
+                ...card,
+                type: "cartadato",
+                front: trimmedFront || card.front,
+                dataContent: backWithoutNote,
+                back: "",
+                note: finalNote,
+                coverImage: updatedCoverImage,
+                keywords: [],
+                listItems: [],
+              }
+              : {
+                ...card,
+                front: trimmedFront || card.front,
+                back: updatedBack,
+                note: finalNote,
+                coverImage: updatedCoverImage,
+                keywords: willBeList ? [] : updatedKeywords,
+                listItems: willBeList ? updatedListItems : [],
+              }
             : card
         );
 
@@ -8692,6 +8871,9 @@ export default function App() {
             autoCloseCorrectionPopup={autoCloseCorrectionPopup}
             labelFilters={labelFilters}
             setLabelFilters={setLabelFilters}
+            dataCardsViewed={dataCardsViewed}
+            setDataCardsViewed={setDataCardsViewed}
+            dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
           />
         )}
 
@@ -8781,7 +8963,7 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowBinderCreateCard(false)}
+            onClick={closeBinderCreateCardModal}
           >
             <motion.div
               style={{
@@ -8828,7 +9010,7 @@ export default function App() {
                 <button
                   type="button"
                   style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 0.9rem" }}
-                  onClick={() => setShowBinderCreateCard(false)}
+                  onClick={closeBinderCreateCardModal}
                 >
                   Cerrar
                 </button>
@@ -8862,11 +9044,12 @@ export default function App() {
                     id="binder-card-type"
                     name="binder-card-type"
                     value={binderCardType}
-                    onChange={(e) => setBinderCardType(e.target.value === "list" ? "list" : "written")}
+                    onChange={(e) => setBinderCardType(e.target.value)}
                     style={{ ...selectStyle, width: "100%" }}
                   >
                     <option value="written">Escrita</option>
                     <option value="list">Lista</option>
+                    <option value="data">CartaDato</option>
                   </select>
                 </div>
 
@@ -8898,7 +9081,9 @@ export default function App() {
                     placeholder={
                       binderCardType === "list"
                         ? "Usa / para separar ítems si eliges tipo lista."
-                        : "Marca [palabras clave] para mazos escritos."
+                        : binderCardType === "data"
+                          ? "Escribe el contenido del dato que veras en el popup."
+                          : "Marca [palabras clave] para mazos escritos."
                     }
                   />
                 </div>
@@ -8917,6 +9102,70 @@ export default function App() {
                     placeholder="Contexto extra o aclaraciones"
                   />
                 </div>
+
+                {binderCardType === "data" && (
+                  <div
+                    style={{
+                      marginTop: "0.75rem",
+                      paddingTop: "0.75rem",
+                      borderTop: "1px solid rgba(148,163,184,0.4)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "0.8rem",
+                        marginBottom: "0.4rem",
+                        color: "rgba(148,163,184,1)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Audio opcional para esta CartaDato (se guardara localmente en este equipo)
+                    </div>
+
+                    {previewAudioUrl && (
+                      <audio
+                        controls
+                        src={previewAudioUrl}
+                        style={{ width: "100%", marginBottom: "0.4rem" }}
+                      />
+                    )}
+
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={handleToggleNewCardRecording}
+                        style={{
+                          ...buttonStyles.base,
+                          padding: "0.35rem 0.8rem",
+                          borderRadius: "999px",
+                          background: isRecording ? "#ef4444" : "#22c55e",
+                          color: "white",
+                          fontSize: "0.8rem",
+                        }}
+                      >
+                        {isRecording ? "Detener grabacion" : "Grabar audio"}
+                      </button>
+
+                      {previewAudioUrl && (
+                        <button
+                          type="button"
+                          onClick={handleClearNewCardAudio}
+                          style={{
+                            ...buttonStyles.base,
+                            padding: "0.35rem 0.8rem",
+                            borderRadius: "999px",
+                            background: "transparent",
+                            border: "1px solid rgba(148,163,184,0.6)",
+                            color: "rgba(148,163,184,1)",
+                            fontSize: "0.8rem",
+                          }}
+                        >
+                          Quitar audio
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {binderCardError && (
@@ -8936,7 +9185,7 @@ export default function App() {
                 <button
                   type="button"
                   style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
-                  onClick={() => setShowBinderCreateCard(false)}
+                  onClick={closeBinderCreateCardModal}
                 >
                   Cancelar
                 </button>

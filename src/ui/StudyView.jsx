@@ -5,6 +5,7 @@ import { getModeLabel } from "../config/studyModes";
 import { CARD_LABELS } from "../config/cardLabels";
 import BinderCard from "./BinderCard";
 import GlepReaction from "./GlepReaction";
+import DataCardPopup from "./DataCardPopup";
 
 function StudyView({
     isMobile,
@@ -46,6 +47,9 @@ function StudyView({
     autoCloseCorrectionPopup,
     labelFilters,
     setLabelFilters,
+    dataCardsViewed,
+    setDataCardsViewed,
+    dataCardIdsViewedThisSession,
 }) {
     const childrenArray =
         React.isValidElement(modeContent) && modeContent.props?.children
@@ -98,6 +102,9 @@ function StudyView({
         nachoModeEnabled && nachoAutoGradeResult
             ? ` nacho-card-${nachoAutoGradeResult.grade}`
             : "";
+
+    const isDataCard = currentCard?.type === "cartadato";
+    const dataCardGif = `${assetBase || ""}cartanotagif.gif`;
 
     const cardAnimationClass =
         `study-card-animated${answerFeedback === "correct" ? " card-correct" : ""}` +
@@ -181,7 +188,8 @@ function StudyView({
         gap: "0.5rem",
     };
 
-    const cardClickableStyle = onCheckAnswer
+    const canInteractWithCard = isDataCard || Boolean(onCheckAnswer);
+    const cardClickableStyle = canInteractWithCard
         ? {
             cursor: "pointer",
             transition: "transform 260ms ease, box-shadow 260ms ease",
@@ -189,6 +197,7 @@ function StudyView({
         : {};
 
     const [isCardHover, setIsCardHover] = useState(false);
+    const [isDataCardOpen, setIsDataCardOpen] = useState(false);
     const activeSlotRef = useRef(null);
     const studyCardRef = useRef(null);
     const [isDraggingCard, setIsDraggingCard] = useState(false);
@@ -396,9 +405,26 @@ function StudyView({
 
     const handleCardClick = () => {
         if (isDraggingCard) return;
+        if (isDataCard) {
+            handleOpenDataCard();
+            return;
+        }
         if (onCheckAnswer) {
             onCheckAnswer();
         }
+    };
+
+    const handleOpenDataCard = () => {
+        if (!currentCard) return;
+        setIsDataCardOpen(true);
+        if (dataCardIdsViewedThisSession?.current && !dataCardIdsViewedThisSession.current.has(currentCard.id)) {
+            dataCardIdsViewedThisSession.current.add(currentCard.id);
+            setDataCardsViewed?.((prev) => prev + 1);
+        }
+    };
+
+    const handleCloseDataCard = () => {
+        setIsDataCardOpen(false);
     };
 
     const toggleLabelFilter = (id) => {
@@ -500,109 +526,202 @@ function StudyView({
                     >
                         <div style={layoutStyles.sectionTitle}>Tarjeta actual</div>
                         {currentCard ? (
-                            <div className="study-layout-row" style={studyAreaStyle}>
-                                {answerContent ? (
+                            isDataCard ? (
+                                <div className="study-layout-row" style={studyAreaStyle}>
                                     <div className="study-layout-answer-column" style={notebookStyle}>
-                                        {showSticker && (
-                                            <div style={glepWrapperStyle}>
-                                                <GlepReaction
-                                                    reactionState={reactionState}
-                                                    gifSrc={reactionGifFull}
-                                                    message={reactionMessage}
-                                                    isMobile={isMobile}
-                                                    variant="sticker"
-                                                />
-                                            </div>
-                                        )}
-                                        <div style={answerWrapperStyle}>{answerContentWrapped}</div>
+                                        <div style={glepWrapperStyle}>
+                                            <img
+                                                src={dataCardGif}
+                                                alt="CartaDato"
+                                                style={{
+                                                    width: "100%",
+                                                    maxWidth: "220px",
+                                                    borderRadius: "12px",
+                                                    boxShadow: "0 10px 24px rgba(14,165,233,0.35)",
+                                                    border: "1px solid rgba(14,165,233,0.4)",
+                                                }}
+                                            />
+                                        </div>
+                                        <div style={answerWrapperStyle}>
+                                            <div className="balatro-card-title">{currentCard.front || "CartaDato"}</div>
+                                            <div className="balatro-card-help">Haz click en la carta para ver el dato completo.</div>
+                                            <p style={{ margin: 0, color: colors.muted }}>
+                                                Ahora usan la misma portada y animacion que las cartas normales. Tambien puedes arrastrar para pasar.
+                                            </p>
+                                        </div>
                                     </div>
-                                ) : null}
 
-                                <div className="study-layout-card-column" style={cardColumnStyle}>
-                                    <div
-                                        style={{
-                                            color: colors.muted,
-                                            marginBottom: "0.4rem",
-                                            fontWeight: 600,
-                                        }}
-                                    >
-                                        Tarjeta {currentIndex + 1} / {studyCardsLength}
+                                    <div className="study-layout-card-column" style={cardColumnStyle}>
+                                        <div
+                                            style={{
+                                                color: colors.muted,
+                                                marginBottom: "0.4rem",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            Tarjeta {currentIndex + 1} / {studyCardsLength} (CartaDato)
+                                        </div>
+                                        <motion.div
+                                            key={currentCard?.id ?? `card-${currentIndex}`}
+                                            className={canInteractWithCard ? "study-card-clickable" : undefined}
+                                            role={canInteractWithCard ? "button" : undefined}
+                                            tabIndex={canInteractWithCard ? 0 : undefined}
+                                            onClick={canInteractWithCard ? handleCardClick : undefined}
+                                            onKeyDown={
+                                                canInteractWithCard
+                                                    ? (e) => {
+                                                        if (e.key === "Enter" || e.key === " ") {
+                                                            e.preventDefault();
+                                                            handleCardClick();
+                                                        }
+                                                    }
+                                                    : undefined
+                                            }
+                                            onHoverStart={canInteractWithCard ? () => setIsCardHover(true) : undefined}
+                                            onHoverEnd={canInteractWithCard ? () => setIsCardHover(false) : undefined}
+                                            animate={cardControls}
+                                            variants={cardMotionVariants}
+                                            whileTap={canInteractWithCard ? { scale: 0.97 } : undefined}
+                                            transition={{ type: "spring", stiffness: 200, damping: 22 }}
+                                            ref={studyCardRef}
+                                            drag="x"
+                                            dragConstraints={{ left: 0, right: 0 }}
+                                            dragElastic={0.3}
+                                            dragMomentum
+                                            onDragStart={canInteractWithCard ? handleDragStart : undefined}
+                                            onDragEnd={canInteractWithCard ? handleDragEnd : undefined}
+                                            style={{
+                                                width: isMobile ? "100%" : "300px",
+                                                maxWidth: "320px",
+                                                ...cardClickableStyle,
+                                                x: dragX,
+                                                rotate: dragRotate,
+                                                opacity: dragOpacity,
+                                                position: "relative",
+                                                zIndex: 20,
+                                            }}
+                                        >
+                                            <BinderCard
+                                                key={currentCard?.id ?? `card-${currentIndex}`}
+                                                card={currentCard}
+                                                subdecks={activeDeckSubdecks}
+                                                isMobile={isMobile}
+                                                isCurrent
+                                                variant="study"
+                                                paddingTop={isMobile ? "150%" : "175%"}
+                                                className={cardAnimationClass}
+                                            >
+                                                <div className="balatro-card-title">{currentCard.front || "CartaDato"}</div>
+                                                <div className="balatro-card-help">Pulsa para ver el dato</div>
+                                            </BinderCard>
+                                        </motion.div>
                                     </div>
-                                    {nachoModeEnabled && (
+                                </div>
+                            ) : (
+                                <div className="study-layout-row" style={studyAreaStyle}>
+                                    {answerContent ? (
+                                        <div className="study-layout-answer-column" style={notebookStyle}>
+                                            {showSticker && (
+                                                <div style={glepWrapperStyle}>
+                                                    <GlepReaction
+                                                        reactionState={reactionState}
+                                                        gifSrc={reactionGifFull}
+                                                        message={reactionMessage}
+                                                        isMobile={isMobile}
+                                                        variant="sticker"
+                                                    />
+                                                </div>
+                                            )}
+                                            <div style={answerWrapperStyle}>{answerContentWrapped}</div>
+                                        </div>
+                                    ) : null}
+
+                                    <div className="study-layout-card-column" style={cardColumnStyle}>
+                                        <div
+                                            style={{
+                                                color: colors.muted,
+                                                marginBottom: "0.4rem",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            Tarjeta {currentIndex + 1} / {studyCardsLength}
+                                        </div>
+                                        {nachoModeEnabled && (
                                             <div className="nacho-timer-wrapper">
                                                 <div className="nacho-timer-bar">
                                                     <div
-                                                    className={`nacho-timer-fill${nachoPhase !== "calm" ? ` nacho-fill-${nachoPhase}` : ""}`}
-                                                    style={{
-                                                        width: `${Math.max(
-                                                            0,
-                                                            Math.min(100, (nachoTimeLeft / 60) * 100)
-                                                        )}%`,
-                                                    }}
-                                                />
+                                                        className={`nacho-timer-fill${nachoPhase !== "calm" ? ` nacho-fill-${nachoPhase}` : ""}`}
+                                                        style={{
+                                                            width: `${Math.max(
+                                                                0,
+                                                                Math.min(100, (nachoTimeLeft / 60) * 100)
+                                                            )}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div className="nacho-timer-text">
+                                                    {`${String(Math.floor(nachoTimeLeft / 60)).padStart(2, "0")}:${String(
+                                                        nachoTimeLeft % 60
+                                                    ).padStart(2, "0")}`}
+                                                </div>
                                             </div>
-                                            <div className="nacho-timer-text">
-                                                {`${String(Math.floor(nachoTimeLeft / 60)).padStart(2, "0")}:${String(
-                                                    nachoTimeLeft % 60
-                                                ).padStart(2, "0")}`}
-                                            </div>
-                                        </div>
-                                    )}
-                                    <motion.div
-                                        key={currentCard?.id ?? `card-${currentIndex}`}
-                                        className={onCheckAnswer ? "study-card-clickable" : undefined}
-                                        role={onCheckAnswer ? "button" : undefined}
-                                        tabIndex={onCheckAnswer ? 0 : undefined}
-                                        onClick={onCheckAnswer ? handleCardClick : undefined}
-                                        onKeyDown={
-                                            onCheckAnswer
-                                                ? (e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        handleCardClick();
-                                                    }
-                                                }
-                                                : undefined
-                                        }
-                                        onHoverStart={onCheckAnswer ? () => setIsCardHover(true) : undefined}
-                                        onHoverEnd={onCheckAnswer ? () => setIsCardHover(false) : undefined}
-                                        animate={cardControls}
-                                        variants={cardMotionVariants}
-                                        whileTap={onCheckAnswer ? { scale: 0.97 } : undefined}
-                                        transition={{ type: "spring", stiffness: 200, damping: 22 }}
-                                        ref={studyCardRef}
-                                        drag="x"
-                                        dragConstraints={{ left: 0, right: 0 }}
-                                        dragElastic={0.3}
-                                        dragMomentum
-                                        onDragStart={onCheckAnswer ? handleDragStart : undefined}
-                                        onDragEnd={onCheckAnswer ? handleDragEnd : undefined}
-                                        style={{
-                                            width: isMobile ? "100%" : "300px",
-                                            maxWidth: "320px",
-                                            ...cardClickableStyle,
-                                            x: dragX,
-                                            rotate: dragRotate,
-                                            opacity: dragOpacity,
-                                            position: "relative",
-                                            zIndex: 20,
-                                        }}
-                                    >
-                                        <BinderCard
+                                        )}
+                                        <motion.div
                                             key={currentCard?.id ?? `card-${currentIndex}`}
-                                            card={currentCard}
-                                            subdecks={activeDeckSubdecks}
-                                            isMobile={isMobile}
-                                            isCurrent
-                                            variant="study"
-                                            paddingTop={isMobile ? "150%" : "175%"}
-                                            className={cardAnimationClass}
+                                            className={canInteractWithCard ? "study-card-clickable" : undefined}
+                                            role={canInteractWithCard ? "button" : undefined}
+                                            tabIndex={canInteractWithCard ? 0 : undefined}
+                                            onClick={canInteractWithCard ? handleCardClick : undefined}
+                                            onKeyDown={
+                                                canInteractWithCard
+                                                    ? (e) => {
+                                                        if (e.key === "Enter" || e.key === " ") {
+                                                            e.preventDefault();
+                                                            handleCardClick();
+                                                        }
+                                                    }
+                                                    : undefined
+                                            }
+                                            onHoverStart={canInteractWithCard ? () => setIsCardHover(true) : undefined}
+                                            onHoverEnd={canInteractWithCard ? () => setIsCardHover(false) : undefined}
+                                            animate={cardControls}
+                                            variants={cardMotionVariants}
+                                            whileTap={canInteractWithCard ? { scale: 0.97 } : undefined}
+                                            transition={{ type: "spring", stiffness: 200, damping: 22 }}
+                                            ref={studyCardRef}
+                                            drag="x"
+                                            dragConstraints={{ left: 0, right: 0 }}
+                                            dragElastic={0.3}
+                                            dragMomentum
+                                            onDragStart={canInteractWithCard ? handleDragStart : undefined}
+                                            onDragEnd={canInteractWithCard ? handleDragEnd : undefined}
+                                            style={{
+                                                width: isMobile ? "100%" : "300px",
+                                                maxWidth: "320px",
+                                                ...cardClickableStyle,
+                                                x: dragX,
+                                                rotate: dragRotate,
+                                                opacity: dragOpacity,
+                                                position: "relative",
+                                                zIndex: 20,
+                                            }}
                                         >
-                                            {visualContentWithTextClasses}
-                                        </BinderCard>
-                                    </motion.div>
+                                            <BinderCard
+                                                key={currentCard?.id ?? `card-${currentIndex}`}
+                                                card={currentCard}
+                                                subdecks={activeDeckSubdecks}
+                                                isMobile={isMobile}
+                                                isCurrent
+                                                variant="study"
+                                                paddingTop={isMobile ? "150%" : "175%"}
+                                                className={cardAnimationClass}
+                                            >
+                                                {visualContentWithTextClasses}
+                                            </BinderCard>
+                                        </motion.div>
+                                    </div>
                                 </div>
-                            </div>
+                            )
                         ) : (
                             <p style={{ color: colors.muted }}>
                                 No hay tarjetas en este mazo. Importa nuevas tarjetas o elige otro mazo.
@@ -767,6 +886,10 @@ function StudyView({
                             <div style={summaryStatItemStyle}>
                                 <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
                                 <span style={summaryStatValueStyle}>{totalCards}</span>
+                            </div>
+                            <div style={summaryStatItemStyle}>
+                                <span style={summaryStatLabelStyle}>CartasDato vistas</span>
+                                <span style={summaryStatValueStyle}>{dataCardsViewed ?? 0}</span>
                             </div>
                             <div style={summaryStatItemStyle}>
                                 <span style={summaryStatLabelStyle}>Modo seleccionado</span>
@@ -1018,6 +1141,14 @@ function StudyView({
                     </section>
                 </div>
             </div>
+
+            <DataCardPopup
+                isOpen={isDataCardOpen}
+                title={currentCard?.front}
+                content={currentCard?.dataContent}
+                onClose={handleCloseDataCard}
+                card={currentCard}
+            />
         </>
     );
 }

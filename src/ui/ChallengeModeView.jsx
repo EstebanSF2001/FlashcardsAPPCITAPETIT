@@ -65,6 +65,7 @@ function buildChallengeCardPool(decks, selectedLabelTypes) {
     if (!deck) return;
     const cards = Array.isArray(deck.cards) ? deck.cards : [];
     cards.forEach((card) => {
+      if (card?.type === "cartadato") return;
       if (!card || seen.has(card.id)) return;
       if (selected.size > 0) {
         const label = card.labelType || "none";
