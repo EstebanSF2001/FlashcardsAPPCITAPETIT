@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, memo } from "react";
+import React, { useEffect, useMemo, useState, memo, useCallback } from "react";
 import {
     colors,
     layoutStyles,
@@ -7,6 +7,7 @@ import {
 import { chunkCards } from "../utils/cardUtils";
 import { getModeLabel } from "../config/studyModes";
 import BinderCard from "./BinderCard";
+import { getLabelConfig, CARD_LABELS } from "../config/cardLabels";
 
 const binderTabColors = [
     "#60a5fa",
@@ -17,6 +18,67 @@ const binderTabColors = [
     "#38bdf8",
     "#fb923c",
 ];
+
+const BinderGrid = memo(function BinderGrid({
+    pageCards,
+    subdecks,
+    isMobile,
+    currentCard,
+    assignSubdeckId,
+    draggedCardId,
+    handleCardDragStart,
+    handleCardDragEnd,
+    handleCardClick,
+    bulkLabelMode,
+    bulkLabelType,
+    bulkLabelSelection,
+    handleToggleBulkLabelSelection,
+}) {
+    return (
+        <div
+            style={{
+                display: "grid",
+                gridTemplateColumns: isMobile
+                    ? "repeat(3, minmax(0, 1fr))"
+                    : "repeat(auto-fill, minmax(120px, 1fr))",
+                gap: isMobile ? "0.6rem" : "0.75rem",
+            }}
+        >
+            {pageCards.map((card) => {
+                const isCurrentCard = currentCard && card.id === currentCard.id;
+                const isBulkTagging = bulkLabelMode && !!bulkLabelType;
+                const isAssigning = !isBulkTagging && !!assignSubdeckId;
+                const isSelected =
+                    isAssigning && card.subdeckId === assignSubdeckId;
+                const isBulkSelected = bulkLabelSelection.includes(card.id);
+
+                return (
+                    <BinderCard
+                        key={card.id}
+                        card={card}
+                        subdecks={subdecks}
+                        isMobile={isMobile}
+                        isCurrent={isCurrentCard}
+                        selectionMode={isAssigning}
+                        selectedForSubdeck={isSelected}
+                        draggable
+                        isDragging={draggedCardId === card.id}
+                        bulkTagMode={isBulkTagging}
+                        bulkSelected={isBulkSelected}
+                        onToggleBulkSelect={() => handleToggleBulkLabelSelection(card.id)}
+                        onDragStart={(e) => handleCardDragStart(card.id, e)}
+                        onDragEnd={handleCardDragEnd}
+                        onClick={() =>
+                            isBulkTagging
+                                ? handleToggleBulkLabelSelection(card.id)
+                                : handleCardClick(card, isAssigning, assignSubdeckId, subdecks)
+                        }
+                    />
+                );
+            })}
+        </div>
+    );
+});
 
 function BinderView({
     activeDeck,
@@ -48,12 +110,16 @@ function BinderView({
     setBinderDeckError,
     setBinderDeckMessage,
     setShowBinderCreateDeck,
+    onBulkLabelCards,
 }) {
     const cards = activeDeck ? activeDeck.cards : [];
     const subdecks = activeDeck?.subdecks || [];
     const [newSubdeckName, setNewSubdeckName] = useState("");
     const [newSubdeckColor, setNewSubdeckColor] = useState(binderTabColors[0]);
     const [assignSubdeckId, setAssignSubdeckId] = useState("");
+    const [bulkLabelMode, setBulkLabelMode] = useState(false);
+    const [bulkLabelType, setBulkLabelType] = useState("");
+    const [bulkLabelSelection, setBulkLabelSelection] = useState([]);
     // DRAG: control de arrastre de cartas
     const [dragHoverDeckId, setDragHoverDeckId] = useState("");
     const [hoveringTrash, setHoveringTrash] = useState(false);
@@ -63,6 +129,18 @@ function BinderView({
     const binderPages = useMemo(() => chunkCards(cards, 60), [cards]);
     const pageIndex = Math.min(binderPage, Math.max(binderPages.length - 1, 0));
     const pageCards = binderPages[pageIndex] || [];
+    const availableLabelTypes = useMemo(() => {
+        const set = new Set(CARD_LABELS.map((l) => l.id)); // incluir etiquetas conocidas aunque no estén en cartas
+        (decks || []).forEach((deck) => {
+            const cardsInDeck = Array.isArray(deck.cards) ? deck.cards : [];
+            cardsInDeck.forEach((card) => {
+                if (card?.labelType) {
+                    set.add(card.labelType);
+                }
+            });
+        });
+        return Array.from(set).sort();
+    }, [decks]);
 
     useEffect(() => {
         const nextColor = binderTabColors[subdecks.length % binderTabColors.length] || binderTabColors[0];
@@ -146,6 +224,56 @@ function BinderView({
     const handleDeckDragEnd = () => {
         setDraggedDeckId("");
         setDeckDropHoverId("");
+    };
+
+    const handleBinderCardClick = useCallback(
+        (card, isAssigning, subdeckId, deckSubdecks) => {
+            if (!card) return;
+            if (isAssigning) {
+                handleToggleCardSubdeck?.(card.id, subdeckId);
+            } else {
+                openBinderPreview({ ...card, deckSubdecks });
+            }
+        },
+        [handleToggleCardSubdeck, openBinderPreview]
+    );
+
+    // === Etiquetado masivo de cartas ===
+    const handleStartBulkLabelMode = () => {
+        if (!activeDeck) return;
+        // al entrar, desactivamos asignación de submazo para no mezclar modos
+        setAssignSubdeckId("");
+        const firstLabel = bulkLabelType || availableLabelTypes[0] || "";
+        setBulkLabelMode(true);
+        setBulkLabelType(firstLabel);
+        setBulkLabelSelection([]);
+    };
+
+    const handleCancelBulkLabelMode = () => {
+        setBulkLabelMode(false);
+        setBulkLabelType("");
+        setBulkLabelSelection([]);
+    };
+
+    const handleToggleBulkLabelSelection = useCallback((cardId) => {
+        setBulkLabelSelection((prev) =>
+            prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]
+        );
+    }, []);
+
+    const handleApplyBulkLabel = () => {
+        if (!bulkLabelMode || !bulkLabelType || bulkLabelSelection.length === 0) {
+            setBulkLabelMode(false);
+            setBulkLabelType("");
+            setBulkLabelSelection([]);
+            return;
+        }
+
+        onBulkLabelCards?.(activeDeck.id, bulkLabelSelection, bulkLabelType);
+
+        setBulkLabelMode(false);
+        setBulkLabelType("");
+        setBulkLabelSelection([]);
     };
 
     // TRASH: confirma y borra carta al soltar sobre el basurero
@@ -520,43 +648,98 @@ function BinderView({
                                 position: "relative",
                             }}
                         >
+                            {/* Controles de etiquetado masivo */}
                             <div
                                 style={{
-                                    display: "grid",
-                                    gridTemplateColumns: isMobile
-                                        ? "repeat(3, minmax(0, 1fr))"
-                                        : "repeat(auto-fill, minmax(120px, 1fr))",
-                                    gap: isMobile ? "0.6rem" : "0.75rem",
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "0.5rem",
+                                    alignItems: "center",
+                                    marginBottom: "0.6rem",
                                 }}
                             >
-                                {pageCards.map((card) => {
-                                    const isCurrentCard =
-                                        currentCard && card.id === currentCard.id;
-                                    const isAssigning = !!assignSubdeckId;
-                                    const isSelected = isAssigning && card.subdeckId === assignSubdeckId;
+                                <button
+                                    type="button"
+                                    onClick={bulkLabelMode ? handleCancelBulkLabelMode : handleStartBulkLabelMode}
+                                    style={{
+                                        ...buttonStyles.base,
+                                        ...(bulkLabelMode ? buttonStyles.secondary : buttonStyles.primary),
+                                        padding: "0.45rem 0.9rem",
+                                    }}
+                                >
+                                    {bulkLabelMode ? "Salir de etiquetado" : "Etiquetar"}
+                                </button>
 
-                                    return (
-                                        <BinderCard
-                                            key={card.id}
-                                            card={card}
-                                            subdecks={subdecks}
-                                            isMobile={isMobile}
-                                            isCurrent={isCurrentCard}
-                                            selectionMode={isAssigning}
-                                            selectedForSubdeck={isSelected}
-                                            draggable
-                                            isDragging={draggedCardId === card.id}
-                                            // DRAG: iniciar / terminar arrastre
-                                            onDragStart={(e) => handleCardDragStart(card.id, e)}
-                                            onDragEnd={handleCardDragEnd}
-                                            onClick={() =>
-                                                isAssigning
-                                                    ? handleToggleCardSubdeck?.(card.id, assignSubdeckId)
-                                                    : openBinderPreview({ ...card, deckSubdecks: subdecks })
-                                            }
-                                        />
-                                    );
-                                })}
+                                {bulkLabelMode && (
+                                    <>
+                                        <span style={{ fontSize: "0.85rem", color: colors.muted }}>
+                                            Etiqueta a aplicar:
+                                        </span>
+                                        <select
+                                            value={bulkLabelType}
+                                            onChange={(e) => setBulkLabelType(e.target.value)}
+                                            style={{
+                                                padding: "0.4rem 0.6rem",
+                                                borderRadius: "10px",
+                                                border: `1px solid ${colors.border}`,
+                                                minWidth: "160px",
+                                                fontSize: "0.85rem",
+                                            }}
+                                        >
+                                            {availableLabelTypes.map((labelType) => {
+                                                const cfg = getLabelConfig(labelType);
+                                                const label =
+                                                    (cfg && (cfg.shortLabel || cfg.label)) || labelType;
+                                                return (
+                                                    <option key={labelType} value={labelType}>
+                                                        {label}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+
+                                        <button
+                                            type="button"
+                                            onClick={handleApplyBulkLabel}
+                                            disabled={!bulkLabelType || bulkLabelSelection.length === 0}
+                                            style={{
+                                                ...buttonStyles.base,
+                                                ...buttonStyles.primary,
+                                                padding: "0.45rem 0.9rem",
+                                                opacity:
+                                                    !bulkLabelType || bulkLabelSelection.length === 0 ? 0.5 : 1,
+                                                cursor:
+                                                    !bulkLabelType || bulkLabelSelection.length === 0
+                                                        ? "not-allowed"
+                                                        : "pointer",
+                                            }}
+                                        >
+                                            Aplicar a {bulkLabelSelection.length || 0} cartas
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+
+                            <div
+                                style={{
+                                    position: "relative",
+                                }}
+                            >
+                                <BinderGrid
+                                    pageCards={pageCards}
+                                    subdecks={subdecks}
+                                    isMobile={isMobile}
+                                    currentCard={currentCard}
+                                    assignSubdeckId={assignSubdeckId}
+                                    draggedCardId={draggedCardId}
+                                    handleCardDragStart={handleCardDragStart}
+                                    handleCardDragEnd={handleCardDragEnd}
+                                    handleCardClick={handleBinderCardClick}
+                                    bulkLabelMode={bulkLabelMode}
+                                    bulkLabelType={bulkLabelType}
+                                    bulkLabelSelection={bulkLabelSelection}
+                                    handleToggleBulkLabelSelection={handleToggleBulkLabelSelection}
+                                />
 
                                 <button
                                     type="button"

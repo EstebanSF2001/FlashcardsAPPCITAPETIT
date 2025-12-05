@@ -24,6 +24,9 @@ function BinderCard({
     isDragging = false,
     onDragStart,
     onDragEnd,
+    bulkTagMode = false,
+    bulkSelected = false,
+    onToggleBulkSelect,
 }) {
     if (!card) return null;
 
@@ -56,6 +59,7 @@ function BinderCard({
         ? (isMobile ? "140px" : "200px")
         : (isMobile ? "70px" : "80px");
     const isInteractive = typeof onClick === "function";
+    const enableHoverAnim = isInteractive && !isMobile && !selectionMode && !bulkTagMode;
 
     const handleKeyDown = (e) => {
         if (!isInteractive) return;
@@ -101,8 +105,12 @@ function BinderCard({
                     opacity: isDragging ? 0.7 : 1, // DRAG: ghost cuando se arrastra
                     transform: isDragging ? "scale(0.98)" : undefined,
                 }}
-                whileHover={isInteractive ? { y: -4, scale: 1.02 } : undefined}
-                transition={{ type: "spring", stiffness: 220, damping: 18 }}
+                whileHover={enableHoverAnim ? { y: -4, scale: 1.02 } : undefined}
+                transition={
+                    enableHoverAnim
+                        ? { duration: 0.12, ease: "easeOut" }
+                        : undefined
+                }
                 onClick={onClick}
                 draggable={draggable}
                 onDragStart={(e) => {
@@ -117,13 +125,37 @@ function BinderCard({
                 }}
                 role={isInteractive ? "button" : undefined}
                 tabIndex={isInteractive ? 0 : undefined}
-                onKeyDown={handleKeyDown}
-                className={className}
-            >
+            onKeyDown={handleKeyDown}
+            className={className}
+        >
+            {/* Checkbox de etiquetado masivo */}
+            {bulkTagMode && (
                 <div
-                        style={{
-                            position: "absolute",
-                            inset: "6px",
+                    style={{
+                        position: "absolute",
+                        top: 6,
+                        left: 6,
+                        zIndex: 20,
+                        background: "rgba(15,23,42,0.85)",
+                        borderRadius: "999px",
+                        padding: "2px 5px",
+                        boxShadow: "0 4px 10px rgba(0,0,0,0.35)",
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <input
+                        type="checkbox"
+                        checked={bulkSelected}
+                        onChange={() => onToggleBulkSelect?.(card.id)}
+                        style={{ width: 14, height: 14, cursor: "pointer" }}
+                    />
+                </div>
+            )}
+
+            <div
+                    style={{
+                        position: "absolute",
+                        inset: "6px",
                             borderRadius: "14px",
                             background:
                                 "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
@@ -366,4 +398,40 @@ function BinderCard({
         </div>
     );
 }
-export default memo(BinderCard);
+
+function areBinderCardPropsEqual(prev, next) {
+    const prevCard = prev.card || {};
+    const nextCard = next.card || {};
+    if (
+        prevCard.id !== nextCard.id ||
+        prevCard.front !== nextCard.front ||
+        prevCard.coverImage !== nextCard.coverImage ||
+        prevCard.colorProgress !== nextCard.colorProgress ||
+        (prevCard.perfectDays || []).length !== (nextCard.perfectDays || []).length ||
+        prevCard.bestScore !== nextCard.bestScore ||
+        prevCard.labelType !== nextCard.labelType ||
+        prevCard.subdeckId !== nextCard.subdeckId
+    ) {
+        return false;
+    }
+
+    if (
+        prev.isMobile !== next.isMobile ||
+        prev.isCurrent !== next.isCurrent ||
+        prev.selectionMode !== next.selectionMode ||
+        prev.selectedForSubdeck !== next.selectedForSubdeck ||
+        prev.isDragging !== next.isDragging ||
+        prev.showTitle !== next.showTitle ||
+        prev.showStats !== next.showStats ||
+        prev.variant !== next.variant ||
+        prev.paddingTop !== next.paddingTop ||
+        prev.minHeight !== next.minHeight ||
+        prev.bulkTagMode !== next.bulkTagMode ||
+        prev.bulkSelected !== next.bulkSelected
+    ) {
+        return false;
+    }
+    return true;
+}
+
+export default memo(BinderCard, areBinderCardPropsEqual);

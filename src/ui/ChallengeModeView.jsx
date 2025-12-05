@@ -16,6 +16,7 @@ import { computeAnswerSimilarity, computeKeywordScore } from "../utils/textUtils
 import { getCardBackText } from "../utils/cardUtils";
 import { mapScoreToRecommendation } from "../utils/sm2";
 import shuffle from "../utils/shuffle";
+import { getLabelConfig } from "../config/cardLabels";
 
 const SLOT_COUNT = 5;
 const CARD_BACK_PATHS = ["/fondo/Cartaazul.png", "/fondo/cartaroja.png"];
@@ -53,21 +54,31 @@ const challengeCardsRowStyle = {
   padding: "1.5rem 2rem 2.5rem",
 };
 
-// Genera el pool de cartas del modo Reto a partir de los mazos seleccionados.
+// Genera el pool de cartas del modo Reto filtrando por tipos de etiqueta.
 // Se reutiliza el mismo set de cartas que los otros modos y se evita duplicar ids.
-function buildChallengeCardPool(decks, selectedIds) {
-  const selected = new Set(selectedIds || []);
+function buildChallengeCardPool(decks, selectedLabelTypes) {
+  const selected = new Set(selectedLabelTypes || []);
   const pool = [];
   const seen = new Set();
 
   (decks || []).forEach((deck) => {
     if (!deck) return;
-    if (selected.size > 0 && !selected.has(deck.id)) return;
     const cards = Array.isArray(deck.cards) ? deck.cards : [];
     cards.forEach((card) => {
       if (!card || seen.has(card.id)) return;
+      if (selected.size > 0) {
+        const label = card.labelType || "none";
+        if (!selected.has(label)) return;
+      }
       seen.add(card.id);
-      pool.push(card);
+      pool.push({
+        ...card,
+        // Metadata precalculada para evitar recomputar en cada respuesta.
+        challengeMeta: {
+          backText: getCardBackText(card),
+          hasKeywords: Array.isArray(card.keywords) && card.keywords.length > 0,
+        },
+      });
     });
   });
 
@@ -75,10 +86,9 @@ function buildChallengeCardPool(decks, selectedIds) {
 }
 
 function drawFromPool(pool, count) {
-  const shuffled = shuffle([...pool]);
   return {
-    selected: shuffled.slice(0, count),
-    remaining: shuffled.slice(count),
+    selected: pool.slice(0, count),
+    remaining: pool.slice(count),
   };
 }
 
@@ -91,9 +101,7 @@ export default function ChallengeModeView({
   assetBase = "/",
   onRegisterAnswer,
 }) {
-  const [selectedDeckIds, setSelectedDeckIds] = useState(() =>
-    (decks || []).map((deck) => deck.id)
-  );
+  const [selectedLabelTypes, setSelectedLabelTypes] = useState([]);
   const [slots, setSlots] = useState(() => []);
   const [availablePool, setAvailablePool] = useState([]);
   const poolRef = useRef([]);
@@ -103,6 +111,30 @@ export default function ChallengeModeView({
   const [collectedCount, setCollectedCount] = useState(0);
   const [isResolving, setIsResolving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+
+  const availableLabelTypes = useMemo(() => {
+    const set = new Set();
+    (decks || []).forEach((deck) => {
+      const cards = Array.isArray(deck?.cards) ? deck.cards : [];
+      cards.forEach((card) => {
+        if (card?.labelType) {
+          set.add(card.labelType);
+        }
+      });
+    });
+    return Array.from(set).sort();
+  }, [decks]);
+
+  useEffect(() => {
+    setSelectedLabelTypes((prev) => {
+      if (!prev || prev.length === 0) {
+        return availableLabelTypes;
+      }
+      const valid = prev.filter((type) => availableLabelTypes.includes(type));
+      const missing = availableLabelTypes.filter((type) => !valid.includes(type));
+      return [...valid, ...missing];
+    });
+  }, [availableLabelTypes]);
 
   const assetPrefix = useMemo(() => {
     if (!assetBase) return "";
@@ -127,9 +159,9 @@ export default function ChallengeModeView({
     return backImages[idx];
   }, [backImages]);
 
-  // Reparte 7 cartas boca abajo al entrar o al modificar el filtro de mazos.
+  // Reparte las cartas boca abajo al entrar o al modificar el filtro de etiquetas.
   const rebuildSlots = useCallback(() => {
-    const pool = buildChallengeCardPool(decks, selectedDeckIds);
+    const pool = buildChallengeCardPool(decks, selectedLabelTypes);
     const { selected, remaining } = drawFromPool(pool, SLOT_COUNT);
     const initialSlots = Array.from({ length: SLOT_COUNT }).map((_, idx) => ({
       id: `slot-${idx}`,
@@ -154,17 +186,7 @@ export default function ChallengeModeView({
         ? "No quedan cartas disponibles con los filtros actuales."
         : ""
     );
-  }, [decks, selectedDeckIds, getRandomBack]);
-
-  useEffect(() => {
-    setSelectedDeckIds((prev) => {
-      const deckIds = (decks || []).map((deck) => deck.id);
-      if (prev.length === 0) return deckIds;
-      const valid = prev.filter((id) => deckIds.includes(id));
-      const missing = deckIds.filter((id) => !valid.includes(id));
-      return [...valid, ...missing];
-    });
-  }, [decks]);
+  }, [decks, selectedLabelTypes, getRandomBack]);
 
   useEffect(() => {
     rebuildSlots();
@@ -223,28 +245,31 @@ export default function ChallengeModeView({
   const canAnswer =
     !!activeCard && !isResolving && userAnswer.trim().length > 0;
 
-  const handleSlotClick = (slotIndex) => {
-    if (isResolving) return;
-    setSlots((prev) =>
-      prev.map((slot, idx) => {
-        if (!slot.card) return slot;
-        if (idx === slotIndex) {
-          return { ...slot, isFlipped: true, status: "idle" };
-        }
-        return { ...slot, isFlipped: false, status: "idle" };
-      })
-    );
-    const clicked = slots[slotIndex];
-    if (!clicked || !clicked.card) return;
-    setActiveSlotId(clicked.id);
-    setActiveSlotIndex(slotIndex);
-    setUserAnswer("");
-    setStatusMessage("");
-  };
+  const handleSlotClick = useCallback(
+    (slotIndex) => {
+      if (isResolving) return;
+      setSlots((prev) =>
+        prev.map((slot, idx) => {
+          if (!slot.card) return slot;
+          if (idx === slotIndex) {
+            return { ...slot, isFlipped: true, status: "idle" };
+          }
+          return { ...slot, isFlipped: false, status: "idle" };
+        })
+      );
+      const clicked = slots[slotIndex];
+      if (!clicked || !clicked.card) return;
+      setActiveSlotId(clicked.id);
+      setActiveSlotIndex(slotIndex);
+      setUserAnswer("");
+      setStatusMessage("");
+    },
+    [isResolving, slots]
+  );
 
-  const handleDeckSelection = (e) => {
+  const handleLabelSelection = (e) => {
     const values = Array.from(e.target.selectedOptions).map((opt) => opt.value);
-    setSelectedDeckIds(values);
+    setSelectedLabelTypes(values);
   };
 
   // Reutiliza la misma lógica de evaluación del modo estudio (similitud y keywords/listas).
@@ -268,8 +293,12 @@ export default function ChallengeModeView({
     }
 
     const trimmed = (answerText || "").trim();
+    const backText =
+      card.challengeMeta?.backText != null
+        ? card.challengeMeta.backText
+        : getCardBackText(card);
     const similarity = computeAnswerSimilarity(
-      getCardBackText(card),
+      backText,
       trimmed.length > 0 ? trimmed : ""
     );
 
@@ -304,45 +333,57 @@ export default function ChallengeModeView({
     };
   }, []);
 
-  const handleSubmitAnswer = (e) => {
-    e.preventDefault();
-    if (isResolving) return;
-    if (activeSlotIndex == null) {
-      setStatusMessage("Primero da vuelta una carta para responder.");
-      return;
-    }
-    const currentActiveSlot = slots[activeSlotIndex];
-    const activeCardForCheck = currentActiveSlot?.card;
-    if (!activeCardForCheck) {
-      setStatusMessage("No hay carta activa en el modo Reto.");
-      return;
-    }
-    const trimmed = (userAnswer || "").trim();
-    onRegisterAnswer?.(activeCardForCheck, trimmed);
-    const result = evaluateAnswer(activeCardForCheck, trimmed);
-    const isSuccess = result.quality >= SUCCESS_QUALITY;
-
-    setIsResolving(true);
-    setSlots((prev) =>
-      prev.map((slot, idx) =>
-        idx === activeSlotIndex
-          ? { ...slot, status: isSuccess ? "collecting" : "fading", isFlipped: false }
-          : { ...slot, isFlipped: false }
-      )
-    );
-
-    setTimeout(() => {
-      if (isSuccess) {
-        setCollectedCount((prev) => prev + 1);
+  const handleSubmitAnswer = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (isResolving) return;
+      if (activeSlotIndex == null) {
+        setStatusMessage("Primero da vuelta una carta para responder.");
+        return;
       }
-      replaceSlotCardByIndex(activeSlotIndex);
-      setActiveSlotId(null);
-      setActiveSlotIndex(null);
-      setIsResolving(false);
-    }, RESULT_ANIMATION_MS);
+      const currentActiveSlot = slots[activeSlotIndex];
+      const activeCardForCheck = currentActiveSlot?.card;
+      if (!activeCardForCheck) {
+        setStatusMessage("No hay carta activa en el modo Reto.");
+        return;
+      }
+      const trimmed = (userAnswer || "").trim();
+      onRegisterAnswer?.(activeCardForCheck, trimmed);
+      const result = evaluateAnswer(activeCardForCheck, trimmed);
+      const isSuccess = result.quality >= SUCCESS_QUALITY;
 
-    setUserAnswer("");
-  };
+      setIsResolving(true);
+      setSlots((prev) =>
+        prev.map((slot, idx) =>
+          idx === activeSlotIndex
+            ? { ...slot, status: isSuccess ? "collecting" : "fading", isFlipped: false }
+            : { ...slot, isFlipped: false }
+        )
+      );
+
+      setTimeout(() => {
+        if (isSuccess) {
+          setCollectedCount((prev) => prev + 1);
+        }
+        replaceSlotCardByIndex(activeSlotIndex);
+        setActiveSlotId(null);
+        setActiveSlotIndex(null);
+        setIsResolving(false);
+      }, RESULT_ANIMATION_MS);
+
+      setUserAnswer("");
+    },
+    [
+      activeSlotIndex,
+      evaluateAnswer,
+      isResolving,
+      onRegisterAnswer,
+      replaceSlotCardByIndex,
+      setCollectedCount,
+      slots,
+      userAnswer,
+    ]
+  );
 
   const hasCardsInSlots = useMemo(
     () => slots.some((slot) => slot.card),
@@ -467,22 +508,27 @@ export default function ChallengeModeView({
               }}
             >
               <Layers3 size={16} />
-              Mazos activos
+              Etiquetas activas
             </div>
             <select
               multiple
-              value={selectedDeckIds}
-              onChange={handleDeckSelection}
+              value={selectedLabelTypes}
+              onChange={handleLabelSelection}
               style={{ ...selectStyle, minHeight: "140px", width: "100%" }}
             >
-              {decks.map((deck) => (
-                <option key={deck.id} value={deck.id}>
-                  {deck.name}
-                </option>
-              ))}
+              {availableLabelTypes.map((labelType) => {
+                const config = getLabelConfig(labelType);
+                const display =
+                  (config && (config.label || config.shortLabel)) || labelType;
+                return (
+                  <option key={labelType} value={labelType}>
+                    {display}
+                  </option>
+                );
+              })}
             </select>
             <div style={{ marginTop: "0.35rem", fontSize: "0.85rem", color: colors.textLight }}>
-              Selecciona qué mazos participan. Cambiar los filtros reinicia las 7 cartas.
+              Selecciona qué etiquetas participan. Cambiar los filtros reinicia las cartas.
             </div>
           </div>
 
@@ -537,7 +583,7 @@ export default function ChallengeModeView({
             <div style={{ fontSize: "0.9rem", color: colors.textLight }}>
               {activeCard
                 ? "Carta lista. Responde sin autoevaluación manual: el modo decide si aciertas."
-                : "Haz click en una de las 7 cartas boca abajo para jugarla."}
+                : `Haz click en una de las ${SLOT_COUNT} cartas boca abajo para jugarla.`}
             </div>
           </form>
         </div>
@@ -688,13 +734,13 @@ export default function ChallengeModeView({
                 }}
                 animate={
                   isCollecting
-                    ? { x: 180, y: -140, scale: 0.6, opacity: 0 }
+                    ? { x: 140, y: -90, scale: 0.7, opacity: 0 }
                     : isFading
-                      ? { opacity: 0, y: 20, scale: 0.94 }
+                      ? { opacity: 0, y: 16, scale: 0.95 }
                       : { rotateY: slot.isFlipped ? 180 : 0, scale: isActive ? 1.02 : 1, opacity: 1 }
                 }
                 transition={{
-                  duration: isCollecting || isFading ? 0.55 : 0.6,
+                  duration: isCollecting || isFading ? 0.48 : 0.52,
                   ease: "easeInOut",
                 }}
                 onClick={() => (hasCard ? handleSlotClick(slotIndex) : null)}
