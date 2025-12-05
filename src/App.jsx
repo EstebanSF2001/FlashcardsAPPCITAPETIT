@@ -174,6 +174,7 @@ import {
 import StudyView from "./ui/StudyView";
 import BankView from "./ui/BankView";
 import BinderView from "./ui/BinderView";
+import ChallengeModeView from "./ui/ChallengeModeView";
 
 
 
@@ -2262,7 +2263,10 @@ export default function App() {
     []
   );
 
-  const standardModeOptions = useMemo(() => STUDY_MODES, []);
+  const standardModeOptions = useMemo(
+    () => STUDY_MODES.filter((mode) => mode.id !== "challenge"),
+    []
+  );
 
   const modeOptions = useMemo(
     () => (currentIsListCard ? listModeOptions : standardModeOptions),
@@ -8601,6 +8605,16 @@ export default function App() {
             <button
               type="button"
               className="study-btn"
+              style={getButtonStyle(view === "challenge" ? "primary" : "secondary")}
+              onClick={() => setView("challenge")}
+            >
+              <Trophy size={18} />
+              Reto
+            </button>
+
+            <button
+              type="button"
+              className="study-btn"
               style={getButtonStyle(view === "binder" ? "primary" : "secondary")}
               onClick={() => setView("binder")}
             >
@@ -8674,6 +8688,14 @@ export default function App() {
             bulkError={bulkError}
             bulkMessage={bulkMessage}
             getButtonStyle={getButtonStyle}
+          />
+        )}
+
+        {view === "challenge" && (
+          <ChallengeModeView
+            decks={decks}
+            assetBase={assetBase}
+            onRegisterAnswer={rememberUserAnswerForStats}
           />
         )}
 

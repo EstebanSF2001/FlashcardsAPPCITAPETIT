@@ -8,7 +8,8 @@ export type StudyModeId =
   | "random"
   | "list-written"
   | "list-slots"
-  | "list-mixed";
+  | "list-mixed"
+  | "challenge";
 
 export const STUDY_MODES: { id: StudyModeId; label: string }[] = [
   { id: "written", label: "Respuesta escrita" },
@@ -18,6 +19,7 @@ export const STUDY_MODES: { id: StudyModeId; label: string }[] = [
   { id: "reorder", label: "Reordenamiento (Ordering)" },
   { id: "choice", label: "Selección múltiple (3 opciones)" },
   { id: "random", label: "Aleatorio" },
+  { id: "challenge", label: "Reto" },
 ];
 
 const LIST_MODE_LABELS: Record<
