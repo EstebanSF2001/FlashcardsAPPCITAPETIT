@@ -16,7 +16,7 @@ import { computeAnswerSimilarity, computeKeywordScore } from "../utils/textUtils
 import { getCardBackText } from "../utils/cardUtils";
 import { mapScoreToRecommendation } from "../utils/sm2";
 import shuffle from "../utils/shuffle";
-import { getLabelConfig } from "../config/cardLabels";
+import { getLabelConfig, CARD_LABELS } from "../config/cardLabels";
 
 const SLOT_COUNT = 5;
 const CARD_BACK_PATHS = ["/fondo/Cartaazul.png", "/fondo/cartaroja.png"];
@@ -113,7 +113,7 @@ export default function ChallengeModeView({
   const [statusMessage, setStatusMessage] = useState("");
 
   const availableLabelTypes = useMemo(() => {
-    const set = new Set();
+    const set = new Set(CARD_LABELS.map((label) => label.id));
     (decks || []).forEach((deck) => {
       const cards = Array.isArray(deck?.cards) ? deck.cards : [];
       cards.forEach((card) => {

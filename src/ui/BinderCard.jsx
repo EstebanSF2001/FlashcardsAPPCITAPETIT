@@ -39,6 +39,12 @@ function BinderCard({
     const perfectCount = (card.perfectDays ?? []).length;
     const hasMvpBadge = perfectCount >= 3 && (card.bestScore ?? 0) >= 95;
     const labelConfig = getLabelConfig(card.labelType);
+    const labelStickerSrc =
+        labelConfig?.stickerImage ||
+        labelConfig?.image ||
+        labelConfig?.icon ||
+        null;
+    const showLabelSticker = !!labelStickerSrc;
     const subdeckColor =
         subdecks.find((sd) => sd.id === card.subdeckId)?.color || null;
     const rarityFrame =
@@ -152,11 +158,42 @@ function BinderCard({
                 </div>
             )}
 
+            {/* Sticker de etiqueta (esquina inferior izquierda) */}
+            {showLabelSticker && (
+                <div
+                    style={{
+                        position: "absolute",
+                        bottom: 6,
+                        left: 6,
+                        zIndex: 18,
+                        padding: "3px 6px",
+                        borderRadius: "999px",
+                        background: "rgba(15,23,42,0.88)",
+                        boxShadow: "0 6px 14px rgba(0,0,0,0.4)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        maxWidth: "60%",
+                    }}
+                >
+                    <img
+                        src={labelStickerSrc}
+                        alt={labelConfig?.label || card.labelType || "Etiqueta"}
+                        style={{
+                            width: 20,
+                            height: 20,
+                            objectFit: "contain",
+                            display: "block",
+                        }}
+                    />
+                </div>
+            )}
+
             <div
                     style={{
                         position: "absolute",
                         inset: "6px",
-                            borderRadius: "14px",
+                        borderRadius: "14px",
                             background:
                                 "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
                             padding: "4px",

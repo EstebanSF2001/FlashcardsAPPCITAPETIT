@@ -2164,6 +2164,8 @@ export default function App() {
   const [binderCardNote, setBinderCardNote] = useState("");
   const [binderCardType, setBinderCardType] = useState("written");
   const [binderCardError, setBinderCardError] = useState("");
+  // Filtros de etiqueta para estudio/reto
+  const [labelFilters, setLabelFilters] = useState([]);
 
 
 
@@ -2178,15 +2180,20 @@ export default function App() {
 
 
   const studyCards = useMemo(() => {
+    const applyLabelFilter = (arr) => {
+      if (!Array.isArray(arr)) return [];
+      if (!labelFilters || labelFilters.length === 0) return arr;
+      return arr.filter((card) => labelFilters.includes(card?.labelType));
+    };
     if (
       isDefectiveRound &&
       Array.isArray(defectiveQueue) &&
       defectiveQueue.length > 0
     ) {
-      return defectiveQueue;
+      return applyLabelFilter(defectiveQueue);
     }
-    return cards;
-  }, [cards, defectiveQueue, isDefectiveRound]);
+    return applyLabelFilter(cards);
+  }, [cards, defectiveQueue, isDefectiveRound, labelFilters]);
 
   const studyCardsLength = studyCards.length;
 
@@ -4380,6 +4387,25 @@ export default function App() {
             card && card.id === cardId
               ? { ...card, subdeckId: card.subdeckId === subdeckId ? null : subdeckId }
               : card
+          );
+          return { ...deck, cards: updatedCards };
+        })
+      );
+    },
+    [activeDeckId]
+  );
+
+  // Etiquetado masivo desde el binder
+  const handleBulkLabelCards = useCallback(
+    (deckId, cardIds, labelType) => {
+      const targetDeckId = deckId || activeDeckId;
+      if (!targetDeckId || !labelType || !Array.isArray(cardIds) || cardIds.length === 0) return;
+      setDecks((prev) =>
+        prev.map((deck) => {
+          if (deck.id !== targetDeckId) return deck;
+          const cards = Array.isArray(deck.cards) ? deck.cards : [];
+          const updatedCards = cards.map((card) =>
+            cardIds.includes(card?.id) ? { ...card, labelType } : card
           );
           return { ...deck, cards: updatedCards };
         })
@@ -8664,6 +8690,8 @@ export default function App() {
             getButtonStyle={getButtonStyle}
             onCheckAnswer={checkHandlerForCard}
             autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+            labelFilters={labelFilters}
+            setLabelFilters={setLabelFilters}
           />
         )}
 
@@ -8731,6 +8759,7 @@ export default function App() {
             setBinderDeckError={setBinderDeckError}
             setBinderDeckMessage={setBinderDeckMessage}
             setShowBinderCreateDeck={setShowBinderCreateDeck}
+            onBulkLabelCards={handleBulkLabelCards}
           />
         )}
 
