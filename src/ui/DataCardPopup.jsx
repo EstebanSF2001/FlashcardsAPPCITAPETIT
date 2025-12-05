@@ -6,6 +6,7 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
   const [audioUrl, setAudioUrl] = useState(null);
   const [isCheckingAudio, setIsCheckingAudio] = useState(false);
   const [hasAudio, setHasAudio] = useState(false);
+  const [images, setImages] = useState([]);
   const audioRef = useRef(null);
 
   useEffect(() => {
@@ -60,6 +61,27 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
 
   const displayTitle = title || card?.front || "CartaDato";
   const displayContent = content ?? card?.dataContent ?? "Sin contenido";
+
+  useEffect(() => {
+    let mounted = true;
+    setImages([]);
+    if (!card || card.type !== "cartadato") return;
+    if (!window.cartadatoMedia?.getImagesForCard) return;
+    window.cartadatoMedia
+      .getImagesForCard(card.id)
+      .then((result) => {
+        if (!mounted) return;
+        if (result?.ok && Array.isArray(result.images)) {
+          setImages(result.images);
+        }
+      })
+      .catch((err) => {
+        console.error("Error obteniendo imágenes de CartaDato:", err);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [card?.id, card?.type]);
 
   return (
     <AnimatePresence>
@@ -128,6 +150,50 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
             >
               {displayContent}
             </div>
+            {card?.type === "cartadato" && images.length > 0 && (
+              <div
+                style={{
+                  marginTop: "1rem",
+                  paddingTop: "0.75rem",
+                  borderTop: "1px solid rgba(148,163,184,0.4)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "0.85rem",
+                    marginBottom: "0.4rem",
+                    color: "rgba(148,163,184,1)",
+                  }}
+                >
+                  Imágenes asociadas a esta CartaDato
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.5rem",
+                  }}
+                >
+                  {images.map((img, idx) => (
+                    <div
+                      key={img.fileUrl || idx}
+                      style={{
+                        borderRadius: "10px",
+                        overflow: "hidden",
+                        border: "1px solid rgba(148,163,184,0.5)",
+                        maxWidth: "48%",
+                      }}
+                    >
+                      <img
+                        src={img.dataUrl || img.fileUrl}
+                        alt={img.fileName || `Imagen ${idx + 1}`}
+                        style={{ width: "100%", height: "auto", display: "block" }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {card?.type === "cartadato" && (
               <div
                 style={{

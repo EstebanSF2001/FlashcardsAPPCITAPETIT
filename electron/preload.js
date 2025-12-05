@@ -19,3 +19,16 @@ contextBridge.exposeInMainWorld("cartadatoAudio", {
     return await ipcRenderer.invoke("cartadato:read-audio-buffer", cardId);
   },
 });
+
+contextBridge.exposeInMainWorld("cartadatoMedia", {
+  saveImageForCard: async (cardId, fileName, arrayBuffer) => {
+    return await ipcRenderer.invoke("cartadato:save-image", {
+      cardId,
+      fileName,
+      imageBuffer: arrayBuffer,
+    });
+  },
+  getImagesForCard: async (cardId) => {
+    return await ipcRenderer.invoke("cartadato:get-images", cardId);
+  },
+});

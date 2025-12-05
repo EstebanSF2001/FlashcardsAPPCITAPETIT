@@ -1391,6 +1391,8 @@ function createInitialDecks() {
 function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   if (!card) return null;
 
+  const isDataCard = card.type === "cartadato";
+
   const [isEditing, setIsEditing] = useState(false);
   const [editFront, setEditFront] = useState(card.front || "");
   const [editBack, setEditBack] = useState(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
@@ -1401,6 +1403,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const [editMessage, setEditMessage] = useState("");
   const [modalAudioUrl, setModalAudioUrl] = useState(null);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [editPendingAudioFile, setEditPendingAudioFile] = useState(null);
+  const [editPendingImages, setEditPendingImages] = useState([]);
+  const [editImagePreviews, setEditImagePreviews] = useState([]);
   const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
   const MAX_COVER_DIMENSION = 1200;
   const typeSelectId = `binder-edit-type-${card.id}`;
@@ -1421,6 +1426,12 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
       URL.revokeObjectURL(modalAudioUrl);
     }
     setModalAudioUrl(null);
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
   }, [card]);
 
   useEffect(() => {
@@ -1429,7 +1440,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
       URL.revokeObjectURL(modalAudioUrl);
     }
     setModalAudioUrl(null);
-    if (card.type !== "cartadato" || !card.id || !window.cartadatoAudio?.getAudioBufferForCard) {
+    if (!isDataCard || !card.id || !window.cartadatoAudio?.getAudioBufferForCard) {
       return () => {
         mounted = false;
       };
@@ -1522,9 +1533,30 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     setEditCover(card.coverImage || "");
     setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
     setEditError("");
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
   };
 
-  const handleSaveClick = () => {
+  const handleSelectEditAudioFile = (event) => {
+    const file = event?.target?.files?.[0];
+    setEditPendingAudioFile(file || null);
+  };
+
+  const handleSelectEditImages = (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditPendingImages(files);
+    const previews = files.map((file) => URL.createObjectURL(file));
+    setEditImagePreviews(previews);
+  };
+
+  const handleSaveClick = async () => {
     const frontText = (editFront || "").trim();
     const backText = (editBack || "").trim();
     const isListType = editType === "list";
@@ -1556,6 +1588,35 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     });
     setIsEditing(false);
     setEditMessage("Carta actualizada en el mazo.");
+
+    if (isDataType && card.id) {
+      if (editPendingAudioFile && window.cartadatoAudio?.saveAudioForCard) {
+        try {
+          const buf = await editPendingAudioFile.arrayBuffer();
+          await window.cartadatoAudio.saveAudioForCard(card.id, buf);
+        } catch (err) {
+          console.error("Error guardando audio subido (edicion CartaDato):", err);
+        }
+      }
+
+      if (editPendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
+        for (const file of editPendingImages) {
+          try {
+            const buf = await file.arrayBuffer();
+            await window.cartadatoMedia.saveImageForCard(card.id, file.name, buf);
+          } catch (err) {
+            console.error("Error guardando imagen (edicion CartaDato):", err);
+          }
+        }
+      }
+    }
+
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
   };
 
   const handleCoverFile = (file) => {
@@ -1857,6 +1918,71 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                   placeholder="Notas o contexto adicional"
                 />
               </div>
+              {editType === "data" && (
+                <div
+                  style={{
+                    marginTop: "0.75rem",
+                    paddingTop: "0.75rem",
+                    borderTop: `1px solid ${colors.border}`,
+                    display: "grid",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <div style={{ fontSize: "0.9rem", fontWeight: 700, color: colors.text }}>Multimedia</div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight, marginBottom: "0.25rem" }}>
+                      Subir archivo de audio
+                    </div>
+                    <input type="file" accept="audio/*" onChange={handleSelectEditAudioFile} style={{ fontSize: "0.8rem" }} />
+                    {editPendingAudioFile && (
+                      <div style={{ fontSize: "0.75rem", marginTop: "0.25rem", color: colors.textLight }}>
+                        Audio seleccionado: {editPendingAudioFile.name}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight, marginBottom: "0.25rem" }}>
+                      Imágenes de apoyo
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleSelectEditImages}
+                      style={{ fontSize: "0.8rem" }}
+                    />
+                    {editImagePreviews.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: "0.45rem",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        {editImagePreviews.map((src, idx) => (
+                          <div
+                            key={src}
+                            style={{
+                              width: 64,
+                              height: 64,
+                              borderRadius: "8px",
+                              overflow: "hidden",
+                              border: `1px solid ${colors.border}`,
+                            }}
+                          >
+                            <img
+                              src={src}
+                              alt={`Img ${idx + 1}`}
+                              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
               <div>
                 <div style={labelStyle}>Carátula (opcional)</div>
                 <div
@@ -2271,6 +2397,9 @@ export default function App() {
   const [mediaRecorder, setMediaRecorder] = useState(null);
   const [previewAudioUrl, setPreviewAudioUrl] = useState(null);
   const recorderChunksRef = useRef([]);
+  const [pendingAudioFile, setPendingAudioFile] = useState(null);
+  const [pendingImages, setPendingImages] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
   // Filtros de etiqueta para estudio/reto
   const [labelFilters, setLabelFilters] = useState([]);
   const [dataCardsViewed, setDataCardsViewed] = useState(0);
@@ -4008,7 +4137,16 @@ export default function App() {
     }
     setPreviewAudioUrl(null);
     setPendingAudioBlob(null);
+    setPendingAudioFile(null);
     recorderChunksRef.current = [];
+  };
+
+  const resetBinderImagesState = () => {
+    if (imagePreviews.length > 0) {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setImagePreviews([]);
+    setPendingImages([]);
   };
 
   const handleOpenCreateCardForDeck = (deckId) => {
@@ -4020,11 +4158,13 @@ export default function App() {
     setBinderCardType(deck?.kind === "list" ? "list" : "written");
     setBinderCardError("");
     resetBinderAudioState();
+    resetBinderImagesState();
     setShowBinderCreateCard(true);
   };
 
   const closeBinderCreateCardModal = () => {
     resetBinderAudioState();
+    resetBinderImagesState();
     setShowBinderCreateCard(false);
   };
 
@@ -4077,7 +4217,28 @@ export default function App() {
     }
     setPreviewAudioUrl(null);
     setPendingAudioBlob(null);
+    setPendingAudioFile(null);
     recorderChunksRef.current = [];
+  };
+
+  const handleSelectAudioFile = (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file) {
+      setPendingAudioFile(null);
+      return;
+    }
+    setPendingAudioFile(file);
+    setPendingAudioBlob(null);
+  };
+
+  const handleSelectImages = (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (imagePreviews.length > 0) {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setPendingImages(files);
+    const previews = files.map((file) => URL.createObjectURL(file));
+    setImagePreviews(previews);
   };
 
   const handleCreateCardFromBinder = async () => {
@@ -4157,16 +4318,39 @@ export default function App() {
     setShowBinderCreateCard(false);
     setBinderPreviewCard(newCard);
 
-    if (newCard.type === "cartadato" && pendingAudioBlob && window.cartadatoAudio?.saveAudioForCard) {
+    if (newCard.type === "cartadato" && window.cartadatoAudio?.saveAudioForCard) {
       try {
-        const arrayBuffer = await pendingAudioBlob.arrayBuffer();
-        await window.cartadatoAudio.saveAudioForCard(newCard.id, arrayBuffer);
+        let audioSource = null;
+        if (pendingAudioFile) {
+          audioSource = await pendingAudioFile.arrayBuffer();
+        } else if (pendingAudioBlob) {
+          audioSource = await pendingAudioBlob.arrayBuffer();
+        }
+        if (audioSource) {
+          await window.cartadatoAudio.saveAudioForCard(newCard.id, audioSource);
+        }
       } catch (err) {
         console.error("Error guardando audio de CartaDato:", err);
       }
     }
 
+    if (
+      newCard.type === "cartadato" &&
+      pendingImages.length > 0 &&
+      window.cartadatoMedia?.saveImageForCard
+    ) {
+      for (const file of pendingImages) {
+        try {
+          const buf = await file.arrayBuffer();
+          await window.cartadatoMedia.saveImageForCard(newCard.id, file.name, buf);
+        } catch (err) {
+          console.error("Error guardando imagen de CartaDato:", err);
+        }
+      }
+    }
+
     resetBinderAudioState();
+    resetBinderImagesState();
   };
 
   const handleBinderEditSave = (cardId, payload) => {
@@ -9223,6 +9407,77 @@ export default function App() {
                         >
                           Quitar audio
                         </button>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: "0.75rem",
+                        fontSize: "0.8rem",
+                        marginBottom: "0.25rem",
+                        color: "rgba(148,163,184,1)",
+                      }}
+                    >
+                      O subir un archivo de audio desde tu equipo
+                    </div>
+                    <input type="file" accept="audio/*" onChange={handleSelectAudioFile} style={{ fontSize: "0.8rem" }} />
+                    {pendingAudioFile && (
+                      <div style={{ fontSize: "0.75rem", marginTop: "0.25rem", color: "rgba(148,163,184,0.9)" }}>
+                        Audio seleccionado: {pendingAudioFile.name}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        marginTop: "0.75rem",
+                        paddingTop: "0.75rem",
+                        borderTop: "1px solid rgba(148,163,184,0.4)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: "0.8rem",
+                          marginBottom: "0.25rem",
+                          color: "rgba(148,163,184,1)",
+                        }}
+                      >
+                        Imágenes de apoyo (se guardarán en esta CartaDato)
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleSelectImages}
+                        style={{ fontSize: "0.8rem" }}
+                      />
+                      {imagePreviews.length > 0 && (
+                        <div
+                          style={{
+                            marginTop: "0.5rem",
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.4rem",
+                          }}
+                        >
+                          {imagePreviews.map((src, idx) => (
+                            <div
+                              key={src}
+                              style={{
+                                width: 64,
+                                height: 64,
+                                borderRadius: "8px",
+                                overflow: "hidden",
+                                border: "1px solid rgba(148,163,184,0.5)",
+                              }}
+                            >
+                              <img
+                                src={src}
+                                alt={`Imagen ${idx + 1}`}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>

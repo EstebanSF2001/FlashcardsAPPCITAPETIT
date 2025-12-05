@@ -26,6 +26,35 @@ function getAudioPathForCard(cardId) {
   return path.join(audioDir, `${cardId}.webm`);
 }
 
+function getImagesBaseDir() {
+  const userData = app.getPath("userData");
+  const imagesDir = path.join(userData, "card-images");
+  if (!fs.existsSync(imagesDir)) {
+    fs.mkdirSync(imagesDir, { recursive: true });
+  }
+  return imagesDir;
+}
+
+function getImagesDirForCard(cardId) {
+  const base = getImagesBaseDir();
+  const cardDir = path.join(base, cardId);
+  if (!fs.existsSync(cardDir)) {
+    fs.mkdirSync(cardDir, { recursive: true });
+  }
+  return cardDir;
+}
+
+function getMimeTypeForImage(fileName) {
+  const ext = (path.extname(fileName) || "").toLowerCase();
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".png") return "image/png";
+  if (ext === ".gif") return "image/gif";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".bmp") return "image/bmp";
+  if (ext === ".svg") return "image/svg+xml";
+  return "application/octet-stream";
+}
+
 function getIconPath() {
   const fileName = process.platform === "win32" ? "icon-conejo.ico" : "icon-conejo.png";
   return path.join(__dirname, "../public", fileName);
@@ -101,6 +130,57 @@ ipcMain.handle("cartadato:read-audio-buffer", async (_event, cardId) => {
     return { ok: true, hasAudio: true, base64: data.toString("base64") };
   } catch (err) {
     console.error("Error leyendo audio de CartaDato:", err);
+    return { ok: false, error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle("cartadato:save-image", async (_event, { cardId, fileName, imageBuffer }) => {
+  try {
+    if (!cardId || !imageBuffer) {
+      throw new Error("cardId o imageBuffer faltante");
+    }
+
+    const buffer = Buffer.isBuffer(imageBuffer) ? imageBuffer : Buffer.from(new Uint8Array(imageBuffer));
+    const cardDir = getImagesDirForCard(cardId);
+    const ext = fileName && path.extname(fileName) ? path.extname(fileName) : ".png";
+    const baseName = fileName && path.basename(fileName, ext) ? path.basename(fileName, ext) : "img";
+    const uniqueName = `${baseName}-${Date.now()}${ext}`;
+    const targetPath = path.join(cardDir, uniqueName);
+
+    await fs.promises.writeFile(targetPath, buffer);
+    const fileUrl = `file://${targetPath.replace(/\\/g, "/")}`;
+    return { ok: true, fileUrl };
+  } catch (err) {
+    console.error("Error guardando imagen de CartaDato:", err);
+    return { ok: false, error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle("cartadato:get-images", async (_event, cardId) => {
+  try {
+    if (!cardId) return { ok: false, error: "cardId faltante" };
+    const cardDir = getImagesDirForCard(cardId);
+    if (!fs.existsSync(cardDir)) {
+      return { ok: true, images: [] };
+    }
+    const files = await fs.promises.readdir(cardDir);
+    const images = [];
+    for (const file of files) {
+      const fullPath = path.join(cardDir, file);
+      const fileUrl = `file://${fullPath.replace(/\\/g, "/")}`;
+      try {
+        const buffer = await fs.promises.readFile(fullPath);
+        const mime = getMimeTypeForImage(file);
+        const base64 = buffer.toString("base64");
+        const dataUrl = `data:${mime};base64,${base64}`;
+        images.push({ fileName: file, fileUrl, dataUrl });
+      } catch {
+        images.push({ fileName: file, fileUrl });
+      }
+    }
+    return { ok: true, images };
+  } catch (err) {
+    console.error("Error obteniendo imágenes de CartaDato:", err);
     return { ok: false, error: err.message || String(err) };
   }
 });
