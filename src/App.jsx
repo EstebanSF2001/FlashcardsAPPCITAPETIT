@@ -1399,6 +1399,8 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const [editType, setEditType] = useState(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
   const [editError, setEditError] = useState("");
   const [editMessage, setEditMessage] = useState("");
+  const [modalAudioUrl, setModalAudioUrl] = useState(null);
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
   const MAX_COVER_DIMENSION = 1200;
   const typeSelectId = `binder-edit-type-${card.id}`;
@@ -1415,7 +1417,51 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
     setEditError("");
     setEditMessage("");
+    if (modalAudioUrl) {
+      URL.revokeObjectURL(modalAudioUrl);
+    }
+    setModalAudioUrl(null);
   }, [card]);
+
+  useEffect(() => {
+    let mounted = true;
+    if (modalAudioUrl) {
+      URL.revokeObjectURL(modalAudioUrl);
+    }
+    setModalAudioUrl(null);
+    if (card.type !== "cartadato" || !card.id || !window.cartadatoAudio?.getAudioBufferForCard) {
+      return () => {
+        mounted = false;
+      };
+    }
+    setIsLoadingAudio(true);
+    window.cartadatoAudio
+      .getAudioBufferForCard(card.id)
+      .then((result) => {
+        if (!mounted) return;
+        if (result?.ok && result.hasAudio && result.base64) {
+          const binary = atob(result.base64);
+          const len = binary.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: "audio/webm" });
+          const url = URL.createObjectURL(blob);
+          setModalAudioUrl(url);
+        }
+      })
+      .catch((err) => {
+        console.error("Error obteniendo audio de CartaDato (CardBinder):", err);
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingAudio(false);
+      });
+    return () => {
+      mounted = false;
+      if (modalAudioUrl) {
+        URL.revokeObjectURL(modalAudioUrl);
+      }
+    };
+  }, [card.id, card.type]);
 
   const bestWords = wordSummary?.best || [];
   const worstWords = wordSummary?.worst || [];
@@ -1899,9 +1945,11 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
           </div>
 
           <div style={{ marginBottom: "0.85rem" }}>
-            <div style={labelStyle}>Respuesta</div>
+            <div style={labelStyle}>{card.type === "cartadato" ? "Contenido" : "Respuesta"}</div>
             <div style={{ ...textBoxStyle, display: "flex", flexWrap: "wrap", gap: "0.1rem" }}>
-              {highlightKeywords(getCardBackText(card) || "Sin respuesta", card.keywords || [])}
+              {card.type === "cartadato"
+                ? (card.dataContent || "Sin contenido")
+                : highlightKeywords(getCardBackText(card) || "Sin respuesta", card.keywords || [])}
             </div>
           </div>
 
@@ -1913,34 +1961,47 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
             </div>
           )}
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "0.8rem",
-            }}
-          >
-            <div style={statCardStyle}>
-              <div style={statLabelStyle}>Cantidad de veces jugada</div>
-              <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
+          {card.type === "cartadato" ? (
+            <div style={{ ...statCardStyle, marginTop: "0.75rem" }}>
+              <div style={statLabelStyle}>Audio guardado</div>
+              {modalAudioUrl ? (
+                <audio controls src={modalAudioUrl} style={{ width: "100%" }} />
+              ) : (
+                <div style={{ color: colors.textLight, fontSize: "0.9rem" }}>
+                  {isLoadingAudio ? "Cargando audio..." : "No hay audio guardado para esta CartaDato."}
+                </div>
+              )}
             </div>
-            <div style={statCardStyle}>
-              <div style={statLabelStyle}>Precisión promedio</div>
-              <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
-            </div>
-            <div style={statCardStyle}>
-              <div style={statLabelStyle}>Palabras más recordadas</div>
-              <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
-                {formatWords(bestWords)}
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "0.8rem",
+              }}
+            >
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Cantidad de veces jugada</div>
+                <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Precisión promedio</div>
+                <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Palabras más recordadas</div>
+                <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                  {formatWords(bestWords)}
+                </div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Palabras menos recordadas</div>
+                <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                  {formatWords(worstWords)}
+                </div>
               </div>
             </div>
-            <div style={statCardStyle}>
-              <div style={statLabelStyle}>Palabras menos recordadas</div>
-              <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
-                {formatWords(worstWords)}
-              </div>
-            </div>
-          </div>
+          )}
         </motion.div>
       </motion.div>
     </AnimatePresence>
