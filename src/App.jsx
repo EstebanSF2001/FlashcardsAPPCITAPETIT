@@ -1980,6 +1980,10 @@ function App() {
 
   const cards = useMemo(() => activeDeck ? activeDeck.cards : [], [activeDeck]);
 
+  const allCardsGlobal = useMemo(() => {
+    return decks.flatMap(d => d.cards || []);
+  }, [decks]);
+
 
   const studyCards = useMemo(() => {
     const applyLabelFilter = (arr) => {
@@ -4377,6 +4381,14 @@ function App() {
 
 
 
+  const handleDeleteNetwork = (networkId) => {
+    const nextNetworks = networks.filter((n) => n.id !== networkId);
+    setNetworks(nextNetworks);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("flashcards-networks", JSON.stringify(nextNetworks));
+    }
+  };
+
   const renderEvaluationButtonsMental = () => (
     <div style={{ marginTop: "1rem" }}>
       <div
@@ -4990,17 +5002,6 @@ function App() {
                 activeDeckId={activeDeckId}
                 setActiveDeckId={setActiveDeckId}
                 decks={decks}
-                mode={mode}
-                setMode={setMode}
-                modeOptions={modeOptions}
-                studiedToday={studiedToday}
-                dueCount={dueCount}
-                cards={cards}
-                effectiveMode={effectiveMode}
-                seenCardIds={seenCardIds}
-                cardQualities={cardQualities}
-                goToNextCard={goToNextCard}
-                getButtonStyle={getButtonStyle}
                 onCheckAnswer={checkHandlerForCard}
                 autoCloseCorrectionPopup={autoCloseCorrectionPopup}
                 labelFilters={labelFilters}
@@ -5061,7 +5062,8 @@ function App() {
                 /* THE FIRMAMENT (GAME) */
                 <NetworkPlayView
                   network={playingNetwork}
-                  allCards={cards}
+                  allCards={allCardsGlobal}
+                  assetBase={assetBase}
                   onBack={() => {
                     setPlayingNetwork(null);
                     setPlayMode(null);
@@ -5073,6 +5075,7 @@ function App() {
                   networks={networks}
                   decks={decks}
                   onSaveNetwork={handleSaveNetwork}
+                  onDeleteNetwork={handleDeleteNetwork}
                   onStudyNetwork={(net) => {
                     setPlayingNetwork(net);
                   }}

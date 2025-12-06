@@ -8,11 +8,12 @@ import {
     BookOpen,
     X,
     Database,
-    Grid
+    Grid,
+    Trash2
 } from "lucide-react";
 import { colors, layoutStyles, buttonStyles, textInputStyle } from "./theme";
 
-function NetworksView({ networks = [], decks = [], onSaveNetwork, onStudyNetwork }) {
+function NetworksView({ networks = [], decks = [], onSaveNetwork, onStudyNetwork, onDeleteNetwork }) {
     const [viewState, setViewState] = useState("list"); // "list" | "create" | "edit"
     const [editingNetwork, setEditingNetwork] = useState(null);
 
@@ -165,6 +166,24 @@ function NetworksView({ networks = [], decks = [], onSaveNetwork, onStudyNetwork
                                     >
                                         Editar
                                     </button>
+                                    {onDeleteNetwork && (
+                                        <button
+                                            onClick={() => {
+                                                if (window.confirm("¿Estás seguro de que quieres eliminar esta red? Esta acción no se puede deshacer.")) {
+                                                    onDeleteNetwork(net.id);
+                                                }
+                                            }}
+                                            style={{
+                                                ...buttonStyles.base,
+                                                padding: "0.6rem",
+                                                background: "#fee2e2",
+                                                color: "#ef4444",
+                                                border: "1px solid #fecaca"
+                                            }}
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </div>
                             </motion.div>
                         ))

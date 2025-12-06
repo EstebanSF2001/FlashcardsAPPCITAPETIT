@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { colors } from "./theme";
 import { computeAnswerSimilarity, highlightMatches } from "../utils/textUtils";
 
-function NetworkPlayView({ network, allCards = [], onBack }) {
+function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
     const [selectedCardId, setSelectedCardId] = useState(null);
     const [modalStep, setModalStep] = useState("question"); // "question" | "answer"
     const [gameState, setGameState] = useState({}); // { [cardId]: { visited: boolean, rating: number, color: string } }
@@ -144,8 +144,11 @@ function NetworkPlayView({ network, allCards = [], onBack }) {
     );
 
     // Constants for card images
-    const CARD_BACK_IMG = "/fondo/cartaroja.png";
-    const CARD_FRONT_IMG = "/fondo/Cartaazul.png";
+    // Constants for card images
+    // Ensure assetBase doesn't have double slashes if it ends with / and path starts with /
+    const base = assetBase.endsWith("/") ? assetBase.slice(0, -1) : assetBase;
+    const CARD_BACK_IMG = `${base}/fondo/cartaroja.png`;
+    const CARD_FRONT_IMG = `${base}/fondo/Cartaazul.png`;
 
     return (
         <div
@@ -179,7 +182,6 @@ function NetworkPlayView({ network, allCards = [], onBack }) {
             )), [])}
 
             {/* Lines / Constellations Layer */}
-            {/* UPDATE: Z-Index 0 to ensure lines are behind cards. Using calc() for centering. */}
             <svg
                 style={{
                     position: "absolute",
@@ -194,7 +196,6 @@ function NetworkPlayView({ network, allCards = [], onBack }) {
                     {connections.map(conn => (
                         <motion.line
                             key={conn.id}
-                            // UPDATE: Center coords = x% + half width
                             x1={`calc(${conn.from.x}% + ${HALF_W}px)`}
                             y1={`calc(${conn.from.y}% + ${HALF_H}px)`}
                             x2={`calc(${conn.to.x}% + ${HALF_W}px)`}
@@ -263,8 +264,6 @@ function NetworkPlayView({ network, allCards = [], onBack }) {
                 {stars.map((star) => {
                     const state = gameState[star.id];
                     const isVisited = !!state?.visited;
-                    // If viewing this card, hide it from the background so it can be "moved" to the modal
-                    // (Standard LayoutId technique)
                     const isSelected = selectedCardId === star.id;
 
                     return (
@@ -637,6 +636,8 @@ function NetworkPlayView({ network, allCards = [], onBack }) {
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* Victory Overlay */}
         </div>
     );
 }
