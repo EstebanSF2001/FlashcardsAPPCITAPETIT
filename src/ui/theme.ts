@@ -77,7 +77,7 @@ export const layoutStyles = {
   },
   statCard: {
     flex: "1 1 150px",
-    backgroundColor: "rgba(255,255,255,0.94)",
+    backgroundColor: "rgba(223, 205, 205, 0.94)",
     borderRadius: "12px",
     border: `1px solid rgba(217, 226, 255, 0.9)`,
     padding: "0.9rem 1.05rem",
@@ -209,7 +209,7 @@ export const summaryStatValueStyle = {
 };
 
 export const controlCardStyle = {
-  flex: "1 1 200px",
+  flex: "1 1 100px",
   backgroundColor: "rgba(255,255,255,0.86)",
   borderRadius: "16px",
   border: `1px solid rgba(217, 226, 255, 0.9)`,
@@ -239,7 +239,7 @@ export const selectStyle = {
 
 export const textAreaStyle = {
   width: "100%",
-  minHeight: "130px",
+  minHeight: "190px",
   borderRadius: "18px",
   border: `1px solid rgba(217, 226, 255, 0.95)`,
   padding: "0.85rem 1rem",
@@ -262,7 +262,7 @@ export const clozeInputStyle = {
 };
 
 export const textInputStyle = {
-  width: "100%",
+  width: "200%",
   borderRadius: "14px",
   border: `1px solid rgba(217, 226, 255, 0.95)`,
   padding: "0.65rem 0.85rem",

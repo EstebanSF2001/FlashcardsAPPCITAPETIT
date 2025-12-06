@@ -62,7 +62,7 @@ function BinderCard({
     const finalShadow = isCurrent ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)` : outerGlow;
     const titleText = title ?? card.front ?? "Sin titulo";
     const imageHeight = variant === "study"
-        ? (isMobile ? "140px" : "200px")
+        ? (isMobile ? "140px" : "480px")
         : (isMobile ? "70px" : "80px");
     const isInteractive = typeof onClick === "function";
     const enableHoverAnim = isInteractive && !isMobile && !selectionMode && !bulkTagMode;
@@ -131,79 +131,79 @@ function BinderCard({
                 }}
                 role={isInteractive ? "button" : undefined}
                 tabIndex={isInteractive ? 0 : undefined}
-            onKeyDown={handleKeyDown}
-            className={className}
-        >
-            {/* Checkbox de etiquetado masivo */}
-            {bulkTagMode && (
-                <div
-                    style={{
-                        position: "absolute",
-                        top: 6,
-                        left: 6,
-                        zIndex: 20,
-                        background: "rgba(15,23,42,0.85)",
-                        borderRadius: "999px",
-                        padding: "2px 5px",
-                        boxShadow: "0 4px 10px rgba(0,0,0,0.35)",
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <input
-                        type="checkbox"
-                        checked={bulkSelected}
-                        onChange={() => onToggleBulkSelect?.(card.id)}
-                        style={{ width: 14, height: 14, cursor: "pointer" }}
-                    />
-                </div>
-            )}
-
-            {/* Sticker de etiqueta (esquina inferior izquierda) */}
-            {showLabelSticker && (
-                <div
-                    style={{
-                        position: "absolute",
-                        bottom: 6,
-                        left: 6,
-                        zIndex: 18,
-                        padding: "3px 6px",
-                        borderRadius: "999px",
-                        background: "rgba(15,23,42,0.88)",
-                        boxShadow: "0 6px 14px rgba(0,0,0,0.4)",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        maxWidth: "60%",
-                    }}
-                >
-                    <img
-                        src={labelStickerSrc}
-                        alt={labelConfig?.label || card.labelType || "Etiqueta"}
+                onKeyDown={handleKeyDown}
+                className={className}
+            >
+                {/* Checkbox de etiquetado masivo */}
+                {bulkTagMode && (
+                    <div
                         style={{
-                            width: 20,
-                            height: 20,
-                            objectFit: "contain",
-                            display: "block",
+                            position: "absolute",
+                            top: 6,
+                            left: 6,
+                            zIndex: 20,
+                            background: "rgba(15,23,42,0.85)",
+                            borderRadius: "999px",
+                            padding: "2px 5px",
+                            boxShadow: "0 4px 10px rgba(0,0,0,0.35)",
                         }}
-                    />
-                </div>
-            )}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <input
+                            type="checkbox"
+                            checked={bulkSelected}
+                            onChange={() => onToggleBulkSelect?.(card.id)}
+                            style={{ width: 14, height: 14, cursor: "pointer" }}
+                        />
+                    </div>
+                )}
 
-            <div
+                {/* Sticker de etiqueta (esquina inferior izquierda) */}
+                {showLabelSticker && (
+                    <div
+                        style={{
+                            position: "absolute",
+                            bottom: 6,
+                            left: 6,
+                            zIndex: 18,
+                            padding: "3px 6px",
+                            borderRadius: "999px",
+                            background: "rgba(15,23,42,0.88)",
+                            boxShadow: "0 6px 14px rgba(0,0,0,0.4)",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            maxWidth: "60%",
+                        }}
+                    >
+                        <img
+                            src={labelStickerSrc}
+                            alt={labelConfig?.label || card.labelType || "Etiqueta"}
+                            style={{
+                                width: 20,
+                                height: 20,
+                                objectFit: "contain",
+                                display: "block",
+                            }}
+                        />
+                    </div>
+                )}
+
+                <div
                     style={{
                         position: "absolute",
                         inset: "6px",
                         borderRadius: "14px",
-                            background:
-                                "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
-                            padding: "4px",
-                            display: "flex",
-                            flexDirection: "column",
-                            justifyContent: "space-between",
-                            boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
-                            overflow: "hidden",
-                        }}
-                    >
+                        background:
+                            "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
+                        padding: "4px",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
+                        overflow: "hidden",
+                    }}
+                >
                     <div
                         style={{
                             position: "absolute",

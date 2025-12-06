@@ -195,39 +195,104 @@ function RepositoryCard({ item }) {
     const audioRef = useRef(null);
     const [galleryImages, setGalleryImages] = useState([]);
     const [selectedImage, setSelectedImage] = useState(null);
+    const [coverSrc, setCoverSrc] = useState(null);
 
     const hasCover = !!item.image;
+
+    // 1. Determine initial cover source strategy
+    useEffect(() => {
+        if (item.image) {
+            // Check if it's a web URL or a local path
+            const isLocal = item.image.startsWith("file:") ||
+                item.image.startsWith("/") ||
+                item.image.match(/^[a-zA-Z]:\\/);
+
+            if (!isLocal) {
+                setCoverSrc(item.image); // Web URL (e.g. Pexels), render immediately
+            } else {
+                // If local, do NOT set coverSrc yet. Wait for gallery load.
+                // This prevents the "Not allowed to load local resource" error.
+                setCoverSrc(null);
+            }
+        }
+    }, [item.image]);
 
     useEffect(() => {
         if (!isDataCard) return;
         const realId = item.id.replace("data-", "");
 
-        if (window.cartadatoAudio?.getAudioPathForCard) {
-            window.cartadatoAudio.getAudioPathForCard(realId).then((res) => {
-                if (res?.ok && res.hasAudio && res.fileUrl) {
-                    setAudioUrl(res.fileUrl);
+        // 2. Audio: Use buffer instead of path to avoid file:// restriction
+        if (window.cartadatoAudio?.getAudioBufferForCard) {
+            window.cartadatoAudio.getAudioBufferForCard(realId).then((res) => {
+                if (res?.ok && res.hasAudio && res.base64) {
+                    try {
+                        const binary = atob(res.base64);
+                        const array = [];
+                        for (let i = 0; i < binary.length; i++) {
+                            array.push(binary.charCodeAt(i));
+                        }
+                        const blob = new Blob([new Uint8Array(array)], { type: "audio/webm" });
+                        const url = URL.createObjectURL(blob);
+                        setAudioUrl(url);
+                    } catch (e) {
+                        console.error("Error converting audio base64:", e);
+                    }
                 }
             });
         }
 
+        // 3. Images: Use dataUrl from gallery response
         if (window.cartadatoMedia?.getImagesForCard) {
             window.cartadatoMedia.getImagesForCard(realId).then((res) => {
                 if (res?.ok && Array.isArray(res.images)) {
                     setGalleryImages(res.images);
+
+                    // Attempt to resolve local cover image from this list
+                    if (item.image) {
+                        const isLocal = item.image.startsWith("file:") ||
+                            item.image.startsWith("/") ||
+                            item.image.match(/^[a-zA-Z]:\\/);
+
+                        if (isLocal) {
+                            // Convert item.image path to just filename for matching
+                            // item.image might be "C:\Users\...\file.jpg"
+                            // res.images[i].fileName is "file.jpg"
+                            const targetName = item.image.split(/[/\\]/).pop(); // simple basename extraction
+
+                            const match = res.images.find(img => img.fileName === targetName);
+
+                            if (match && (match.dataUrl || match.base64)) {
+                                setCoverSrc(match.dataUrl || match.base64);
+                            } else if (res.images.length > 0) {
+                                // Fallback: try first image
+                                setCoverSrc(res.images[0].dataUrl || res.images[0].base64);
+                            }
+                        }
+                    }
                 }
             });
         }
-    }, [isDataCard, item.id]);
+    }, [isDataCard, item.id, item.image]);
 
     const handlePlay = () => {
-        if (!audioRef.current && audioUrl) {
+        if (!audioUrl) return;
+
+        if (!audioRef.current) {
             audioRef.current = new Audio(audioUrl);
             audioRef.current.onended = () => setIsPlaying(false);
             audioRef.current.onpause = () => setIsPlaying(false);
-            audioRef.current.play().then(() => setIsPlaying(true)).catch(e => console.error("Play error:", e));
-        } else if (audioRef.current) {
-            audioRef.current.play().then(() => setIsPlaying(true));
+            audioRef.current.onerror = (e) => {
+                console.error("Audio playback error:", e);
+                setIsPlaying(false);
+            };
         }
+
+        audioRef.current.play()
+            .then(() => setIsPlaying(true))
+            .catch(e => {
+                console.error("Play error:", e);
+                setIsPlaying(false);
+            });
     };
 
     const handlePause = () => {
@@ -273,10 +338,11 @@ function RepositoryCard({ item }) {
                     <div style={styles.cardTitle}>{item.title}</div>
                     <div style={styles.cardBody}>{item.content}</div>
 
-                    {hasCover && (
-                        <div style={styles.mediaContainer} onClick={() => setSelectedImage(item.image)}>
+                    {/* Main Cover Image - Only render if we have a valid resolved source */}
+                    {hasCover && coverSrc && (
+                        <div style={styles.mediaContainer} onClick={() => setSelectedImage(coverSrc)}>
                             <img
-                                src={item.image}
+                                src={coverSrc}
                                 alt="Cover"
                                 style={{ ...styles.image, cursor: "pointer" }}
                                 loading="lazy"
@@ -284,6 +350,7 @@ function RepositoryCard({ item }) {
                         </div>
                     )}
 
+                    {/* Gallery Grid */}
                     {galleryImages.length > 0 && (
                         <div style={styles.galleryGrid}>
                             {galleryImages.map((img, idx) => (

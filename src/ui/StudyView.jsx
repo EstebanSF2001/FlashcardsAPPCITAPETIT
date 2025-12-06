@@ -195,18 +195,18 @@ function StudyView({
         gridTemplateAreas: isMobile
             ? "'stats' 'card' 'interaction'"
             : "'interaction card stats'",
-        gap: "1.5rem",
+        gap: "0.75rem", // Compacted from 1.5rem
         minHeight: "80vh",
         width: "100%",
         alignItems: "start",
-        paddingTop: "1rem",
+        paddingTop: "0.5rem", // Compacted from 1rem
     };
 
     const leftColumnStyle = {
         gridArea: "interaction",
         display: "flex",
         flexDirection: "column",
-        gap: "1rem",
+        gap: "0.5rem", // Compacted from 1rem
     };
 
     const centerColumnStyle = {
@@ -215,9 +215,9 @@ function StudyView({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "flex-start",
-        minHeight: "400px",
+        minHeight: "350px", // Reduced from 400px
         width: "100%",
-        maxWidth: "550px", // Reduced from 750px
+        maxWidth: "500px", // Slightly reduced max width for compactness
         margin: "0 auto",
     };
 
@@ -225,18 +225,18 @@ function StudyView({
         gridArea: "stats",
         display: "flex",
         flexDirection: "column",
-        gap: "1rem",
+        gap: "0.5rem", // Compacted from 1rem
     };
 
     // Wrapper for Interaction box
     const interactionWrapperStyle = {
         backgroundColor: "#ffffff",
-        borderRadius: "24px",
-        padding: "1.5rem",
+        borderRadius: "20px", // Slightly smaller radius
+        padding: "1rem", // Compacted from 1.5rem
         boxShadow: "0 10px 40px -10px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.03)",
         display: "flex",
         flexDirection: "column",
-        gap: "1rem",
+        gap: "0.75rem", // Compacted from 1rem
     };
 
     const glepContainerStyle = {
@@ -388,23 +388,23 @@ function StudyView({
                 <div style={{
                     backgroundColor: "white",
                     borderRadius: "16px",
-                    padding: "0.85rem", // Compact padding
+                    padding: "0.6rem", // Even less padding
                     border: `1px solid ${colors.border}`,
                     display: "flex",
                     flexDirection: "column",
-                    gap: "0.75rem" // Compact gap
+                    gap: "0.5rem" // Tighter gap between sections
                 }}>
-                    <div style={{ fontSize: "0.8rem", fontWeight: 600, color: colors.textLight, textTransform: "uppercase" }}>
-                        Configuración de Sesión
+                    <div style={{ fontSize: "0.75rem", fontWeight: 700, color: colors.textLight, textTransform: "uppercase", paddingLeft: "0.2rem" }}>
+                        Configuración
                     </div>
 
                     {/* Generic Deck Switcher */}
-                    <div style={controlCardStyle}>
-                        <div style={controlLabelStyle}>Mazo Activo</div>
+                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Mazo Activo</div>
                         <select
                             value={activeDeckId}
                             onChange={(e) => setActiveDeckId(e.target.value)}
-                            style={{ ...selectStyle, width: "100%" }}
+                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
                         >
                             {decks.map((deck) => (
                                 <option key={deck.id} value={deck.id}>
@@ -415,12 +415,12 @@ function StudyView({
                     </div>
 
                     {/* Tag Filter */}
-                    <div style={controlCardStyle}>
-                        <div style={controlLabelStyle}>Filtrar por Etiqueta</div>
+                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Filtrar por Etiqueta</div>
                         <select
                             value={activeTagFilter}
                             onChange={(e) => setActiveTagFilter(e.target.value)}
-                            style={{ ...selectStyle, width: "100%" }}
+                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
                             disabled={!availableTags || availableTags.length === 0}
                         >
                             <option value="">Todas las etiquetas</option>
@@ -431,19 +431,19 @@ function StudyView({
                             ))}
                         </select>
                         {(!availableTags || availableTags.length === 0) && (
-                            <div style={{ fontSize: "0.75rem", color: colors.muted, marginTop: "0.25rem" }}>
-                                Este mazo no tiene etiquetas.
+                            <div style={{ fontSize: "0.7rem", color: colors.muted, marginTop: "0.15rem" }}>
+                                Sin etiquetas
                             </div>
                         )}
                     </div>
 
                     {/* Study Mode Switcher */}
-                    <div style={controlCardStyle}>
-                        <div style={controlLabelStyle}>Modo de Estudio</div>
+                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Modo de Estudio</div>
                         <select
                             value={mode}
                             onChange={(e) => setMode(e.target.value)}
-                            style={{ ...selectStyle, width: "100%" }}
+                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
                         >
                             {modeOptions && modeOptions.map((m) => (
                                 <option key={m.id} value={m.id}>
