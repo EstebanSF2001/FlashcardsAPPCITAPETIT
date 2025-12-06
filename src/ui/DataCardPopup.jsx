@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
+import { getCachedAudioUrl, base64ToBlob } from "../utils/mediaCache";
 
 export default function DataCardPopup({ isOpen, title, content, onClose, card }) {
   const [audioUrl, setAudioUrl] = useState(null);
@@ -11,9 +12,8 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
 
   useEffect(() => {
     let isMounted = true;
-    if (audioUrl) {
-      URL.revokeObjectURL(audioUrl);
-    }
+    // Do not revoke cached URL inside the effect cleanup or here
+    // as it is shared. Only reset local state.
     setAudioUrl(null);
     setHasAudio(false);
 
@@ -29,14 +29,8 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
         const result = await window.cartadatoAudio.getAudioBufferForCard(card.id);
         if (!isMounted) return;
         if (result && result.ok && result.hasAudio && result.base64) {
-          const binary = atob(result.base64);
-          const len = binary.length;
-          const bytes = new Uint8Array(len);
-          for (let i = 0; i < len; i++) {
-            bytes[i] = binary.charCodeAt(i);
-          }
-          const blob = new Blob([bytes], { type: "audio/webm" });
-          const url = URL.createObjectURL(blob);
+          const blob = base64ToBlob(result.base64, "audio/webm");
+          const url = getCachedAudioUrl(card.id, blob);
           setAudioUrl(url);
           setHasAudio(true);
         }
@@ -52,9 +46,7 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
     loadAudio();
 
     return () => {
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-      }
+      // No revocation on unmount for cached URLs
       isMounted = false;
     };
   }, [card?.id, card?.type]);
@@ -201,16 +193,16 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
                   paddingTop: "0.75rem",
                   borderTop: "1px solid rgba(148,163,184,0.4)",
                 }}
+              >
+                <div
+                  style={{
+                    fontSize: "0.85rem",
+                    marginBottom: "0.4rem",
+                    color: "rgba(148,163,184,1)",
+                  }}
                 >
-                  <div
-                    style={{
-                      fontSize: "0.85rem",
-                      marginBottom: "0.4rem",
-                      color: "rgba(148,163,184,1)",
-                    }}
-                  >
-                    Audio guardado para esta CartaDato
-                  </div>
+                  Audio guardado para esta CartaDato
+                </div>
                 {audioUrl ? (
                   <>
                     <audio

@@ -13,7 +13,7 @@ import {
   BookOpen,
 
 
-  Database, 
+  Database,
 
 
   Layers3,
@@ -171,10 +171,12 @@ import {
   summarizeWordStats,
 } from "./utils/cardUtils";
 
-import StudyView from "./ui/StudyView";
-import BankView from "./ui/BankView";
-import BinderView from "./ui/BinderView";
-import ChallengeModeView from "./ui/ChallengeModeView";
+
+const StudyView = React.lazy(() => import("./ui/StudyView"));
+const BankView = React.lazy(() => import("./ui/BankView"));
+const BinderView = React.lazy(() => import("./ui/BinderView"));
+const ChallengeModeView = React.lazy(() => import("./ui/ChallengeModeView"));
+
 
 
 
@@ -2142,16 +2144,98 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
 
 
 
+// Helper para cargar estado inicial síncronamente (lazy init)
+function getInitialStateFromStorage() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+
+    const parsed = JSON.parse(raw);
+    const result = {};
+
+    // 1. Decks
+    if (parsed.decks && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
+      const normalizedDecks = parsed.decks
+        .filter(Boolean)
+        .map((deck) => {
+          const kind = deck.kind === "list" ? "list" : "normal";
+          const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
+
+          const normalizedCards = cardsArray.map((card) => {
+            if (!card) return card;
+
+            const fixedBack = fixMojibakeString(card.back);
+            const splitBack = splitNoteFromText(fixedBack || "");
+            const normalizedNote =
+              typeof card.note === "string"
+                ? fixMojibakeString(card.note)
+                : splitBack.note;
+            const cleanedBack = splitBack.main || fixedBack || "";
+            const normalizedListItems = Array.isArray(card.listItems)
+              ? card.listItems
+              : typeof card.listItems === "string"
+                ? card.listItems
+                  .split("/")
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+                : [];
+
+            return {
+              ...card,
+              front: fixMojibakeString(card.front),
+              back: cleanedBack,
+              note: normalizedNote || "",
+              clozeBack: fixMojibakeString(card.clozeBack),
+              tags: Array.isArray(card.tags)
+                ? card.tags.map((tag) => fixMojibakeString(tag))
+                : card.tags,
+              wordStats:
+                card && typeof card.wordStats === "object" && card.wordStats
+                  ? card.wordStats
+                  : {},
+              listItems: normalizedListItems.map((item) =>
+                fixMojibakeString(item)
+              ),
+            };
+          });
+
+          return {
+            ...deck,
+            kind,
+            name: fixMojibakeString(deck.name),
+            cards: normalizedCards,
+          };
+        });
+      result.decks = normalizedDecks;
+    }
+
+    // 2. Primitives
+    if (typeof parsed.activeDeckId === "string") result.activeDeckId = parsed.activeDeckId;
+    if (typeof parsed.currentIndex === "number") result.currentIndex = parsed.currentIndex;
+    if (typeof parsed.studiedToday === "number") result.studiedToday = parsed.studiedToday;
+    if (typeof parsed.view === "string") result.view = parsed.view;
+    if (typeof parsed.autoCloseCorrectionPopup === "boolean") result.autoCloseCorrectionPopup = parsed.autoCloseCorrectionPopup;
+
+    return result;
+  } catch (error) {
+    console.error("Error loading saved progress in lazy init:", error);
+    return {};
+  }
+}
+
 export default function App() {
 
 
-  const [decks, setDecks] = useState(() => createInitialDecks());
+  const [savedState] = useState(() => getInitialStateFromStorage());
+
+  const [decks, setDecks] = useState(() => savedState.decks || createInitialDecks());
 
 
-  const [activeDeckId, setActiveDeckId] = useState("civil-arrendamiento");
+  const [activeDeckId, setActiveDeckId] = useState(() => savedState.activeDeckId || "civil-arrendamiento");
 
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(() => savedState.currentIndex ?? 0);
 
 
 
@@ -2172,10 +2256,10 @@ export default function App() {
 
 
 
-  const [studiedToday, setStudiedToday] = useState(0);
+  const [studiedToday, setStudiedToday] = useState(() => savedState.studiedToday ?? 0);
 
 
-  const [view, setView] = useState("study");
+  const [view, setView] = useState(() => savedState.view || "study");
   const prevViewRef = useRef("study");
   const [isMobile, setIsMobile] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
@@ -2247,7 +2331,7 @@ export default function App() {
   const [popupKeywords, setPopupKeywords] = useState([]);
   const [popupFeedbackDetails, setPopupFeedbackDetails] = useState(null);
   const [popupNote, setPopupNote] = useState("");
-  const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(true);
+  const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(() => savedState.autoCloseCorrectionPopup ?? true);
   const lastAnswerRef = useRef({ cardId: null, text: "" });
   const openCorrection = useCallback(
     ({ correctAnswer, userAnswer, note, keywords, feedbackDetails }) => {
@@ -2720,152 +2804,6 @@ export default function App() {
       setMode(modeOptions[0].id);
     }
   }, [modeOptions, mode]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (typeof window === "undefined") return;
-
-
-    try {
-
-
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-
-
-      if (!raw) return;
-
-
-      const parsed = JSON.parse(raw);
-
-
-      if (parsed.decks && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
-
-
-        const normalizedDecks = parsed.decks
-          .filter(Boolean)
-          .map((deck) => {
-            const kind = deck.kind === "list" ? "list" : "normal";
-            const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
-            // A partir de ahora la lógica depende de cada carta (listItems) y no del kind del mazo.
-            const normalizedCards = cardsArray.map((card) => {
-              if (!card) {
-                return card;
-              }
-
-              const fixedBack = fixMojibakeString(card.back);
-              const splitBack = splitNoteFromText(fixedBack || "");
-              const normalizedNote =
-                typeof card.note === "string"
-                  ? fixMojibakeString(card.note)
-                  : splitBack.note;
-              const cleanedBack = splitBack.main || fixedBack || "";
-              const normalizedListItems = Array.isArray(card.listItems)
-                ? card.listItems
-                : typeof card.listItems === "string"
-                  ? card.listItems
-                    .split("/")
-                    .map((item) => item.trim())
-                    .filter(Boolean)
-                  : [];
-
-              const baseCard = {
-                ...card,
-                front: fixMojibakeString(card.front),
-                back: cleanedBack,
-                note: normalizedNote || "",
-                clozeBack: fixMojibakeString(card.clozeBack),
-                tags: Array.isArray(card.tags)
-                  ? card.tags.map((tag) => fixMojibakeString(tag))
-                  : card.tags,
-                wordStats:
-                  card && typeof card.wordStats === "object" && card.wordStats
-                    ? card.wordStats
-                    : {},
-                listItems: normalizedListItems.map((item) =>
-                  fixMojibakeString(item)
-                ),
-              };
-
-              return baseCard;
-            });
-
-            return {
-              ...deck,
-              kind,
-              name: fixMojibakeString(deck.name),
-              cards: normalizedCards,
-            };
-          });
-
-
-        setDecks(normalizedDecks);
-
-
-      }
-
-
-      if (typeof parsed.activeDeckId === "string") {
-
-
-        setActiveDeckId(parsed.activeDeckId);
-
-
-      }
-
-
-      if (typeof parsed.currentIndex === "number") {
-
-
-        setCurrentIndex(parsed.currentIndex);
-
-
-      }
-
-
-      if (typeof parsed.studiedToday === "number") {
-
-
-        setStudiedToday(parsed.studiedToday);
-
-
-      }
-
-
-      if (typeof parsed.view === "string") {
-
-
-        setView(parsed.view);
-
-
-      }
-
-      setAutoCloseCorrectionPopup(
-        typeof parsed.autoCloseCorrectionPopup === "boolean"
-          ? parsed.autoCloseCorrectionPopup
-          : true
-      );
-
-
-    } catch (error) {
-
-
-      console.error("Error loading saved progress:", error);
-
-
-    }
-
-
-  }, []);
-
-
-
-
-
   const getAverageScore = (card) => {
 
 
@@ -3442,52 +3380,29 @@ export default function App() {
 
 
 
+  // Efecto para guardar estado en localStorage debounced
   useEffect(() => {
-
-
     if (typeof window === "undefined") return;
 
+    const saveState = () => {
+      try {
+        const payload = {
+          decks,
+          activeDeckId,
+          currentIndex,
+          studiedToday,
+          view,
+          autoCloseCorrectionPopup,
+        };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (error) {
+        console.error("Error saving progress:", error);
+      }
+    };
 
-    try {
-
-
-      const payload = {
-
-
-        decks,
-
-
-        activeDeckId,
-
-
-        currentIndex,
-
-
-        studiedToday,
-
-
-        view,
-
-
-        autoCloseCorrectionPopup,
-
-
-      };
-
-
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-
-
-    } catch (error) {
-
-
-      console.error("Error saving progress:", error);
-
-
-    }
-
-
-  }, [decks, activeDeckId, currentIndex, studiedToday, view]);
+    const timeoutId = setTimeout(saveState, 1000);
+    return () => clearTimeout(timeoutId);
+  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup]);
 
 
 
@@ -4286,28 +4201,28 @@ export default function App() {
 
     const newCard = isDataType
       ? {
-          ...createEmptyCard({
-            front,
-            backText: "",
-            note: finalNote,
-            isList: false,
-            listItems: [],
-            keywords: [],
-          }),
-          type: "cartadato",
-          dataContent: backText,
-          back: "",
+        ...createEmptyCard({
+          front,
+          backText: "",
+          note: finalNote,
+          isList: false,
           listItems: [],
           keywords: [],
-        }
+        }),
+        type: "cartadato",
+        dataContent: backText,
+        back: "",
+        listItems: [],
+        keywords: [],
+      }
       : createEmptyCard({
-          front,
-          backText,
-          note: finalNote,
-          isList: isListType,
-          listItems,
-          keywords,
-        });
+        front,
+        backText,
+        note: finalNote,
+        isList: isListType,
+        listItems,
+        keywords,
+      });
 
     setDecks((prev) =>
       prev.map((deck) =>
@@ -5184,12 +5099,12 @@ export default function App() {
       keywordStats:
         finalDetail && currentCard?.keywords?.length > 0
           ? {
-              found: Math.round(
-                (finalDetail.keywordScoreRatio || 0) *
-                currentCard.keywords.length
-              ),
-              total: currentCard.keywords.length,
-            }
+            found: Math.round(
+              (finalDetail.keywordScoreRatio || 0) *
+              currentCard.keywords.length
+            ),
+            total: currentCard.keywords.length,
+          }
           : null,
       recommendation,
     };
@@ -9074,121 +8989,118 @@ export default function App() {
           </div>
         </header>
 
+        <React.Suspense fallback={<div className="app-loading">Cargando...</div>}>
+          {view === "study" && (
+            <StudyView
+              isMobile={isMobile}
+              currentCard={currentCard}
+              currentIndex={currentIndex}
+              studyCardsLength={studyCardsLength}
+              reactionGifSrc={reactionGifSrc}
+              assetBase={assetBase}
+              reactionState={answerMood}
+              reactionMessage={reactionMessage}
+              modeContent={modeContent}
+              answerFeedback={answerFeedback}
+              nachoModeEnabled={nachoModeEnabled}
+              onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
+              onNachoTimeout={handleNachoTimeout}
+              registerNachoControls={registerNachoControls}
+              nachoAutoGradeResult={nachoAutoGradeResult}
+              controlsOpen={controlsOpen}
+              setControlsOpen={setControlsOpen}
+              activeDeckId={activeDeckId}
+              setActiveDeckId={setActiveDeckId}
+              decks={decks}
+              mode={mode}
+              setMode={setMode}
+              modeOptions={modeOptions}
+              studiedToday={studiedToday}
+              dueCount={dueCount}
+              cards={cards}
+              effectiveMode={effectiveMode}
+              seenCardIds={seenCardIds}
+              cardQualities={cardQualities}
+              goToNextCard={goToNextCard}
+              getButtonStyle={getButtonStyle}
+              onCheckAnswer={checkHandlerForCard}
+              autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+              labelFilters={labelFilters}
+              setLabelFilters={setLabelFilters}
+              dataCardsViewed={dataCardsViewed}
+              setDataCardsViewed={setDataCardsViewed}
+              dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
+            />
+          )}
 
+          {view === "bank" && (
+            <BankView
+              isListTarget={isListTarget}
+              newDeckName={newDeckName}
+              setNewDeckName={setNewDeckName}
+              newDeckIsList={newDeckIsList}
+              setNewDeckIsList={setNewDeckIsList}
+              handleCreateDeck={handleCreateDeck}
+              deckError={deckError}
+              deckMessage={deckMessage}
+              bulkTargetDeckId={bulkTargetDeckId}
+              setBulkTargetDeckId={setBulkTargetDeckId}
+              decks={decks}
+              bulkMergeMode={bulkMergeMode}
+              setBulkMergeMode={setBulkMergeMode}
+              bulkQuestionsText={bulkQuestionsText}
+              setBulkQuestionsText={setBulkQuestionsText}
+              handleBulkImport={handleBulkImport}
+              bulkError={bulkError}
+              bulkMessage={bulkMessage}
+              getButtonStyle={getButtonStyle}
+            />
+          )}
 
+          {view === "challenge" && (
+            <ChallengeModeView
+              decks={decks}
+              assetBase={assetBase}
+              onRegisterAnswer={rememberUserAnswerForStats}
+            />
+          )}
 
-
-
-        {view === "study" && (
-          <StudyView
-            isMobile={isMobile}
-            currentCard={currentCard}
-            currentIndex={currentIndex}
-            studyCardsLength={studyCardsLength}
-            reactionGifSrc={reactionGifSrc}
-            assetBase={assetBase}
-            reactionState={answerMood}
-            reactionMessage={reactionMessage}
-            modeContent={modeContent}
-            answerFeedback={answerFeedback}
-            nachoModeEnabled={nachoModeEnabled}
-            onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
-            onNachoTimeout={handleNachoTimeout}
-            registerNachoControls={registerNachoControls}
-            nachoAutoGradeResult={nachoAutoGradeResult}
-            controlsOpen={controlsOpen}
-            setControlsOpen={setControlsOpen}
-            activeDeckId={activeDeckId}
-            setActiveDeckId={setActiveDeckId}
-            decks={decks}
-            mode={mode}
-            setMode={setMode}
-            modeOptions={modeOptions}
-            studiedToday={studiedToday}
-            dueCount={dueCount}
-            cards={cards}
-            effectiveMode={effectiveMode}
-            seenCardIds={seenCardIds}
-            cardQualities={cardQualities}
-            goToNextCard={goToNextCard}
-            getButtonStyle={getButtonStyle}
-            onCheckAnswer={checkHandlerForCard}
-            autoCloseCorrectionPopup={autoCloseCorrectionPopup}
-            labelFilters={labelFilters}
-            setLabelFilters={setLabelFilters}
-            dataCardsViewed={dataCardsViewed}
-            setDataCardsViewed={setDataCardsViewed}
-            dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
-          />
-        )}
-
-        {view === "bank" && (
-          <BankView
-            isListTarget={isListTarget}
-            newDeckName={newDeckName}
-            setNewDeckName={setNewDeckName}
-            newDeckIsList={newDeckIsList}
-            setNewDeckIsList={setNewDeckIsList}
-            handleCreateDeck={handleCreateDeck}
-            deckError={deckError}
-            deckMessage={deckMessage}
-            bulkTargetDeckId={bulkTargetDeckId}
-            setBulkTargetDeckId={setBulkTargetDeckId}
-            decks={decks}
-            bulkMergeMode={bulkMergeMode}
-            setBulkMergeMode={setBulkMergeMode}
-            bulkQuestionsText={bulkQuestionsText}
-            setBulkQuestionsText={setBulkQuestionsText}
-            handleBulkImport={handleBulkImport}
-            bulkError={bulkError}
-            bulkMessage={bulkMessage}
-            getButtonStyle={getButtonStyle}
-          />
-        )}
-
-        {view === "challenge" && (
-          <ChallengeModeView
-            decks={decks}
-            assetBase={assetBase}
-            onRegisterAnswer={rememberUserAnswerForStats}
-          />
-        )}
-
-        {view === "binder" && (
-          <BinderView
-            activeDeck={activeDeck}
-            decks={decks}
-            activeDeckId={activeDeckId}
-            handleSelectBinderDeck={handleSelectBinderDeck}
-            handleCreateSubdeck={handleCreateSubdeck}
-            handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
-            handleToggleCardSubdeck={handleToggleCardSubdeck}
-            handleDeleteDeck={handleDeleteDeck}
-            handleDeleteSubdeck={handleDeleteSubdeck}
-            handleMoveCardToDeck={handleMoveCardToDeck}
-            handleMergeDecks={handleMergeDecks}
-            handleDeleteCardFromDeck={handleDeleteCardFromDeck}
-            draggedCardId={draggedCardId}
-            draggedFromDeckId={draggedFromDeckId}
-            setDraggedCardId={setDraggedCardId}
-            setDraggedFromDeckId={setDraggedFromDeckId}
-            binderPage={binderPage}
-            studiedToday={studiedToday}
-            dueCount={dueCount}
-            effectiveMode={effectiveMode}
-            isMobile={isMobile}
-            currentCard={currentCard}
-            openBinderPreview={openBinderPreview}
-            seenCardIds={seenCardIds}
-            cardQualities={cardQualities}
-            goToNextCard={goToNextCard}
-            autoCloseCorrectionPopup={autoCloseCorrectionPopup}
-            setBinderDeckError={setBinderDeckError}
-            setBinderDeckMessage={setBinderDeckMessage}
-            setShowBinderCreateDeck={setShowBinderCreateDeck}
-            onBulkLabelCards={handleBulkLabelCards}
-          />
-        )}
+          {view === "binder" && (
+            <BinderView
+              activeDeck={activeDeck}
+              decks={decks}
+              activeDeckId={activeDeckId}
+              handleSelectBinderDeck={handleSelectBinderDeck}
+              handleCreateSubdeck={handleCreateSubdeck}
+              handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
+              handleToggleCardSubdeck={handleToggleCardSubdeck}
+              handleDeleteDeck={handleDeleteDeck}
+              handleDeleteSubdeck={handleDeleteSubdeck}
+              handleMoveCardToDeck={handleMoveCardToDeck}
+              handleMergeDecks={handleMergeDecks}
+              handleDeleteCardFromDeck={handleDeleteCardFromDeck}
+              draggedCardId={draggedCardId}
+              draggedFromDeckId={draggedFromDeckId}
+              setDraggedCardId={setDraggedCardId}
+              setDraggedFromDeckId={setDraggedFromDeckId}
+              binderPage={binderPage}
+              studiedToday={studiedToday}
+              dueCount={dueCount}
+              effectiveMode={effectiveMode}
+              isMobile={isMobile}
+              currentCard={currentCard}
+              openBinderPreview={openBinderPreview}
+              seenCardIds={seenCardIds}
+              cardQualities={cardQualities}
+              goToNextCard={goToNextCard}
+              autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+              setBinderDeckError={setBinderDeckError}
+              setBinderDeckMessage={setBinderDeckMessage}
+              setShowBinderCreateDeck={setShowBinderCreateDeck}
+              onBulkLabelCards={handleBulkLabelCards}
+            />
+          )}
+        </React.Suspense>
 
       </div>
 
