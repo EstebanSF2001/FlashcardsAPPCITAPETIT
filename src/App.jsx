@@ -45,8 +45,13 @@ import {
 
 
   PartyPopper,
-
-
+  Network,
+  Gamepad2,
+  Share2,
+  Swords,
+  ArrowLeft,
+  Construction,
+  Newspaper,
 } from "lucide-react";
 
 
@@ -131,6 +136,7 @@ import {
 import { STUDY_MODES, getModeLabel } from "./config/studyModes";
 import shuffle from "./utils/shuffle";
 import { compareListResponses } from "./utils/similarity";
+import { parseBulkMixedQuestions } from "./utils/importUtils";
 import CorrectionPopup from "./ui/CorrectionPopup";
 import baseDeckText from "./config/baseDeck.txt?raw";
 import {
@@ -173,9 +179,17 @@ import {
 
 
 const StudyView = React.lazy(() => import("./ui/StudyView"));
-const BankView = React.lazy(() => import("./ui/BankView"));
+const QuestionBank = React.lazy(() => import("./ui/QuestionBank"));
 const BinderView = React.lazy(() => import("./ui/BinderView"));
 const ChallengeModeView = React.lazy(() => import("./ui/ChallengeModeView"));
+const NetworksView = React.lazy(() => import("./ui/NetworksView"));
+const NetworkPlayView = React.lazy(() => import("./ui/NetworkPlayView"));
+const RepositoryView = React.lazy(() => import("./ui/RepositoryView"));
+const PlayHub = React.lazy(() => import("./ui/PlayHub"));
+
+import StudyInput from "./ui/inputs/StudyInput";
+import ListInput from "./ui/inputs/ListInput";
+import ClozeInput from "./ui/inputs/ClozeInput";
 
 
 
@@ -428,570 +442,7 @@ function extractKeywordsFromDefinition(rawDefinition) {
 
 
 
-function parseBulkQuestions(text) {
 
-
-  const lines = text.split("\n");
-
-
-  const newCards = [];
-
-
-  let ignoredCount = 0;
-
-
-
-
-
-  for (const rawLine of lines) {
-
-
-    const line = rawLine.trim();
-
-
-    if (!line) continue;
-
-
-
-    const { main: lineWithoutNote, note } = splitNoteFromText(line);
-
-
-    if (!lineWithoutNote) continue;
-
-
-
-
-    const slashIndex = lineWithoutNote.indexOf("/");
-
-
-    if (slashIndex === -1) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const left = lineWithoutNote.slice(0, slashIndex).trim();
-
-
-    const right = lineWithoutNote.slice(slashIndex + 1).trim();
-
-
-
-
-
-    if (!left || !right) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-
-
-    const { main: answer, note: inlineNote } = splitNoteFromText(right);
-
-
-
-
-
-    if (!question || !answer) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    let cleanDefinition = answer;
-
-
-    let keywords = [];
-
-
-
-    if (answer.includes("[") && answer.includes("]")) {
-
-
-      const extracted = extractKeywordsFromDefinition(answer);
-
-
-      cleanDefinition = extracted.cleanDefinition;
-
-
-      keywords = extracted.keywords;
-
-
-    }
-
-
-
-
-    newCards.push({
-
-
-      id: `bulk-${Date.now()}-${newCards.length}`,
-
-
-      front: question,
-
-
-      back: cleanDefinition,
-
-
-      note: note || inlineNote || "",
-
-
-      clozeBack: null,
-
-
-      tags: [],
-
-
-      coverImage: "",
-
-
-      keywords,
-
-
-      nextReview: new Date().toISOString(),
-
-
-      easeFactor: 2.5,
-
-
-      intervalDays: 0,
-
-
-      repetitions: 0,
-
-
-      totalAttempts: 0,
-
-
-      totalScoreAccum: 0,
-
-
-      bestScore: 0,
-
-
-      perfectDays: [],
-
-
-      animalId: getRandomAnimalId(),
-
-
-      colorProgress: 0,
-
-
-      colorProgressToday: 0,
-
-
-      colorProgressDate: null,
-
-
-      wordStats: {},
-
-
-    });
-
-
-  }
-
-
-
-
-
-  return { newCards, ignoredCount };
-
-
-}
-
-
-
-
-
-function parseBulkListQuestions(text) {
-
-
-  const lines = text.split("\n");
-
-
-  const newCards = [];
-
-
-  let ignoredCount = 0;
-
-
-
-
-
-  for (const rawLine of lines) {
-
-
-    const line = rawLine.trim();
-
-
-    if (!line) continue;
-
-
-
-    const { main: lineWithoutNote, note } = splitNoteFromText(line);
-
-
-    if (!lineWithoutNote) continue;
-
-
-
-
-    const colonIndex = lineWithoutNote.indexOf(":");
-
-
-    if (colonIndex === -1) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const left = lineWithoutNote.slice(0, colonIndex).trim();
-
-
-    const right = lineWithoutNote.slice(colonIndex + 1).trim();
-
-
-
-
-
-    if (!left || !right) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-
-
-    const { main: itemsText, note: inlineNote } = splitNoteFromText(right);
-
-
-    const rawItems = itemsText
-
-
-      .split("/")
-
-
-      .map((s) => s.trim())
-
-
-      .filter(Boolean);
-
-
-
-
-
-    if (!concept || rawItems.length === 0) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const listText = rawItems.join(" / ");
-
-
-
-
-
-    newCards.push({
-
-
-      id: `list-${Date.now()}-${newCards.length}`,
-
-
-      front: concept,
-
-
-      back: listText,
-
-
-      note: note || inlineNote || "",
-
-
-      listItems: rawItems,
-
-
-      clozeBack: null,
-
-
-      tags: [],
-
-
-      coverImage: "",
-
-
-      keywords: [],
-
-
-      nextReview: new Date().toISOString(),
-
-
-      easeFactor: 2.5,
-
-
-      intervalDays: 0,
-
-
-      repetitions: 0,
-
-
-      totalAttempts: 0,
-
-
-      totalScoreAccum: 0,
-
-
-      bestScore: 0,
-
-
-      perfectDays: [],
-
-
-      animalId: getRandomAnimalId(),
-
-
-      colorProgress: 0,
-
-
-      colorProgressToday: 0,
-
-
-      colorProgressDate: null,
-
-
-      wordStats: {},
-
-
-    });
-
-
-  }
-
-
-
-
-
-  return { newCards, ignoredCount };
-
-
-}
-
-
-// FASE 2: Parser mixto de importación (listas + escritas)
-function parseBulkMixedQuestions(text) {
-  const lines = text.split("\n");
-  const cards = [];
-  let ignoredCount = 0;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-
-    // CartaDato: &Titulo& contenido
-    if (line.startsWith("&")) {
-      const parts = line.split("&");
-      if (parts.length >= 3) {
-        const title = parts[1]?.trim();
-        const content = parts.slice(2).join("&").trim();
-        if (title && content) {
-          cards.push({
-            id: `mixed-data-${Date.now()}-${cards.length}`,
-            type: "cartadato",
-            front: title,
-            dataContent: content,
-            back: "",
-            note: "",
-            clozeBack: null,
-            tags: [],
-            coverImage: "",
-            keywords: [],
-            nextReview: new Date().toISOString(),
-            easeFactor: 2.5,
-            intervalDays: 0,
-            repetitions: 0,
-            totalAttempts: 0,
-            totalScoreAccum: 0,
-            bestScore: 0,
-            perfectDays: [],
-            animalId: getRandomAnimalId(),
-            colorProgress: 0,
-            colorProgressToday: 0,
-            colorProgressDate: null,
-            wordStats: {},
-          });
-          continue;
-        }
-      }
-    }
-
-    const { main: lineWithoutNote, note } = splitNoteFromText(line);
-    if (!lineWithoutNote) continue;
-
-    const firstSlash = lineWithoutNote.indexOf("/");
-    const colonIndex = lineWithoutNote.indexOf(":");
-    const slashCount = (lineWithoutNote.match(/\//g) || []).length;
-    const isListLine =
-      colonIndex !== -1 &&
-      (firstSlash === -1 || colonIndex < firstSlash) &&
-      slashCount >= 2;
-
-    if (isListLine) {
-      const left = lineWithoutNote.slice(0, colonIndex).trim();
-      const right = lineWithoutNote.slice(colonIndex + 1).trim();
-      if (!left || !right) {
-        ignoredCount++;
-        continue;
-      }
-      const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-      const { main: itemsText, note: inlineNote } = splitNoteFromText(right);
-      const rawItems = (itemsText || "")
-        .split("/")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (!concept || rawItems.length === 0) {
-        ignoredCount++;
-        continue;
-      }
-      const listText = rawItems.join(" / ");
-      cards.push({
-        id: `mixed-list-${Date.now()}-${cards.length}`,
-        front: concept,
-        back: listText,
-        note: note || inlineNote || "",
-        listItems: rawItems,
-        clozeBack: null,
-        tags: [],
-        coverImage: "",
-        keywords: [],
-        nextReview: new Date().toISOString(),
-        easeFactor: 2.5,
-        intervalDays: 0,
-        repetitions: 0,
-        totalAttempts: 0,
-        totalScoreAccum: 0,
-        bestScore: 0,
-        perfectDays: [],
-        animalId: getRandomAnimalId(),
-        colorProgress: 0,
-        colorProgressToday: 0,
-        colorProgressDate: null,
-        wordStats: {},
-      });
-      continue;
-    }
-
-    if (firstSlash === -1) {
-      ignoredCount++;
-      continue;
-    }
-
-    const left = lineWithoutNote.slice(0, firstSlash).trim();
-    const right = lineWithoutNote.slice(firstSlash + 1).trim();
-    if (!left || !right) {
-      ignoredCount++;
-      continue;
-    }
-    const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-    const { main: answer, note: inlineNote } = splitNoteFromText(right);
-    if (!question || !answer) {
-      ignoredCount++;
-      continue;
-    }
-
-    let cleanDefinition = answer;
-    let keywords = [];
-    if (answer.includes("[") && answer.includes("]")) {
-      const extracted = extractKeywordsFromDefinition(answer);
-      cleanDefinition = extracted.cleanDefinition;
-      keywords = extracted.keywords;
-    }
-
-    cards.push({
-      id: `mixed-${Date.now()}-${cards.length}`,
-      front: question,
-      back: cleanDefinition,
-      note: note || inlineNote || "",
-      clozeBack: null,
-      tags: [],
-      coverImage: "",
-      keywords,
-      nextReview: new Date().toISOString(),
-      easeFactor: 2.5,
-      intervalDays: 0,
-      repetitions: 0,
-      totalAttempts: 0,
-      totalScoreAccum: 0,
-      bestScore: 0,
-      perfectDays: [],
-      animalId: getRandomAnimalId(),
-      colorProgress: 0,
-      colorProgressToday: 0,
-      colorProgressDate: null,
-      wordStats: {},
-    });
-  }
-
-  return { cards, ignoredCount };
-}
 
 
 
@@ -2130,6 +1581,34 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
               </div>
             </div>
           )}
+
+          {/* Section: Notas Personales */}
+          <div style={{ marginTop: "1rem", borderTop: `1px solid ${colors.border}`, paddingTop: "0.75rem" }}>
+            <div style={{ ...labelStyle, marginBottom: "0.5rem" }}>
+              Notas Personales
+            </div>
+            {card.comments && card.comments.length > 0 ? (
+              <div style={{ maxHeight: "150px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                {card.comments.slice().reverse().map((c) => (
+                  <div key={c.id} style={{
+                    backgroundColor: "rgba(241, 245, 249, 0.5)",
+                    padding: "0.5rem",
+                    borderRadius: "6px",
+                    fontSize: "0.85rem"
+                  }}>
+                    <div style={{ fontSize: "0.75rem", color: colors.textLight, marginBottom: "0.2rem" }}>
+                      {new Date(c.date).toLocaleString()}
+                    </div>
+                    <div style={{ whiteSpace: "pre-wrap", color: colors.text }}>{c.text}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ color: colors.muted, fontSize: "0.9rem", fontStyle: "italic", textAlign: "center", paddingBottom: "0.5rem" }}>
+                No hay notas personales registradas
+              </div>
+            )}
+          </div>
         </motion.div>
       </motion.div>
     </AnimatePresence>
@@ -2217,6 +1696,11 @@ function getInitialStateFromStorage() {
     if (typeof parsed.view === "string") result.view = parsed.view;
     if (typeof parsed.autoCloseCorrectionPopup === "boolean") result.autoCloseCorrectionPopup = parsed.autoCloseCorrectionPopup;
 
+    // 3. Networks
+    if (parsed.networks && Array.isArray(parsed.networks)) {
+      result.networks = parsed.networks.filter(n => n && typeof n.id === "string");
+    }
+
     return result;
   } catch (error) {
     console.error("Error loading saved progress in lazy init:", error);
@@ -2224,18 +1708,31 @@ function getInitialStateFromStorage() {
   }
 }
 
-export default function App() {
+function App() {
 
 
   const [savedState] = useState(() => getInitialStateFromStorage());
 
   const [decks, setDecks] = useState(() => savedState.decks || createInitialDecks());
+  const [networks, setNetworks] = useState(() => savedState.networks || []);
 
 
   const [activeDeckId, setActiveDeckId] = useState(() => savedState.activeDeckId || "civil-arrendamiento");
 
 
   const [currentIndex, setCurrentIndex] = useState(() => savedState.currentIndex ?? 0);
+
+  const [studiedToday, setStudiedToday] = useState(() => savedState.studiedToday ?? 0);
+  const [view, setView] = useState(() => savedState.view || "play"); // "play" | "bank" | "binder" | "network-play" (legacy check)
+  const [playMode, setPlayMode] = useState(null); // null (hub) | "classic" | "networks" | "challenge"
+  const [playingNetwork, setPlayingNetwork] = useState(null);
+  const prevViewRef = useRef("study");
+  const prevPlayModeRef = useRef(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [tabsOpen, setTabsOpen] = useState(true);
+  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
+  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
 
 
 
@@ -2251,21 +1748,6 @@ export default function App() {
 
 
   const [currentRandomMode, setCurrentRandomMode] = useState(null);
-
-
-
-
-
-  const [studiedToday, setStudiedToday] = useState(() => savedState.studiedToday ?? 0);
-
-
-  const [view, setView] = useState(() => savedState.view || "study");
-  const prevViewRef = useRef("study");
-  const [isMobile, setIsMobile] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(true);
-  const [tabsOpen, setTabsOpen] = useState(true);
-  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
-  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
   const [nachoTimeoutFired, setNachoTimeoutFired] = useState(false);
   const nachoControlsRef = useRef(null);
 
@@ -2274,8 +1756,11 @@ export default function App() {
   // Estado de interacción por modo
 
 
-  const [writtenAnswer, setWrittenAnswer] = useState("");
 
+
+
+  const [writtenAnswer, setWrittenAnswer] = useState("");
+  const [clozeInputs, setClozeInputs] = useState({});
 
   const [showOfficialBack, setShowOfficialBack] = useState(false);
 
@@ -2286,7 +1771,7 @@ export default function App() {
   const [showCloze, setShowCloze] = useState(false);
 
 
-  const [clozeInputs, setClozeInputs] = useState([]);
+
 
 
   const [clozeChecked, setClozeChecked] = useState(false);
@@ -2331,6 +1816,7 @@ export default function App() {
   const [popupKeywords, setPopupKeywords] = useState([]);
   const [popupFeedbackDetails, setPopupFeedbackDetails] = useState(null);
   const [popupNote, setPopupNote] = useState("");
+  const [commentText, setCommentText] = useState("");
   const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(() => savedState.autoCloseCorrectionPopup ?? true);
   const lastAnswerRef = useRef({ cardId: null, text: "" });
   const openCorrection = useCallback(
@@ -2379,7 +1865,7 @@ export default function App() {
   // Estados para MAZO LISTA
 
 
-  const [listWrittenAnswer, setListWrittenAnswer] = useState("");
+
 
   const [shuffledListItems, setShuffledListItems] = useState([]);
 
@@ -2407,31 +1893,7 @@ export default function App() {
   // Estado del formulario de base de preguntas
 
 
-  const [bulkQuestionsText, setBulkQuestionsText] = useState("");
 
-
-  const [bulkTargetDeckId, setBulkTargetDeckId] = useState("civil-arrendamiento");
-
-
-  const [bulkMessage, setBulkMessage] = useState("");
-
-
-  const [bulkError, setBulkError] = useState("");
-
-
-  const [bulkMergeMode, setBulkMergeMode] = useState("append");
-
-
-  const [newDeckIsList, setNewDeckIsList] = useState(false);
-
-
-  const [newDeckName, setNewDeckName] = useState("");
-
-
-  const [deckMessage, setDeckMessage] = useState("");
-
-
-  const [deckError, setDeckError] = useState("");
 
 
   const [cardQualities, setCardQualities] = useState({});
@@ -2486,6 +1948,7 @@ export default function App() {
   const [imagePreviews, setImagePreviews] = useState([]);
   // Filtros de etiqueta para estudio/reto
   const [labelFilters, setLabelFilters] = useState([]);
+  const [activeTagFilter, setActiveTagFilter] = useState(""); // NEW: Tag filter state
   const [dataCardsViewed, setDataCardsViewed] = useState(0);
   const dataCardIdsViewedThisSession = useRef(new Set());
 
@@ -2497,6 +1960,23 @@ export default function App() {
     [activeDeckId, decks]
   );
 
+  // Calculate available tags for the generic filter
+  const availableTags = useMemo(() => {
+    if (!activeDeck || !Array.isArray(activeDeck.cards)) return [];
+    const tags = new Set();
+    activeDeck.cards.forEach(card => {
+      if (Array.isArray(card.tags)) {
+        card.tags.forEach(tag => tags.add(tag));
+      }
+    });
+    return Array.from(tags).sort();
+  }, [activeDeck]);
+
+  // Reset tag filter when deck changes
+  useEffect(() => {
+    setActiveTagFilter("");
+  }, [activeDeckId]);
+
 
   const cards = useMemo(() => activeDeck ? activeDeck.cards : [], [activeDeck]);
 
@@ -2504,8 +1984,16 @@ export default function App() {
   const studyCards = useMemo(() => {
     const applyLabelFilter = (arr) => {
       if (!Array.isArray(arr)) return [];
-      if (!labelFilters || labelFilters.length === 0) return arr;
-      return arr.filter((card) => labelFilters.includes(card?.labelType));
+      let filtered = arr;
+      // 1. Label/Subdeck filter (legacy/specific)
+      if (labelFilters && labelFilters.length > 0) {
+        filtered = filtered.filter((card) => labelFilters.includes(card?.labelType));
+      }
+      // 2. Generic Tag Filter (NEW)
+      if (activeTagFilter) {
+        filtered = filtered.filter(card => Array.isArray(card.tags) && card.tags.includes(activeTagFilter));
+      }
+      return filtered;
     };
     if (
       isDefectiveRound &&
@@ -2515,7 +2003,7 @@ export default function App() {
       return applyLabelFilter(defectiveQueue);
     }
     return applyLabelFilter(cards);
-  }, [cards, defectiveQueue, isDefectiveRound, labelFilters]);
+  }, [cards, defectiveQueue, isDefectiveRound, labelFilters, activeTagFilter]);
 
   const studyCardsLength = studyCards.length;
 
@@ -2576,10 +2064,7 @@ export default function App() {
     });
 
 
-  const targetDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
 
-
-  const isListTarget = targetDeck?.kind === "list";
 
 
   const listModeOptions = useMemo(
@@ -2744,24 +2229,19 @@ export default function App() {
 
 
   useEffect(() => {
-
-
     const previousView = prevViewRef.current;
+    const previousPlayMode = prevPlayModeRef.current;
 
+    const isNowClassic = view === "study" || (view === "play" && playMode === "classic");
+    const wasClassic = previousView === "study" || (previousView === "play" && previousPlayMode === "classic");
 
-    if (previousView !== "study" && view === "study" && activeDeckId) {
-
-
+    if (!wasClassic && isNowClassic && activeDeckId) {
       reshuffleDeck(activeDeckId);
-
-
     }
 
-
     prevViewRef.current = view;
-
-
-  }, [view, activeDeckId, reshuffleDeck]);
+    prevPlayModeRef.current = playMode;
+  }, [view, playMode, activeDeckId, reshuffleDeck]);
 
 
   useEffect(() => {
@@ -2805,20 +2285,46 @@ export default function App() {
     }
   }, [modeOptions, mode]);
   const getAverageScore = (card) => {
-
-
     const attempts = card.totalAttempts ?? 0;
-
-
     const accum = card.totalScoreAccum ?? 0;
-
-
     if (attempts === 0) return 0;
-
-
     return accum / attempts;
+  };
 
+  const handleAddComment = (text) => {
+    if (!activeDeckId || typeof currentIndex !== 'number' || !decks) return;
 
+    // Create new comment object
+    const newComment = {
+      id: Date.now(),
+      date: new Date().toISOString(),
+      text: text
+    };
+
+    // Update Decks State
+    const updatedDecks = decks.map(d => {
+      if (d.id !== activeDeckId) return d;
+
+      // Found deck, update cards
+      const updatedCards = [...d.cards];
+      const cardIndex = currentIndex; // currentIndex matches render index
+      // Safety check if sorting/shuffling changed things, 
+      // but typically currentIndex maps to currentCard in this scope
+
+      if (cardIndex >= 0 && cardIndex < updatedCards.length) {
+        const card = updatedCards[cardIndex];
+        const oldComments = card.comments || [];
+
+        updatedCards[cardIndex] = {
+          ...card,
+          comments: [...oldComments, newComment]
+        };
+      }
+      return { ...d, cards: updatedCards };
+    });
+
+    setDecks(updatedDecks);
+    // Persist immediately (handled by useEffect on decks, but good to be explicit if needed)
   };
 
 
@@ -2956,7 +2462,7 @@ export default function App() {
 
 
 
-    setWrittenAnswer("");
+
 
 
     setShowOfficialBack(false);
@@ -3010,21 +2516,10 @@ export default function App() {
     setReorderUserOrder([]);
 
 
-    setReorderChecked(false);
-
-
-    setAnswerMood("neutral");
-
-    setAnswerFeedback(null);
 
 
 
 
-
-    setListWrittenAnswer("");
-
-
-    setListSlotsInputs([]);
 
 
     setListSlotsChecked(false);
@@ -3046,14 +2541,7 @@ export default function App() {
 
 
     if (!card) {
-
-
-      setClozeInputs([]);
-
-
       return;
-
-
     }
 
 
@@ -3061,24 +2549,7 @@ export default function App() {
 
 
     const clozeTemplate = getClozeTemplateForCard(card);
-
-
-    if (clozeTemplate) {
-
-
-      const details = parseCloze(clozeTemplate);
-
-
-      setClozeInputs(new Array(details.gaps.length).fill(""));
-
-
-    } else {
-
-
-      setClozeInputs([]);
-
-
-    }
+    // Cloze inputs state removed (handled by local component)
 
 
 
@@ -3388,6 +2859,7 @@ export default function App() {
       try {
         const payload = {
           decks,
+          networks,
           activeDeckId,
           currentIndex,
           studiedToday,
@@ -3402,7 +2874,24 @@ export default function App() {
 
     const timeoutId = setTimeout(saveState, 1000);
     return () => clearTimeout(timeoutId);
-  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup]);
+  }, [decks, networks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup]);
+
+  const handleSaveNetwork = useCallback((network) => {
+    setNetworks((prev) => {
+      const idx = prev.findIndex((n) => n.id === network.id);
+      if (idx >= 0) {
+        const newNetworks = [...prev];
+        newNetworks[idx] = network;
+        return newNetworks;
+      }
+      return [...prev, network];
+    });
+  }, []);
+
+  const handleStudyNetwork = useCallback((network) => {
+    setPlayingNetwork(network);
+    setView("network-play");
+  }, []);
 
 
 
@@ -4372,319 +3861,16 @@ export default function App() {
     });
   };
 
-
-
-  const handleBulkImport = () => {
-
-
-    const activeBulkDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
-
-
-    if (!activeBulkDeck) {
-
-
-      setBulkError("Debes seleccionar un mazo de destino válido.");
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
+  const handleDeleteDeck = (deckId) => {
+    if (!confirm("¿Seguro que quieres eliminar este mazo? Se perderán todas sus tarjetas.")) return;
+    const newDecks = decks.filter((d) => d.id !== deckId);
+    setDecks(newDecks);
+    if (activeDeckId === deckId) {
+      setActiveDeckId(newDecks.length > 0 ? newDecks[0].id : null);
     }
-
-
-
-
-
-    const trimmed = bulkQuestionsText.trim();
-
-
-    if (!trimmed) {
-
-
-      setBulkError(
-
-
-        "Debes pegar al menos una linea con el formato Pregunta / Respuesta o Concepto: item1 / item2 / item3."
-
-
-      );
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-    const { cards: newCards, ignoredCount } = parseBulkMixedQuestions(trimmed);
-
-
-
-
-    if (!newCards || newCards.length === 0) {
-
-
-      setBulkError(
-
-
-        "No se pudo importar ninguna tarjeta. Revisa el formato (usa '/' para separar pregunta y respuesta o ':' + '/' para listas)."
-
-
-      );
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    setDecks((prev) =>
-
-
-      prev.map((deck) => {
-
-
-        if (deck.id !== bulkTargetDeckId) return deck;
-
-
-        const existingCards = Array.isArray(deck.cards) ? deck.cards : [];
-
-
-        const updatedCards =
-
-
-          bulkMergeMode === "replace"
-
-
-            ? newCards
-
-
-            : [...existingCards, ...newCards];
-
-
-        const shuffledCards = shuffle(updatedCards);
-
-
-        return {
-
-
-          ...deck,
-
-
-          cards: shuffledCards,
-
-
-        };
-
-
-      })
-
-
-    );
-
-
-
-
-
-    if (bulkTargetDeckId === activeDeckId) {
-
-
-      setCurrentIndex(0);
-
-
-    }
-
-
-
-
-
-    setBulkQuestionsText("");
-
-
-    setBulkError("");
-
-
-    setBulkMessage(
-
-
-      `Se importaron ${newCards.length} tarjetas correctamente.` +
-
-
-      (ignoredCount > 0
-
-
-        ? ` Se ignoraron ${ignoredCount} línea(s) por no cumplir el formato.`
-
-
-        : "")
-
-
-    );
-
-
-    if (bulkMergeMode === "replace") {
-
-
-      setBulkMessage((prevMsg) =>
-
-
-        prevMsg + " El mazo seleccionado fue sobrescrito con estas tarjetas."
-
-
-      );
-
-
-    }
-
-
   };
 
 
-
-
-
-  const handleCreateDeck = () => {
-
-
-    const trimmedName = newDeckName.trim();
-
-
-
-
-
-    if (!trimmedName) {
-
-
-      setDeckError("Debes ingresar un nombre para el mazo.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const exists = decks.some(
-
-
-      (deck) => deck.name.toLowerCase() === trimmedName.toLowerCase()
-
-
-    );
-
-
-    if (exists) {
-
-
-      setDeckError("Ya existe un mazo con ese nombre.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const slug = trimmedName
-
-
-      .toLowerCase()
-
-
-      .normalize("NFD")
-
-
-      .replace(/[\u0300-\u036f]/g, "")
-
-
-      .replace(/[^a-z0-9]+/g, "-")
-
-
-      .replace(/^-+|-+$/g, "");
-
-
-    const newId = `deck-${slug || "sin-nombre"}-${Date.now()}`;
-
-
-
-
-
-    const newDeck = {
-
-
-      id: newId,
-
-
-      name: trimmedName,
-
-
-      kind: newDeckIsList ? "list" : "normal",
-
-
-      cards: [],
-
-
-    };
-
-
-
-
-
-    setDecks((prev) => [...prev, newDeck]);
-
-
-    setActiveDeckId(newId);
-
-
-    setBulkTargetDeckId(newId);
-
-
-    setCurrentIndex(0);
-
-
-
-
-
-    setNewDeckName("");
-
-
-    setNewDeckIsList(false);
-
-
-    setDeckError("");
-
-
-    setDeckMessage(`Mazo "${trimmedName}" creado correctamente.`);
-
-
-  };
 
   const handleCreateSubdeck = useCallback(
     (deckId, name, color) => {
@@ -4757,120 +3943,7 @@ export default function App() {
 
 
 
-  const handleDeleteDeck = useCallback(() => {
-    const targetId = bulkTargetDeckId || activeDeckId;
-    const deckToDelete = decks.find((deck) => deck.id === targetId);
 
-
-    if (!deckToDelete) {
-
-
-      setDeckError("Selecciona un mazo válido para eliminar.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-    if (decks.length <= 1) {
-
-
-      setDeckError(
-
-
-        "Debe existir al menos un mazo. Crea otro antes de borrar este."
-
-
-      );
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-    const confirmed =
-
-
-      typeof window === "undefined"
-
-
-        ? true
-
-
-        : window.confirm(
-
-
-          `¿Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
-
-
-        );
-
-
-    if (!confirmed) return;
-
-
-
-
-
-    const remainingDecks = decks.filter((deck) => deck.id !== deckToDelete.id);
-
-
-    const fallbackDeckId = remainingDecks[0]?.id || "";
-
-
-
-
-
-    setDecks(remainingDecks);
-
-
-    setActiveDeckId((prev) =>
-
-
-      prev === deckToDelete.id ? fallbackDeckId : prev
-
-
-    );
-
-
-    setBulkTargetDeckId((prev) =>
-
-
-      prev === deckToDelete.id ? fallbackDeckId : prev
-
-
-    );
-
-
-    if (activeDeckId === deckToDelete.id) {
-
-
-      setCurrentIndex(0);
-
-
-    }
-
-
-
-
-
-    setDeckError("");
-
-
-    setDeckMessage(`Mazo "${deckToDelete.name}" eliminado correctamente.`);
-
-
-  }, [activeDeckId, bulkTargetDeckId, decks]);
 
   const handleDeleteSubdeck = useCallback(
     (deckId, subdeckId) => {
@@ -4960,23 +4033,14 @@ export default function App() {
     setDraggedCardId(null);
     setDraggedFromDeckId(null);
   }, []);
-
-
-
-
-
-  const handleWrittenCheck = () => {
-
-
+  const handleWrittenCheck = (answerText) => {
     if (!currentCard) return;
 
-    const trimmedAnswer = (writtenAnswer || "").trim();
+    const raw = typeof answerText === "string" ? answerText : (writtenAnswer || "");
+    const trimmedAnswer = raw.trim();
     rememberUserAnswerForStats(currentCard, trimmedAnswer);
 
-
     if (!trimmedAnswer) {
-
-
       setAnswerMood("neutral");
 
 
@@ -5140,7 +4204,7 @@ export default function App() {
   const handlePopupNext = () => {
     setShowCorrectionPopup(false);
     setPopupSelectedGrade(null);
-    setWrittenAnswer("");
+
     setPopupNote("");
     setPopupCorrectAnswer("");
     setPopupUserAnswer("");
@@ -5185,162 +4249,128 @@ export default function App() {
 
 
 
-  const renderEvaluationButtonsStandard = () => (
 
 
-    <div style={{ marginTop: "1rem" }}>
 
 
-      <div
-
-
-        style={{
-
-
-          marginBottom: "0.5rem",
-
-
-          fontWeight: 600,
-
-
-          color: colors.text,
-
-
-        }}
-
-
-      >
-
-
-        ¿Cómo te fue?
-
-
-      </div>
-
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(5)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <CheckCircle2 size={16} />
-
-
-          La clavé
-
-
-        </button>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(3)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <CircleHelp size={16} />
-
-
-          A medias
-
-
-        </button>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(1)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <XCircle size={16} />
-
-
-          Nada que ver
-
-
-        </button>
-
-
-      </div>
-
-
-      {hasGradedCurrent && (
-
-
-        <div
-
-
+  // Helper helper per save comment
+  const handleSaveCommentClick = () => {
+    if (!commentText.trim()) return;
+    handleAddComment(commentText);
+    setCommentText("");
+  };
+
+  const renderCommentsSection = () => {
+    const comments = currentCard?.comments || [];
+    return (
+      <div style={{ marginTop: "1.5rem", paddingTop: "1rem", borderTop: `1px solid ${colors.border}` }}>
+        <h5 style={{ margin: "0 0 0.5rem 0", color: colors.text, fontSize: "0.95rem" }}>
+          Bitácora / Comentarios
+        </h5>
+
+        {/* List existing comments */}
+        {comments.length > 0 && (
+          <div style={{ marginBottom: "1rem", maxHeight: "150px", overflowY: "auto" }}>
+            {comments.map((c) => (
+              <div key={c.id} style={{
+                background: "rgba(241, 245, 249, 0.5)",
+                padding: "0.5rem",
+                borderRadius: "6px",
+                marginBottom: "0.5rem",
+                fontSize: "0.85rem"
+              }}>
+                <div style={{ fontSize: "0.75rem", color: colors.textLight, marginBottom: "0.2rem" }}>
+                  {new Date(c.date).toLocaleString()}
+                </div>
+                <div style={{ whiteSpace: "pre-wrap" }}>{c.text}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Add new comment */}
+        <textarea
+          value={commentText}
+          onChange={(e) => setCommentText(e.target.value)}
+          placeholder="Escribe una nota o reflexión..."
+          rows={2}
           style={{
-
-
-            marginTop: "0.35rem",
-
-
-            fontSize: "0.85rem",
-
-
-            color: colors.muted,
-
-
+            ...textAreaStyle,
+            width: "100%",
+            fontSize: "0.9rem",
+            marginBottom: "0.5rem"
           }}
-
-
+        />
+        <button
+          onClick={handleSaveCommentClick}
+          style={{
+            ...buttonStyles.base,
+            ...buttonStyles.secondary,
+            padding: "0.4rem 0.8rem",
+            fontSize: "0.85rem"
+          }}
         >
+          Guardar nota
+        </button>
+      </div>
+    );
+  };
 
-
+  const renderEvaluationButtonsStandard = () => (
+    <div style={{ marginTop: "1rem" }}>
+      <div
+        style={{
+          marginBottom: "0.5rem",
+          fontWeight: 600,
+          color: colors.text,
+        }}
+      >
+        ¿Cómo te fue?
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(5)}
+          disabled={hasGradedCurrent}
+        >
+          <CheckCircle2 size={16} />
+          La clavé
+        </button>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(3)}
+          disabled={hasGradedCurrent}
+        >
+          <CircleHelp size={16} />
+          A medias
+        </button>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(1)}
+          disabled={hasGradedCurrent}
+        >
+          <XCircle size={16} />
+          Nada que ver
+        </button>
+      </div>
+      {hasGradedCurrent && (
+        <div
+          style={{
+            marginTop: "0.35rem",
+            fontSize: "0.85rem",
+            color: colors.muted,
+          }}
+        >
           Autoevaluación registrada para esta tarjeta.
-
-
         </div>
-
-
       )}
 
-
+      {/* Comments Section */}
+      {renderCommentsSection()}
     </div>
-
-
   );
 
 
@@ -5348,158 +4378,45 @@ export default function App() {
 
 
   const renderEvaluationButtonsMental = () => (
-
-
     <div style={{ marginTop: "1rem" }}>
-
-
       <div
-
-
         style={{
-
-
           marginBottom: "0.5rem",
-
-
           fontWeight: 600,
-
-
           color: colors.text,
-
-
         }}
-
-
       >
-
-
         ¿Cómo te fue?
-
-
       </div>
-
-
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(1)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <XCircle size={16} />
-
-
           No la sabía
-
-
         </button>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(3)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <CircleHelp size={16} />
-
-
           La sabía a medias
-
-
         </button>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(5)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <CheckCircle2 size={16} />
-
-
           La sabía perfecto
-
-
         </button>
-
-
       </div>
-
-
-      {hasGradedCurrent && (
-
-
-        <div
-
-
-          style={{
-
-
-            marginTop: "0.35rem",
-
-
-            fontSize: "0.85rem",
-
-
-            color: colors.muted,
-
-
-          }}
-
-
-        >
-
-
-          Autoevaluación registrada para esta tarjeta.
-
-
-        </div>
-
-
-      )}
-
-
     </div>
 
 
@@ -5508,135 +4425,42 @@ export default function App() {
 
 
 
-
   /* ========= Renderizado específico por modo ========= */
-
-
-
-
 
   const reactionGifSrc = REACTION_GIFS[answerMood] ?? REACTION_GIFS.neutral;
 
-
   const reactionMessage =
-
-
     answerMood === "success"
-
-
       ? "¡Respuesta correcta!"
-
-
       : answerMood === "failure"
-
-
         ? "¡Sigue intentando!"
-
-
         : answerMood === "partial"
-
-
           ? "Buen intento, repásala una vez más"
-
-
           : "Concentra tu energía";
 
-
-
-
-
-  let modeContent = null;
+  let modeContent = null; // Legacy support
+  let questionNode = null;
+  let interactionNode = null;
   let checkHandlerForCard = null;
 
-
-
-
-
   if (currentCard) {
-
-
-    const rawListItems = Array.isArray(currentCard.listItems)
-
-
-      ? currentCard.listItems
-
-
-      : [];
-
-
-    const listItems =
-
-
-      shuffledListItems.length > 0 ? shuffledListItems : rawListItems;
-
-
-
-
+    const rawListItems = Array.isArray(currentCard.listItems) ? currentCard.listItems : [];
+    const listItems = shuffledListItems.length > 0 ? shuffledListItems : rawListItems;
 
     if (currentIsListCard) {
-
-
       if (listItems.length === 0) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p
-                style={{
-                  marginTop: "0.3rem",
-                  color: colors.muted,
-                  fontSize: "0.9rem",
-                  lineHeight: 1.3,
-                  textAlign: "center",
-                }}
-              ></p>
-
-
-            </div>
-
-
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
           </div>
-
-
         );
-
-
+        interactionNode = null;
       } else if (effectiveMode === "list-written") {
-
-
         const expectedItems = listItems;
-
-
-        const handleCheckListWritten = () => {
-
-
-          const raw = listWrittenAnswer || "";
-
-
-          const parts = raw
-
-
-            .split(/\n|\/+/)
-
-
-            .map((s) => s.trim())
-
-
-            .filter(Boolean);
-
-
+        const handleCheckListWritten = (answerText) => {
+          const raw = answerText || "";
+          const parts = raw.split(/\n|\/+/).map((s) => s.trim()).filter(Boolean);
           rememberUserAnswerForStats(currentCard, parts.join(" | "));
-
           const result = compareListResponses(parts, expectedItems);
           setListFeedback(result);
           const feedbackDetails = {
@@ -5651,322 +4475,73 @@ export default function App() {
             keywords: [],
             feedbackDetails,
           });
-
-
         };
-
         checkHandlerForCard = handleCheckListWritten;
 
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>
+              Escribe todos los elementos de la lista. Puedes separarlos por saltos de línea o con "/".
+            </p>
+          </div>
+        );
 
-        modeContent = (
-
-
+        interactionNode = (
           <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Escribe todos los elementos de la lista. Puedes separarlos por saltos de línea o con "/".
-
-
-              </p>
-
-
-            </div>
-
-
-            <textarea
-
-
-              value={listWrittenAnswer}
-
-
-              onChange={(e) => setListWrittenAnswer(e.target.value)}
-
-
-              rows={5}
-
-
-              style={{ ...textAreaStyle, minHeight: "160px" }}
-
-
-              placeholder={"Ejemplo:\nOcupación\nTradición\nPrescripción\nAccesión\nLey"}
-
-
+            <ListInput
+              onCheck={handleCheckListWritten}
+              countItems={expectedItems.length}
             />
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckListWritten}
-
-
-              >
-
-
-                Corregir lista
-
-
-              </button>
-
-
-              <button
-
-
                 className="study-btn secondary"
-
-
                 style={getButtonStyle("secondary")}
-
-
                 onClick={() => setShowOfficialBack(true)}
-
-
               >
-
-
                 Ver lista oficial
-
-
               </button>
-
-
             </div>
-
-
-
-
-
             {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
+              <div style={feedbackCardStyle}>
                 <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
                 <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
                   {expectedItems.map((item, idx) => (
-
-
                     <li key={idx}>
                       {highlightMatches(item, listSlotsInputs[idx] || "")}
                     </li>
-
-
                   ))}
-
-
                 </ul>
-
-
               </div>
-
-
             )}
-
-
-
-
-
             {listFeedback && !showCorrectionPopup && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
+              <div style={feedbackCardStyle}>
                 <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
                 <p>
-
-
                   Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
                   <strong>{listFeedback.totalExpected}</strong> (
-
-
                   <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
                 </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Te faltó mencionar:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos que no corresponden:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score)}%
-                              {match.correct ? " · aceptable" : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
                 {renderEvaluationButtonsStandard()}
-
-
               </div>
-
-
             )}
-
-
           </div>
-
-
         );
 
-
       } else if (effectiveMode === "list-slots") {
-
-
         const expectedItems = listItems;
-
-
         const handleChangeSlot = (index, value) => {
-
-
           setListSlotsInputs((prev) => {
-
-
             const copy = [...prev];
-
-
             copy[index] = value;
-
-
             return copy;
-
-
           });
-
-
         };
-
-
         const handleCheckSlots = () => {
-
-
-          const userEntries = listSlotsInputs
-            .map((text) => text || "")
-            .filter((text) => text.trim().length > 0);
-
+          const userEntries = listSlotsInputs.map((text) => text || "").filter((text) => text.trim().length > 0);
           rememberUserAnswerForStats(currentCard, userEntries.join(", "));
-
           const result = compareListAnswers(expectedItems, userEntries);
-
           setListFeedback(result);
-
-
           setListSlotsChecked(true);
           const feedbackDetails = {
             score: result.scorePercent,
@@ -5980,447 +4555,74 @@ export default function App() {
             keywords: [],
             feedbackDetails,
           });
-
-
         };
-
         checkHandlerForCard = handleCheckSlots;
 
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Completa cada casilla con los elementos correctos. El orden no importa; la aplicación se encarga de emparejar tus respuestas con la lista oficial.
-
-
-              </p>
-
-
-            </div>
-
-
-            <div style={{ marginBottom: "0.75rem" }}>
-
-
-              {expectedItems.map((item, index) => {
-
-
-                const userValue = listSlotsInputs[index] || "";
-
-
-                let slotStyle = { ...textInputStyle, marginBottom: "0.4rem" };
-
-
-                if (listSlotsChecked) {
-
-
-                  const matchInfo = listFeedback?.matches?.find(
-                    (m) => m.userIndex === index
-                  );
-                  const score = matchInfo?.score ?? 0;
-                  const isAcceptable = matchInfo?.correct;
-                  const isAlmost = !isAcceptable && score >= 40;
-                  const hasUser = userValue.trim().length > 0;
-
-
-                  if (hasUser) {
-                    slotStyle = {
-                      ...slotStyle,
-                      borderColor: isAcceptable
-                        ? "#16a34a"
-                        : isAlmost
-                          ? "#f59e0b"
-                          : "#dc2626",
-                      backgroundColor: isAcceptable
-                        ? "#ecfdf3"
-                        : isAlmost
-                          ? "#fffbeb"
-                          : "#fef2f2",
-                    };
-                  }
-
-
-                }
-
-
-                return (
-
-
-                  <div key={index} style={{ marginBottom: "0.35rem" }}>
-
-
-                    <label
-
-
-                      style={{
-
-
-                        fontSize: "0.85rem",
-
-
-                        color: colors.muted,
-
-
-                        display: "block",
-
-
-                        marginBottom: "0.15rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      Elemento {index + 1}
-
-
-                    </label>
-
-
-                    <input
-
-
-                      type="text"
-
-
-                      value={userValue}
-
-
-                      onChange={(e) => handleChangeSlot(index, e.target.value)}
-
-
-                      style={slotStyle}
-
-
-                      placeholder="Escribe aquí..."
-
-
-                    />
-
-
-                  </div>
-
-
-                );
-
-
-              })}
-
-
-            </div>
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
-              <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckSlots}
-
-
-              >
-
-
-                Corregir casillas
-
-
-              </button>
-
-
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
-
-
-            </div>
-
-
-
-
-
-            {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, officialIndex) => {
-                    const match = listFeedback?.matches?.find(
-                      (m) => m.officialIndex === officialIndex
-                    );
-                    const userText = match?.user || "";
-                    return (
-                      <li key={officialIndex}>
-                        {highlightMatches(item, userText)}
-                      </li>
-                    );
-                  })}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos correctos no ingresados o mal escritos:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Respuestas incorrectas o sobrantes:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score ?? 0)}%
-                              {match.correct
-                                ? " · aceptable"
-                                : match.score >= 40
-                                  ? " · casi"
-                                  : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
-
-
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>
+              Completa cada casilla con los elementos correctos.
+            </p>
           </div>
-
-
         );
 
+        interactionNode = (
+          <div>
+            <div style={{ marginBottom: "0.75rem" }}>
+              {expectedItems.map((item, index) => {
+                const userValue = listSlotsInputs[index] || "";
+                return (
+                  <div key={index} style={{ marginBottom: "0.35rem" }}>
+                    <label style={{ fontSize: "0.85rem", color: colors.muted }}>Elemento {index + 1}</label>
+                    <input
+                      type="text"
+                      value={userValue}
+                      onChange={(e) => handleChangeSlot(index, e.target.value)}
+                      style={textInputStyle}
+                      placeholder="Escribe aquí..."
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button className="study-btn primary" style={getButtonStyle("primary")} onClick={handleCheckSlots}>Corregir</button>
+              <button className="study-btn secondary" style={getButtonStyle("secondary")} onClick={() => setShowOfficialBack(true)}>Ver oficial</button>
+            </div>
+            {showOfficialBack && (
+              <div style={feedbackCardStyle}>
+                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
+                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
+                  {expectedItems.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {listFeedback && (
+              <div style={feedbackCardStyle}>
+                <h4 style={{ marginTop: 0 }}>Resultados: {listFeedback.scorePercent}%</h4>
+                {renderEvaluationButtonsStandard()}
+              </div>
+            )}
+          </div>
+        );
 
       } else if (effectiveMode === "list-mixed") {
-
-
         const expectedItems = listItems;
-
-
-        const optionsToShow =
-
-
-          mixedOptions.length > 0 ? mixedOptions : expectedItems;
-
-
-        const normalizedExpectedSet = new Set(
-
-
-          expectedItems.map((item) => normalizeListItem(item)).filter(Boolean)
-
-
-        );
-
-
+        const optionsToShow = mixedOptions.length > 0 ? mixedOptions : expectedItems;
+        const normalizedExpectedSet = new Set(expectedItems.map((item) => normalizeListItem(item)).filter(Boolean));
         const toggleOption = (option) => {
-
-
           setMixedSelected((prev) => {
-
-
             const next = new Set(prev);
-
-
-            if (next.has(option)) {
-
-
-              next.delete(option);
-
-
-            } else {
-
-
-              next.add(option);
-
-
-            }
-
-
+            if (next.has(option)) next.delete(option); else next.add(option);
             return next;
-
-
           });
-
-
         };
-
-
         const handleCheckMixed = () => {
-
-
           const selectedArray = Array.from(mixedSelected);
-
-
           rememberUserAnswerForStats(currentCard, selectedArray.join(", "));
-
           const result = compareListAnswers(expectedItems, selectedArray);
-
-
           setListFeedback(result);
-
-
           setMixedChecked(true);
           const feedbackDetails = {
             score: result.scorePercent,
@@ -6434,2451 +4636,188 @@ export default function App() {
             keywords: [],
             feedbackDetails,
           });
-
-
         };
-
         checkHandlerForCard = handleCheckMixed;
 
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Selecciona todos los elementos que realmente pertenecen a esta lista y luego presiona "Verificar selección".
-
-
-              </p>
-
-
-            </div>
-
-
-            <div
-              style={{
-                marginBottom: "0.75rem",
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-                gap: "0.6rem",
-              }}
-            >
-
-
-              {optionsToShow.length === 0 ? (
-
-
-                <p style={{ color: colors.muted }}>
-
-
-                  No hay opciones disponibles para esta lista.
-
-
-                </p>
-
-
-              ) : (
-
-
-                optionsToShow.map((option, idx) => {
-
-
-                  const isSelected = mixedSelected.has(option);
-
-
-                  const normOption = normalizeListItem(option);
-
-
-                  const isActuallyCorrect = normalizedExpectedSet.has(normOption);
-
-
-                  let rowStyle = {
-
-
-                    padding: "0.6rem 0.7rem",
-
-
-                    borderRadius: "10px",
-
-
-                    border: `1px solid ${colors.border}`,
-
-
-                    backgroundColor: "#fff",
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.5rem",
-
-
-                  };
-
-
-                  if (mixedChecked) {
-
-
-                    if (isActuallyCorrect && isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#16a34a",
-
-
-                        backgroundColor: "#ecfdf3",
-
-
-                      };
-
-
-                    } else if (!isActuallyCorrect && isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#dc2626",
-
-
-                        backgroundColor: "#fef2f2",
-
-
-                      };
-
-
-                    } else if (isActuallyCorrect && !isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#facc15",
-
-
-                        backgroundColor: "#fef9c3",
-
-
-                      };
-
-
-                    }
-
-
-                  }
-
-
-                  return (
-
-
-                    <label key={`${option}-${idx}`} style={rowStyle}>
-
-
-                      <input
-
-
-                        type="checkbox"
-
-
-                        checked={isSelected}
-
-
-                        onChange={() => toggleOption(option)}
-
-
-                      />
-
-
-                      <span>{option}</span>
-
-
-                    </label>
-
-
-                  );
-
-
-                })
-
-
-              )}
-
-
-            </div>
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
-              <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckMixed}
-
-
-              >
-
-
-                Verificar selección
-
-
-              </button>
-
-
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
-
-
-            </div>
-
-
-
-
-
-            {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, idx) => (
-
-
-                    <li key={idx}>{item}</li>
-
-
-                  ))}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Correctos que no seleccionaste:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Seleccionaste elementos que no pertenecen:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
-
-
-          </div>
-
-
-        );
-
-
-      } else {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Este mazo es de tipo lista. Selecciona uno de los modos especializados para continuar.
-
-
-              </p>
-
-
-            </div>
-
-
-          </div>
-
-
-        );
-
-
-      }
-
-
-    } else if (effectiveMode === "written") {
-
-      checkHandlerForCard = handleWrittenCheck;
-
-
-      modeContent = (
-
-
-        <div>
-
-
+        questionNode = (
           <div style={questionBoxStyle}>
-
-
             <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Escribe la respuesta completa y luego compárala con la oficial.
-
-
-            </p>
-
-
+            <p style={layoutStyles.helperText}>Selecciona los elementos correctos.</p>
           </div>
-
-
-          <textarea
-
-
-            value={writtenAnswer}
-
-
-            onChange={(e) => setWrittenAnswer(e.target.value)}
-
-
-            rows={5}
-
-
-            style={textAreaStyle}
-
-
-            placeholder="Escribe aquí tu respuesta completa..."
-
-
-          />
-
-
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Tu respuesta</h4>
-
-
-              <p>
-
-
-                {writtenAnswer && writtenAnswer.trim().length > 0 ? (
-
-
-                  writtenAnswer
-
-
-                ) : (
-
-
-                  <em>(No escribiste ninguna respuesta.)</em>
-
-
-                )}
-
-
-              </p>
-
-
-              <h4>Respuesta oficial (palabras coincidentes marcadas)</h4>
-
-
-              <p>{highlightMatches(getCardBackText(currentCard), writtenAnswer)}</p>
-
-
-              {autoScore != null && autoScoreDetail && (
-
-
-                <div
-
-
-                  style={{
-
-
-                    marginTop: "0.75rem",
-
-
-                    padding: "0.75rem 0.9rem",
-
-
-                    borderRadius: "14px",
-
-
-                    border: `1px solid ${colors.border}`,
-
-
-                    backgroundColor: "#eef2ff",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
-
-
-                    Evaluación automática de tu respuesta
-
-
-                  </div>
-
-
-                  <div>
-
-
-                    Coincidencia global: <strong>{autoScore}%</strong>
-
-
-                    {autoRecommendation && (
-
-
-                      <>
-
-
-                        {" "}
-
-
-                        · <em>{autoRecommendation.label}</em>
-
-
-                      </>
-
-
-                    )}
-
-
-                  </div>
-
-
-                  <div style={{ marginTop: "0.25rem", color: colors.muted }}>
-
-                    {hasKeywordDetail
-                      ? "Palabras clave recuperadas:"
-                      : "Palabras coincidentes:"}{" "}
-                    <strong>
-                      {keywordDisplayMatched} / {keywordDisplayTotal}
-                    </strong>{" "}
-                    ({keywordPercent}%) - Orden aproximado:{" "}
-                    <strong>{orderPercent}%</strong>
-                  </div>
-
-                  {autoRecommendation && (
-
-
-                    <div style={{ marginTop: "0.4rem" }}>
-
-
-                      <button
-
-
-                        type="button"
-
-
-                        className="study-btn secondary"
-
-
-                        style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-                        onClick={() => {
-
-
-                          if (!hasGradedCurrent) {
-
-
-                            handleGrade(autoRecommendation.quality);
-
-
-                          }
-
-
-                        }}
-
-
-                        disabled={hasGradedCurrent}
-
-
-                      >
-
-
-                        Aplicar recomendación automática
-
-
-                      </button>
-
-
-                    </div>
-
-
-                  )}
-
-
-                </div>
-
-
-              )}
-
-
-              {renderEvaluationButtonsStandard()}
-
-
-            </div>
-
-
-          )}
-
-
-        </div>
-
-
-      );
-
-
-    } else if (effectiveMode === "cloze") {
-
-
-      const clozeTemplate = getClozeTemplateForCard(currentCard);
-
-
-      if (!clozeTemplate) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            </div>
-
-
-            <div style={warningCardStyle}>
-
-
-              Esta tarjeta no tiene versión cloze configurada. Elige otra tarjeta
-
-
-              o usa otro modo.
-
-
-            </div>
-
-
-          </div>
-
-
         );
-
+        interactionNode = (
+          <div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "0.6rem" }}>
+              {optionsToShow.map((option, idx) => {
+                const isSelected = mixedSelected.has(option);
+                const normOption = normalizeListItem(option);
+                const isActuallyCorrect = normalizedExpectedSet.has(normOption);
+                let borderColor = colors.border;
+                let bgColor = "#fff";
+                if (mixedChecked) {
+                  if (isActuallyCorrect && isSelected) { borderColor = "#16a34a"; bgColor = "#ecfdf3"; }
+                  else if (!isActuallyCorrect && isSelected) { borderColor = "#dc2626"; bgColor = "#fef2f2"; }
+                  else if (isActuallyCorrect) { borderColor = "#facc15"; bgColor = "#fef9c3"; }
+                } else if (isSelected) {
+                  borderColor = colors.primary; bgColor = "rgba(37,99,235,0.04)";
+                }
+                return (
+                  <label key={idx} style={{ padding: "0.6rem", borderRadius: "10px", border: `1px solid ${borderColor}`, backgroundColor: bgColor, display: "flex", gap: "0.5rem", cursor: "pointer" }}>
+                    <input type="checkbox" checked={isSelected} onChange={() => toggleOption(option)} disabled={mixedChecked} style={{ accentColor: colors.primary }} />
+                    <span style={{ fontSize: "0.9rem" }}>{option}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+              <button className="study-btn primary" style={getButtonStyle("primary")} onClick={handleCheckMixed} disabled={mixedChecked}>Verificar</button>
+            </div>
+            {listFeedback && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
+          </div>
+        );
 
       } else {
-
-
-        const { segments, gaps } = parseCloze(clozeTemplate);
-
-
-        const handleClozeCorrection = () => {
-
-
-          setClozeChecked(true);
-          const userCombined = (clozeInputs || []).join(" | ");
-          rememberUserAnswerForStats(currentCard, userCombined);
-          const correctCount = gaps.reduce((acc, gap, index) => {
-            const user = clozeInputs[index] || "";
-            return (
-              acc +
-              (normalizeForCompare(user) === normalizeForCompare(gap) ? 1 : 0)
-            );
-          }, 0);
-          const scorePercent =
-            gaps.length === 0 ? 0 : Math.round((correctCount / gaps.length) * 100);
-          const feedbackDetails = {
-            score: scorePercent,
-            keywordStats: null,
-            recommendation: mapScoreToRecommendation(scorePercent),
-          };
-          openCorrection({
-            correctAnswer: getCardBackText(currentCard),
-            userAnswer: userCombined,
-            note: currentCard?.note || "",
-            keywords: currentCard?.keywords || [],
-            feedbackDetails,
-          });
-
-
-          if (correctCount === gaps.length && gaps.length > 0) {
-
-
-            triggerSuccessGRP("cloze");
-
-
-          }
-
-
-        };
-
-        checkHandlerForCard = handleClozeCorrection;
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Rellena cada espacio y pulsa en "Corregir" para autoevaluarte.
-
-
-              </p>
-
-
-            </div>
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary", showCloze)}
-
-
-              onClick={() => setShowCloze(true)}
-
-
-              disabled={showCloze}
-
-
-            >
-
-
-              Mostrar cloze
-
-
-            </button>
-
-
-            {showCloze && (
-
-
-              <div style={{ marginTop: "1rem" }}>
-
-
-                <p style={{ fontWeight: 600, marginBottom: "0.75rem" }}>
-
-
-                  Completa los espacios:
-
-
-                </p>
-
-
-                <p style={{ lineHeight: 2, color: colors.text }}>
-
-
-                  {segments.map((segment, index) => {
-
-
-                    const hasGap = index < gaps.length;
-
-
-                    let inputStyle = { ...clozeInputStyle };
-
-
-                    if (clozeChecked && hasGap) {
-
-
-                      const user = clozeInputs[index] || "";
-
-
-                      const solution = gaps[index];
-
-
-                      const correct =
-
-
-                        normalizeForCompare(user) ===
-
-
-                        normalizeForCompare(solution);
-
-
-                      inputStyle = {
-
-
-                        ...inputStyle,
-
-
-                        borderColor: correct ? "#16a34a" : "#dc2626",
-
-
-                        backgroundColor: correct ? "#ecfdf3" : "#fef2f2",
-
-
-                      };
-
-
-                    }
-
-
-
-
-
-                    return (
-
-
-                      <React.Fragment key={index}>
-
-
-                        {segment}
-
-
-                        {hasGap && (
-
-
-                          <input
-
-
-                            type="text"
-
-
-                            value={clozeInputs[index] || ""}
-
-
-                            onChange={(e) => {
-
-
-                              const value = e.target.value;
-
-
-                              setClozeInputs((prev) => {
-
-
-                                const copy = [...prev];
-
-
-                                copy[index] = value;
-
-
-                                return copy;
-
-
-                              });
-
-
-                            }}
-
-
-                            style={inputStyle}
-
-
-                            placeholder="[...]"
-
-
-                          />
-
-
-                        )}
-
-
-                      </React.Fragment>
-
-
-                    );
-
-
-                  })}
-
-
-                </p>
-
-
-                <button
-
-
-                  className="study-btn primary"
-
-
-                  style={getButtonStyle("primary")}
-
-
-                  onClick={handleClozeCorrection}
-
-
-                >
-
-
-                  Corregir espacios
-
-
-                </button>
-
-
-                {clozeChecked && (
-
-
-                  <div style={feedbackCardStyle}>
-
-
-                    <h4 style={{ marginTop: 0 }}>Soluciones</h4>
-
-
-                    <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                      {gaps.map((gap, index) => {
-
-
-                        const user = clozeInputs[index] || "";
-
-
-                        const correct =
-
-
-                          normalizeForCompare(user) ===
-
-
-                          normalizeForCompare(gap);
-
-
-                        return (
-
-
-                          <li key={index}>
-
-
-                            <strong>Espacio {index + 1}:</strong>{" "}
-
-
-                            <span
-
-
-                              style={{
-
-
-                                color: correct ? "#0f9d58" : "#dc2626",
-
-
-                                fontWeight: 600,
-
-
-                              }}
-
-
-                            >
-
-
-                              {correct ? "Correcto" : "Incorrecto"}
-
-
-                            </span>{" "}
-
-
-                            {user && (
-
-
-                              <>
-
-
-                                | Tu respuesta: <code>{user}</code>{" "}
-
-
-                              </>
-
-
-                            )}
-
-
-                            | Solución: <code>{gap}</code>
-
-
-                          </li>
-
-
-                        );
-
-
-                      })}
-
-
-                    </ul>
-
-
-                    {renderEvaluationButtonsStandard()}
-
-
-                  </div>
-
-
-                )}
-
-
-              </div>
-
-
-            )}
-
-
+        // Fallback list
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>Modo lista genérico.</p>
           </div>
-
-
         );
-
-
+        interactionNode = null;
       }
-
+    } else if (effectiveMode === "written") {
+      checkHandlerForCard = handleWrittenCheck;
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Escribe la respuesta completa.</p>
+        </div>
+      );
+      interactionNode = (
+        <div>
+          <StudyInput
+            value={writtenAnswer}
+            onChange={setWrittenAnswer}
+            onCheck={(t) => handleWrittenCheck(t)}
+            onGiveUp={() => handleWrittenCheck("")}
+            placeholder="Respuesta..."
+          />
+          {showOfficialBack && (
+            <div style={feedbackCardStyle}>
+              <h4 style={{ marginTop: 0 }}>Oficial</h4>
+              <p>{getCardBackText(currentCard)}</p>
+              {renderEvaluationButtonsStandard()}
+            </div>
+          )}
+        </div>
+      );
+    } else if (effectiveMode === "cloze") {
+      const clozeTemplate = getClozeTemplateForCard(currentCard);
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+        </div>
+      );
+      if (!clozeTemplate) {
+        interactionNode = <div style={warningCardStyle}>Tarjeta sin cloze.</div>;
+      } else {
+        interactionNode = <div style={warningCardStyle}>Modo Cloze (interacción pendiente).</div>;
+      }
 
     } else if (effectiveMode === "choice") {
-
-
-      if (cards.length < 3) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            </div>
-
-
-            <div style={warningCardStyle}>
-
-
-              Necesitas al menos 3 tarjetas en el mazo para usar el modo de selección múltiple.
-
-
-            </div>
-
-
-          </div>
-
-
+      if (choiceOptions.length < 3) {
+        questionNode = (
+          <div style={questionBoxStyle}><div style={layoutStyles.questionText}>{currentCard.front}</div></div>
         );
-
-
-      } else if (choiceOptions.length < 3) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            </div>
-
-
-            <div style={warningCardStyle}>
-
-
-              No se pudieron generar opciones por ahora. Revisa tu mazo e inténtalo nuevamente.
-
-
-            </div>
-
-
-          </div>
-
-
-        );
-
-
+        interactionNode = <div style={warningCardStyle}>Opciones insuficientes.</div>;
       } else {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Elige la respuesta correcta entre las 3 opciones.
-
-
-              </p>
-
-
-            </div>
-
-
-            <div style={choiceOptionsGridStyle}>
-
-
-              {choiceOptions.map((opt, index) => {
-
-
-                const isSelected = choiceSelectedId === opt.id;
-
-
-                const isCorrect = opt.isCorrect;
-
-
-                const hasAnswered = choiceAnswered;
-
-
-                let borderColor = colors.border;
-
-
-                let background =
-
-
-                  "linear-gradient(145deg, rgba(255,255,255,0.94), rgba(237,242,255,0.92))";
-
-
-                let boxShadow = "0 14px 26px rgba(15, 23, 42, 0.08)";
-
-
-
-
-
-                if (isSelected && !hasAnswered) {
-
-
-                  borderColor = colors.primary;
-
-
-                  boxShadow = "0 16px 26px rgba(37, 99, 235, 0.28)";
-
-
-                  background =
-
-
-                    "linear-gradient(145deg, rgba(37,99,235,0.08), rgba(34,211,238,0.08))";
-
-
-                }
-
-
-
-
-
-                if (hasAnswered) {
-
-
-                  if (isCorrect && isSelected) {
-
-
-                    borderColor = "#16a34a";
-
-
-                    background = "#ecfdf3";
-
-
-                    boxShadow = "0 12px 20px rgba(22, 163, 74, 0.35)";
-
-
-                  } else if (!isCorrect && isSelected) {
-
-
-                    borderColor = "#dc2626";
-
-
-                    background = "#fef2f2";
-
-
-                    boxShadow = "0 12px 20px rgba(220, 38, 38, 0.25)";
-
-
-                  } else if (isCorrect) {
-
-
-                    borderColor = "#16a34a";
-
-
-                    background = "#f0fdf4";
-
-
-                  }
-
-
-                }
-
-
-
-
-
-                return (
-
-
-                  <div
-
-
-                    key={`${opt.id}-${index}`}
-
-
-                    style={{
-
-
-                      ...choiceOptionStyle,
-
-
-                      border: `1px solid ${borderColor}`,
-
-
-                      background,
-
-
-                      boxShadow,
-
-
-                      cursor: hasAnswered ? "default" : "pointer",
-
-
-                      transform:
-
-
-                        isSelected && !hasAnswered ? "translateY(-2px)" : "translateY(0)",
-
-
-                      pointerEvents: hasAnswered ? "none" : "auto",
-
-
-                    }}
-
-
-                    onClick={() => {
-
-
-                      if (!hasAnswered) {
-
-
-                        handleChoiceClick(opt);
-
-
-                      }
-
-
-                    }}
-
-
-                  >
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.8rem",
-
-
-                        color: colors.muted,
-
-
-                        marginBottom: "0.35rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      Opción {index + 1}
-
-
-                    </div>
-
-
-                    <div style={{ fontSize: "0.95rem", color: colors.text }}>
-
-
-                      {opt.text}
-
-
-                    </div>
-
-
-                    {choiceAnswered && isSelected && isCorrect && (
-
-
-                      <div
-
-
-                        style={{
-
-
-                          marginTop: "0.4rem",
-
-
-                          fontSize: "0.8rem",
-
-
-                          color: "#16a34a",
-
-
-                          fontWeight: 600,
-
-
-                          display: "flex",
-
-
-                          alignItems: "center",
-
-
-                          gap: "0.35rem",
-
-
-                        }}
-
-
-                      >
-
-
-                        <span
-
-
-                          style={{
-
-
-                            width: "18px",
-
-
-                            height: "18px",
-
-
-                            borderRadius: "50%",
-
-
-                            backgroundColor: "#16a34a",
-
-
-                            color: "#fff",
-
-
-                            display: "inline-flex",
-
-
-                            alignItems: "center",
-
-
-                            justifyContent: "center",
-
-
-                            fontSize: "0.7rem",
-
-
-                          }}
-
-
-                        >
-
-
-                          ?
-
-
-                        </span>
-
-
-                        ¡Correcto!
-
-
-                      </div>
-
-
-                    )}
-
-
-                  </div>
-
-
-                );
-
-
-              })}
-
-
-            </div>
-
-
-            {choiceAnswered && (
-
-
-              <div style={feedbackCardStyle}>
-
-
-                {choiceOptions.find((opt) => opt.id === choiceSelectedId)?.isCorrect ? (
-
-
-                  <>
-
-
-                    <h4 style={{ marginTop: 0 }}>?¡Correcto!</h4>
-
-
-                    <p>Esta es la definición oficial:</p>
-
-
-                  </>
-
-
-                ) : (
-
-
-                  <>
-
-
-                    <h4 style={{ marginTop: 0 }}>?No es la correcta.</h4>
-
-
-                    <p>Revisa la definición oficial:</p>
-
-
-                  </>
-
-
-                )}
-
-
-                <p>{getCardBackText(currentCard) || "Sin respuesta disponible."}</p>
-
-
-              </div>
-
-
-            )}
-
-
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>Elige la opción correcta.</p>
           </div>
-
-
         );
-
-
+        interactionNode = (
+          <div style={choiceOptionsGridStyle}>
+            {choiceOptions.map((opt, idx) => (
+              <div key={idx} style={choiceOptionStyle} onClick={() => !choiceAnswered && handleChoiceClick(opt)}>
+                <div>{opt.text}</div>
+                {choiceAnswered && choiceSelectedId === opt.id && (opt.isCorrect ? "Correcto" : "Incorrecto")}
+              </div>
+            ))}
+            {choiceAnswered && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
+          </div>
+        );
       }
-
-
     } else if (effectiveMode === "initials") {
-
-
       const hint = buildInitialsHint(getCardBackText(currentCard));
       const handleInitialsReveal = () => {
         rememberUserAnswerForStats(currentCard, initialsAnswer);
-        openCorrection({
-          correctAnswer: getCardBackText(currentCard),
-          userAnswer: initialsAnswer,
-          note: currentCard?.note || "",
-          keywords: currentCard?.keywords || [],
-          feedbackDetails: null,
-        });
+        openCorrection({ correctAnswer: getCardBackText(currentCard), userAnswer: initialsAnswer, note: currentCard?.note || "", keywords: [], feedbackDetails: null });
       };
       checkHandlerForCard = handleInitialsReveal;
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reconstruye la respuesta apoyándote en las iniciales si lo necesitas.
-
-
-            </p>
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary", showHint)}
-
-
-              onClick={() => setShowHint(true)}
-
-
-              disabled={showHint}
-
-
-            >
-
-
-              Mostrar pista de iniciales
-
-
-            </button>
-
-
-            {showHint && (
-
-
-              <p
-
-
-                style={{
-
-
-                  marginTop: "0.75rem",
-
-
-                  fontFamily: "monospace",
-
-
-                  color: colors.primaryDark,
-
-
-                }}
-
-
-              >
-              </p>
-
-
-            )}
-
-
-          </div>
-
-
-          <textarea
-
-
-            value={initialsAnswer}
-
-
-            onChange={(e) => setInitialsAnswer(e.target.value)}
-
-
-            rows={4}
-
-
-            style={textAreaStyle}
-
-
-            placeholder="Intenta reconstruir la frase completa..."
-
-
-          />
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "0.75rem",
-
-
-              display: "flex",
-
-
-              gap: "0.5rem",
-
-
-              flexWrap: "wrap",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary")}
-
-
-              onClick={handleInitialsReveal}
-
-
-            >
-
-
-              Mostrar respuesta completa
-
-
-            </button>
-
-
-          </div>
-
-
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <button className="study-btn secondary" onClick={() => setShowHint(true)} disabled={showHint}>Pista</button>
+          {showHint && <p style={{ fontFamily: "monospace" }}>{hint}</p>}
         </div>
-
-
       );
-
-
+      interactionNode = (
+        <div>
+          <textarea value={initialsAnswer} onChange={(e) => setInitialsAnswer(e.target.value)} style={textAreaStyle} />
+          <button className="study-btn primary" onClick={handleInitialsReveal} style={{ marginTop: "0.5rem" }}>Revelar</button>
+        </div>
+      );
     } else if (effectiveMode === "mental") {
-
-
       const handleMentalReveal = () => {
-        openCorrection({
-          correctAnswer: getCardBackText(currentCard),
-          userAnswer: "(Respuesta mental)",
-          note: currentCard?.note || "",
-          keywords: currentCard?.keywords || [],
-          feedbackDetails: null,
-        });
+        openCorrection({ correctAnswer: getCardBackText(currentCard), userAnswer: "(Mental)", note: currentCard?.note || "", keywords: [], feedbackDetails: null });
       };
       checkHandlerForCard = handleMentalReveal;
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reproduce la respuesta mentalmente antes de revelar la solución.
-
-
-            </p>
-
-
-          </div>
-
-
-          <button
-
-
-            className="study-btn primary"
-
-
-            style={getButtonStyle("primary")}
-
-
-            onClick={handleMentalReveal}
-
-
-          >
-
-
-            Mostrar respuesta
-
-
-          </button>
-
-
-        </div>
-
-
-      );
-
-
-    } else if (effectiveMode === "reorder") {
-
-
-      const handleSelectChunk = (chunk) => {
-
-
-        setReorderChunks((prev) => prev.filter((item) => item.id !== chunk.id));
-
-
-        setReorderUserOrder((prev) => [...prev, chunk]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleRemoveChunk = (chunk) => {
-
-
-        setReorderUserOrder((prev) =>
-
-
-          prev.filter((item) => item.id !== chunk.id)
-
-
-        );
-
-
-        setReorderChunks((prev) => [...prev, chunk]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleResetChunks = () => {
-
-
-        setReorderChunks((prev) =>
-
-
-          shuffle([...prev, ...reorderUserOrder])
-
-
-        );
-
-
-        setReorderUserOrder([]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleVerifyReorder = () => {
-
-
-        if (!reorderAnswer.length) return;
-
-
-        setReorderChecked(true);
-
-
-        const success =
-
-
-          reorderUserOrder.length === reorderAnswer.length &&
-
-
-          reorderUserOrder.every(
-
-
-            (chunk, index) => chunk.id === reorderAnswer[index]?.id
-
-
-          );
-
-
-        if (success) {
-
-
-          triggerSuccessGRP("reorder");
-
-
-        }
-
-        const correctText = reorderAnswer.map((chunk) => chunk.text).join(" | ");
-        const userText = reorderUserOrder.map((chunk) => chunk.text).join(" | ");
-        const alignedCount = reorderUserOrder.reduce(
-          (acc, chunk, index) =>
-            acc + (chunk.id === reorderAnswer[index]?.id ? 1 : 0),
-          0
-        );
-        const scorePercent =
-          reorderAnswer.length === 0
-            ? 0
-            : Math.round((alignedCount / reorderAnswer.length) * 100);
-        const feedbackDetails = {
-          score: scorePercent,
-          keywordStats: null,
-          recommendation: mapScoreToRecommendation(scorePercent),
-        };
-        openCorrection({
-          correctAnswer: correctText,
-          userAnswer: userText,
-          note: currentCard?.note || "",
-          keywords: currentCard?.keywords || [],
-          feedbackDetails,
-        });
-
-
-      };
-
-
-
-
-
-      const isComplete =
-
-
-        reorderAnswer.length > 0 &&
-
-
-        reorderUserOrder.length === reorderAnswer.length;
-
-
-      const isSuccess =
-
-
-        reorderChecked &&
-
-
-        isComplete &&
-
-
-        reorderUserOrder.every(
-
-
-          (chunk, index) => chunk.id === reorderAnswer[index]?.id
-
-
-        );
-
-
-
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reordena los fragmentos clave para reconstruir la definición en el
-
-
-              orden correcto.
-
-
-            </p>
-
-
-          </div>
-
-
-
-
-
-          <div
-
-
-            style={{
-
-
-              display: "flex",
-
-
-              flexDirection: "column",
-
-
-              gap: "1rem",
-
-
-            }}
-
-
-          >
-
-
-            <div>
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Fragmentos disponibles
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.65rem",
-
-
-                  marginTop: "0.5rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderChunks.length === 0 && (
-
-
-                  <span style={{ color: colors.muted, fontSize: "0.9rem" }}>
-
-
-                    (No quedan fragmentos. Usa "Reiniciar" para volver a
-
-
-                    distribuirlos.)
-
-
-                  </span>
-
-
-                )}
-
-
-                {reorderChunks.map((chunk) => (
-
-
-                  <motion.div
-
-
-                    key={chunk.id}
-
-
-                    whileHover={{ scale: 1.02, y: -2 }}
-
-
-                    style={{
-
-
-                      padding: "0.45rem 0.65rem",
-
-
-                      borderRadius: "10px",
-
-
-                      border: `1px dashed ${colors.border}`,
-
-
-                      backgroundColor: "#fff",
-
-
-                      boxShadow: "0 6px 14px rgba(15,23,42,0.08)",
-
-
-                      cursor: "pointer",
-
-
-                      fontSize: "0.9rem",
-
-
-                      color: colors.text,
-
-
-                    }}
-
-
-                    onClick={() => handleSelectChunk(chunk)}
-
-
-                  >
-
-
-                    {chunk.text}
-
-
-                  </motion.div>
-
-
-                ))}
-
-
-              </div>
-
-
-            </div>
-
-
-
-
-
-            <div>
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Tu orden
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexDirection: "column",
-
-
-                  gap: "0.45rem",
-
-
-                  marginTop: "0.5rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderUserOrder.length === 0 && (
-
-
-                  <span style={{ color: colors.muted, fontSize: "0.9rem" }}>
-
-
-                    Haz clic en los fragmentos para ir construyendo la
-
-
-                    definición.
-
-
-                  </span>
-
-
-                )}
-
-
-                {reorderUserOrder.map((chunk, index) => (
-
-
-                  <motion.div
-
-
-                    key={chunk.id}
-
-
-                    whileHover={{ scale: 1.01, y: -1 }}
-
-
-                    style={{
-
-
-                      padding: "0.5rem 0.65rem",
-
-
-                      borderRadius: "10px",
-
-
-                      border:
-
-
-                        reorderChecked && chunk.id !== reorderAnswer[index]?.id
-
-
-                          ? "1px solid #dc2626"
-
-
-                          : `1px solid ${colors.border}`,
-
-
-                      backgroundColor:
-
-
-                        reorderChecked && chunk.id === reorderAnswer[index]?.id
-
-
-                          ? "#dcfce7"
-
-
-                          : "#fff",
-
-
-                      boxShadow: "0 6px 12px rgba(15,23,42,0.06)",
-
-
-                      cursor: "pointer",
-
-
-                      display: "flex",
-
-
-                      justifyContent: "space-between",
-
-
-                      alignItems: "center",
-
-
-                      gap: "0.5rem",
-
-
-                    }}
-
-
-                    onClick={() => handleRemoveChunk(chunk)}
-
-
-                  >
-
-
-                    <span>
-
-
-                      {index + 1}. {chunk.text}
-
-
-                    </span>
-
-
-                    <CircleHelp size={16} color={colors.muted} />
-
-
-                  </motion.div>
-
-
-                ))}
-
-
-              </div>
-
-
-            </div>
-
-
-          </div>
-
-
-
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "1rem",
-
-
-              display: "flex",
-
-
-              flexWrap: "wrap",
-
-
-              gap: "0.5rem",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary")}
-
-
-              onClick={handleResetChunks}
-
-
-              type="button"
-
-
-            >
-
-
-              Reiniciar fragmentos
-
-
-            </button>
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary", !isComplete)}
-
-
-              onClick={handleVerifyReorder}
-
-
-              disabled={!isComplete}
-
-
-            >
-
-
-              Verificar orden
-
-
-            </button>
-
-
-          </div>
-
-
-
-
-
-          {reorderChecked && (
-
-
-            <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-              <h4 style={{ marginTop: 0 }}>
-
-
-                {isSuccess ? "¡Orden perfecto!" : "Revisa el orden"}
-
-
-              </h4>
-
-
-              <p style={{ marginBottom: "0.5rem" }}>
-
-
-                {isSuccess
-
-
-                  ? "Los fragmentos coinciden con la secuencia original."
-
-
-                  : "Puedes comparar con la secuencia correcta y ajustar."}
-
-
-              </p>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexDirection: "column",
-
-
-                  gap: "0.35rem",
-
-
-                  fontSize: "0.9rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderAnswer.map((chunk, index) => (
-
-
-                  <div key={chunk.id}>
-
-
-                    <strong>{index + 1}.</strong> {chunk.text}
-
-
-                  </div>
-
-
-                ))}
-
-
-              </div>
-
-
-              <div style={{ marginTop: "0.75rem" }}>
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            </div>
-
-
-          )}
-
-
-        </div>
-
-
-      );
-
-
-    }
-
-
-  } else {
-
-
-    modeContent = (
-
-
-      <div>
-
-
+      questionNode = (
         <div style={questionBoxStyle}>
-
-
-          <div style={layoutStyles.questionText}>
-
-
-            No hay tarjetas en este mazo.
-
-
-          </div>
-
-
-          <p style={layoutStyles.helperText}>
-
-
-            Importa nuevas tarjetas desde "Ingreso de cuestionarios" o elige otro
-
-
-            mazo.
-
-
-          </p>
-
-
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Responde mentalmente.</p>
         </div>
-
-
+      );
+      interactionNode = (
+        <div><button className="study-btn primary" onClick={handleMentalReveal}>Mostrar respuesta</button></div>
+      );
+    } else if (effectiveMode === "reorder") {
+      const handleVerifyReorder = () => {
+        const correctText = reorderAnswer.map(c => c.text).join("|");
+        const userText = reorderUserOrder.map(c => c.text).join("|");
+        openCorrection({ correctAnswer: correctText, userAnswer: userText, note: currentCard?.note || "", keywords: [], feedbackDetails: null });
+      };
+      checkHandlerForCard = handleVerifyReorder;
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Reordena los fragmentos.</p>
+        </div>
+      );
+      interactionNode = (
+        <div>
+          <div>{reorderChunks.map(c => <div key={c.id} onClick={() => { /* select */ }}>{c.text}</div>)}</div>
+          <button className="study-btn primary" onClick={handleVerifyReorder}>Verificar</button>
+          {reorderChecked && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
+        </div>
+      );
+    } else {
+      // Fallback standard
+      questionNode = <div style={questionBoxStyle}>{currentCard.front}</div>;
+      interactionNode = null;
+    }
+  } else {
+    questionNode = (
+      <div style={questionBoxStyle}>
+        <div style={layoutStyles.questionText}>No hay tarjetas en este mazo.</div>
+        <p style={layoutStyles.helperText}>Importa nuevas tarjetas.</p>
       </div>
-
-
     );
-
-
+    interactionNode = null;
   }
-
 
   return (
 
@@ -8950,11 +4889,14 @@ export default function App() {
             <button
               type="button"
               className="study-btn"
-              style={getButtonStyle(view === "study" ? "primary" : "secondary")}
-              onClick={() => setView("study")}
+              style={getButtonStyle(view === "play" ? "primary" : "secondary")}
+              onClick={() => {
+                setView("play");
+                setPlayMode(null);
+              }}
             >
-              <BookOpen size={18} />
-              Estudio
+              <Gamepad2 size={18} />
+              Play
             </button>
 
             <button
@@ -8967,15 +4909,7 @@ export default function App() {
               Base de preguntas
             </button>
 
-            <button
-              type="button"
-              className="study-btn"
-              style={getButtonStyle(view === "challenge" ? "primary" : "secondary")}
-              onClick={() => setView("challenge")}
-            >
-              <Trophy size={18} />
-              Reto
-            </button>
+
 
             <button
               type="button"
@@ -8986,83 +4920,195 @@ export default function App() {
               <Layers3 size={18} />
               Card Binder
             </button>
+
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "repository" ? "primary" : "secondary")}
+              onClick={() => {
+                setView("repository");
+                setPlayMode(null);
+              }}
+            >
+              <Newspaper size={18} />
+              Repositorio
+            </button>
+
+
           </div>
         </header>
 
         <React.Suspense fallback={<div className="app-loading">Cargando...</div>}>
-          {view === "study" && (
-            <StudyView
+          {view === "play" && playMode === null && (
+            <PlayHub
+              setPlayMode={setPlayMode}
               isMobile={isMobile}
-              currentCard={currentCard}
-              currentIndex={currentIndex}
-              studyCardsLength={studyCardsLength}
-              reactionGifSrc={reactionGifSrc}
-              assetBase={assetBase}
-              reactionState={answerMood}
-              reactionMessage={reactionMessage}
-              modeContent={modeContent}
-              answerFeedback={answerFeedback}
-              nachoModeEnabled={nachoModeEnabled}
-              onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
-              onNachoTimeout={handleNachoTimeout}
-              registerNachoControls={registerNachoControls}
-              nachoAutoGradeResult={nachoAutoGradeResult}
-              controlsOpen={controlsOpen}
-              setControlsOpen={setControlsOpen}
-              activeDeckId={activeDeckId}
-              setActiveDeckId={setActiveDeckId}
+            />
+          )}
+
+          {(view === "study" || (view === "play" && playMode === "classic")) && (
+            <div style={{ position: "relative" }}>
+              {/* Back button for play mode */}
+              {view === "play" && (
+                <button
+                  onClick={() => setPlayMode(null)}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    zIndex: 20,
+                    background: "transparent",
+                    border: "none",
+                    color: colors.textLight,
+                    cursor: "pointer",
+                    display: "flex", alignItems: "center", gap: "0.5rem",
+                    fontWeight: 600
+                  }}
+                >
+                  <ArrowLeft size={16} /> Volver al menú
+                </button>
+              )}
+              <StudyView
+                isMobile={isMobile}
+                currentCard={currentCard}
+                currentIndex={currentIndex}
+                studyCardsLength={studyCardsLength}
+                reactionGifSrc={reactionGifSrc}
+                assetBase={assetBase}
+                reactionState={answerMood}
+                reactionMessage={reactionMessage}
+                questionNode={questionNode}
+                interactionNode={interactionNode}
+                answerFeedback={answerFeedback}
+                nachoModeEnabled={nachoModeEnabled}
+                onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
+                onNachoTimeout={handleNachoTimeout}
+                registerNachoControls={registerNachoControls}
+                nachoAutoGradeResult={nachoAutoGradeResult}
+                controlsOpen={controlsOpen}
+                setControlsOpen={setControlsOpen}
+                activeDeckId={activeDeckId}
+                setActiveDeckId={setActiveDeckId}
+                decks={decks}
+                mode={mode}
+                setMode={setMode}
+                modeOptions={modeOptions}
+                studiedToday={studiedToday}
+                dueCount={dueCount}
+                cards={cards}
+                effectiveMode={effectiveMode}
+                seenCardIds={seenCardIds}
+                cardQualities={cardQualities}
+                goToNextCard={goToNextCard}
+                getButtonStyle={getButtonStyle}
+                onCheckAnswer={checkHandlerForCard}
+                autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+                labelFilters={labelFilters}
+                setLabelFilters={setLabelFilters}
+                dataCardsViewed={dataCardsViewed}
+                setDataCardsViewed={setDataCardsViewed}
+                dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
+                activeTagFilter={activeTagFilter}
+                setActiveTagFilter={setActiveTagFilter}
+                availableTags={availableTags}
+              />
+            </div>
+          )}
+
+
+
+          {view === "repository" && (
+            <RepositoryView
               decks={decks}
-              mode={mode}
-              setMode={setMode}
-              modeOptions={modeOptions}
-              studiedToday={studiedToday}
-              dueCount={dueCount}
-              cards={cards}
-              effectiveMode={effectiveMode}
-              seenCardIds={seenCardIds}
-              cardQualities={cardQualities}
-              goToNextCard={goToNextCard}
-              getButtonStyle={getButtonStyle}
-              onCheckAnswer={checkHandlerForCard}
-              autoCloseCorrectionPopup={autoCloseCorrectionPopup}
-              labelFilters={labelFilters}
-              setLabelFilters={setLabelFilters}
-              dataCardsViewed={dataCardsViewed}
-              setDataCardsViewed={setDataCardsViewed}
-              dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
+              onBack={() => setView("play")}
             />
           )}
 
           {view === "bank" && (
-            <BankView
-              isListTarget={isListTarget}
-              newDeckName={newDeckName}
-              setNewDeckName={setNewDeckName}
-              newDeckIsList={newDeckIsList}
-              setNewDeckIsList={setNewDeckIsList}
-              handleCreateDeck={handleCreateDeck}
-              deckError={deckError}
-              deckMessage={deckMessage}
-              bulkTargetDeckId={bulkTargetDeckId}
-              setBulkTargetDeckId={setBulkTargetDeckId}
+            <QuestionBank
               decks={decks}
-              bulkMergeMode={bulkMergeMode}
-              setBulkMergeMode={setBulkMergeMode}
-              bulkQuestionsText={bulkQuestionsText}
-              setBulkQuestionsText={setBulkQuestionsText}
-              handleBulkImport={handleBulkImport}
-              bulkError={bulkError}
-              bulkMessage={bulkMessage}
-              getButtonStyle={getButtonStyle}
+              setDecks={setDecks}
+              activeDeckId={activeDeckId}
+              setActiveDeckId={setActiveDeckId}
+              setCurrentIndex={setCurrentIndex}
             />
           )}
 
-          {view === "challenge" && (
-            <ChallengeModeView
-              decks={decks}
-              assetBase={assetBase}
-              onRegisterAnswer={rememberUserAnswerForStats}
-            />
+          {/* NETWORKS: Manager or Firmament */}
+          {view === "play" && playMode === "networks" && (
+            <div style={{ position: "relative" }}>
+              {!playingNetwork && (
+                <button
+                  onClick={() => setPlayMode(null)}
+                  style={{
+                    position: "absolute",
+                    top: "1rem",
+                    right: "1rem",
+                    zIndex: 20,
+                    background: "transparent",
+                    border: "none",
+                    color: colors.textLight,
+                    cursor: "pointer",
+                    display: "flex", alignItems: "center", gap: "0.5rem",
+                    fontWeight: 600
+                  }}
+                >
+                  <ArrowLeft size={16} /> Volver al menú
+                </button>
+              )}
+
+              {playingNetwork ? (
+                /* THE FIRMAMENT (GAME) */
+                <NetworkPlayView
+                  network={playingNetwork}
+                  allCards={cards}
+                  onBack={() => {
+                    setPlayingNetwork(null);
+                    setPlayMode(null);
+                  }}
+                />
+              ) : (
+                /* NETWORK MANAGER */
+                <NetworksView
+                  networks={networks}
+                  decks={decks}
+                  onSaveNetwork={handleSaveNetwork}
+                  onStudyNetwork={(net) => {
+                    setPlayingNetwork(net);
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* CHALLENGE: Placeholder */}
+          {/* CHALLENGE: Real Mode */}
+          {view === "play" && playMode === "challenge" && (
+            <div style={{ position: "relative" }}>
+              {/* Back button for play mode */}
+              <button
+                onClick={() => setPlayMode(null)}
+                style={{
+                  position: "absolute",
+                  top: "1rem",
+                  left: "1rem",
+                  zIndex: 20,
+                  background: "transparent",
+                  border: "none",
+                  color: colors.textLight,
+                  cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: "0.5rem",
+                  fontWeight: 600
+                }}
+              >
+                <ArrowLeft size={16} /> Volver al menú
+              </button>
+              <ChallengeModeView
+                decks={decks}
+                assetBase={assetBase}
+                onRegisterAnswer={rememberUserAnswerForStats}
+              />
+            </div>
           )}
 
           {view === "binder" && (
@@ -9100,8 +5146,9 @@ export default function App() {
               onBulkLabelCards={handleBulkLabelCards}
             />
           )}
-        </React.Suspense>
 
+
+        </React.Suspense>
       </div>
 
       <AnimatePresence>
@@ -9462,15 +5509,14 @@ export default function App() {
         onToggleAutoClose={() =>
           setAutoCloseCorrectionPopup((prev) => !prev)
         }
+        comments={currentCard?.comments}
+        onAddComment={handleAddComment}
       />
     </div>
   );
-
-
-
-
-
 }
+
+export default App;
 
 
 

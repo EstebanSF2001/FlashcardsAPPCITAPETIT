@@ -263,16 +263,27 @@ const CorrectionPopup = ({
   nachoModeEnabled = false,
   autoGradeResult = null,
   nachoTimeout = false,
+  comments = [],
+  onAddComment,
 }) => {
   const [showNoteModal, setShowNoteModal] = React.useState(false);
   const [showSuccessSparkles, setShowSuccessSparkles] = React.useState(false);
+  const [localComment, setLocalComment] = React.useState("");
 
   React.useEffect(() => {
     if (!isOpen) {
       setShowNoteModal(false);
       setShowSuccessSparkles(false);
+      setLocalComment("");
     }
   }, [isOpen]);
+
+  const handleAddLocalComment = () => {
+    if (localComment.trim() && onAddComment) {
+      onAddComment(localComment);
+      setLocalComment("");
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -542,6 +553,46 @@ const CorrectionPopup = ({
               )}
             </div>
           )}
+
+
+          {/* Comments Section */}
+          <div style={{ marginTop: "1.5rem", paddingTop: "1rem", borderTop: `1px solid ${colors.border}`, textAlign: "left" }}>
+            <h4 style={{ fontSize: "0.95rem", color: colors.text, margin: "0 0 0.5rem 0" }}>Bitácora / Notas</h4>
+
+            {comments && comments.length > 0 && (
+              <div style={{ maxHeight: "120px", overflowY: "auto", marginBottom: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                {comments.slice().reverse().map(c => (
+                  <div key={c.id} style={{ background: "rgba(241,245,249,0.5)", padding: "0.5rem", borderRadius: "6px", fontSize: "0.85rem" }}>
+                    <div style={{ fontSize: "0.75rem", color: colors.textLight }}>{new Date(c.date).toLocaleString()}</div>
+                    <div style={{ color: colors.text }}>{c.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <input
+                type="text"
+                value={localComment}
+                onChange={(e) => setLocalComment(e.target.value)}
+                placeholder="Agregar una nota..."
+                style={{
+                  flex: 1,
+                  padding: "0.5rem",
+                  borderRadius: "6px",
+                  border: `1px solid ${colors.border}`,
+                  fontSize: "0.9rem"
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddLocalComment()}
+              />
+              <button
+                onClick={handleAddLocalComment}
+                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.5rem 1rem", fontSize: "0.85rem" }}
+              >
+                Guardar
+              </button>
+            </div>
+          </div>
 
           <div style={autoCloseToggleStyle}>
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
