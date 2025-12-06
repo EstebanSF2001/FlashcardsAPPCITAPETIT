@@ -138,6 +138,8 @@ import shuffle from "./utils/shuffle";
 import { compareListResponses } from "./utils/similarity";
 import { parseBulkMixedQuestions } from "./utils/importUtils";
 import CorrectionPopup from "./ui/CorrectionPopup";
+import ProcessBoard from "./ui/ProcessBoard";
+import ProcessManager from "./ui/ProcessManager";
 import baseDeckText from "./config/baseDeck.txt?raw";
 import {
   MOJIBAKE_REPLACEMENTS,
@@ -1776,6 +1778,55 @@ function App() {
 
   const [clozeChecked, setClozeChecked] = useState(false);
 
+  // State for Process Mode progress: { [processId]: [unlockedNodeId1, unlockedNodeId2, ...] }
+  // Note: key changed from deckId to processId
+  const [processProgress, setProcessProgress] = useState({});
+
+  // Processes State
+  const [processes, setProcesses] = useState([]);
+  const [playingProcess, setPlayingProcess] = useState(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedProgress = localStorage.getItem("flashcards-process-progress");
+      if (savedProgress) {
+        try {
+          setProcessProgress(JSON.parse(savedProgress));
+        } catch (e) { console.error(e); }
+      }
+
+      const savedProcesses = localStorage.getItem("flashcards-processes");
+      if (savedProcesses) {
+        try {
+          setProcesses(JSON.parse(savedProcesses));
+        } catch (e) { console.error(e); }
+      }
+    }
+  }, []);
+
+  const saveProcessProgress = (newProgress) => {
+    setProcessProgress(newProgress);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("flashcards-process-progress", JSON.stringify(newProgress));
+    }
+  };
+
+  const handleSaveProcess = (proc) => {
+    setProcesses(prev => {
+      const next = [...prev, proc];
+      localStorage.setItem("flashcards-processes", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const handleDeleteProcess = (id) => {
+    setProcesses(prev => {
+      const next = prev.filter(p => p.id !== id);
+      localStorage.setItem("flashcards-processes", JSON.stringify(next));
+      return next;
+    });
+  };
+
 
 
 
@@ -1984,6 +2035,42 @@ function App() {
     return decks.flatMap(d => d.cards || []);
   }, [decks]);
 
+  /* PROCESOS (PROCESS MODE) LOGIC */
+  const processNodes = useMemo(() => {
+    if (playMode === "process_game" && playingProcess) {
+      return playingProcess.nodes || [];
+    }
+    return [];
+  }, [playMode, playingProcess]);
+
+  const handleProcessComplete = (nodeId, rating) => {
+    if (rating >= 3 && playingProcess) {
+      setProcessProgress(prev => {
+        const procId = playingProcess.id;
+        const currentProgress = prev[procId] || []; // List of COMPLETED ids
+        if (currentProgress.includes(nodeId)) return prev; // Already completed
+
+        const nextProgress = [...currentProgress, nodeId];
+        const next = { ...prev, [procId]: nextProgress };
+
+        if (typeof window !== "undefined") {
+          localStorage.setItem("flashcards-process-progress", JSON.stringify(next));
+        }
+        return next;
+      });
+    }
+  };
+
+  const handleProcessReset = (procId) => {
+    setProcessProgress(prev => {
+      const next = { ...prev };
+      delete next[procId]; // Clear progress for this process
+      if (typeof window !== "undefined") {
+        localStorage.setItem("flashcards-process-progress", JSON.stringify(next));
+      }
+      return next;
+    });
+  };
 
   const studyCards = useMemo(() => {
     const applyLabelFilter = (arr) => {
@@ -4955,6 +5042,7 @@ function App() {
             <PlayHub
               setPlayMode={setPlayMode}
               isMobile={isMobile}
+              activeDeckType={activeDeck?.kind}
             />
           )}
 
@@ -5035,6 +5123,112 @@ function App() {
             />
           )}
 
+          {/* PROCESS MODE */}
+          {view === "play" && playMode === "process" && (
+            <div style={{ position: "relative", width: "100%", height: "100%" }}>
+              <button
+                onClick={() => setPlayMode(null)}
+                style={{
+                  position: "absolute",
+                  top: "1rem",
+                  right: "1rem",
+                  zIndex: 20,
+                  background: "transparent",
+                  border: "none",
+                  color: colors.textLight,
+                  cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: "0.5rem",
+                  fontWeight: 600
+                }}
+              >
+                <ArrowLeft size={16} /> Volver
+              </button>
+
+              <div style={{ marginTop: "3rem" }}>
+                <ProcessBoard
+                  nodes={processNodes}
+                  unlockedIds={processProgress[activeDeckId] || (processNodes.length > 0 ? [processNodes[0].id] : [])} // Auto-unlock root
+                  onNodeClick={handleProcessNodeClick}
+                />
+              </div>
+
+              {/* Simple Study Modal for Process */}
+              <AnimatePresence>
+                {showProcessStudyModal && studyingNode && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    style={{
+                      position: "fixed",
+                      inset: 0,
+                      backgroundColor: "rgba(0,0,0,0.5)",
+                      zIndex: 1000,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "1rem"
+                    }}
+                    onClick={() => setShowProcessStudyModal(false)}
+                  >
+                    <motion.div
+                      initial={{ scale: 0.9 }}
+                      animate={{ scale: 1 }}
+                      exit={{ scale: 0.9 }}
+                      style={{
+                        background: "white",
+                        borderRadius: "16px",
+                        padding: "2rem",
+                        width: "100%",
+                        maxWidth: "500px",
+                        boxShadow: "0 20px 40px rgba(0,0,0,0.2)"
+                      }}
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <h2 style={{ marginTop: 0, color: colors.primary }}>{studyingNode.title || "Paso"}</h2>
+                      <div style={{ fontSize: "1.1rem", marginBottom: "1.5rem", lineHeight: 1.5 }}>
+                        {processStudyRevealed ? studyingNode.content : "(Piensa en la respuesta...)"}
+                      </div>
+
+                      {!processStudyRevealed ? (
+                        <button
+                          style={{ ...buttonStyles.base, ...buttonStyles.primary, width: "100%" }}
+                          onClick={() => setProcessStudyRevealed(true)}
+                        >
+                          Mostrar Respuesta
+                        </button>
+                      ) : (
+                        <div>
+                          <div style={{ fontSize: "0.9rem", color: colors.muted, marginBottom: "0.5rem", textAlign: "center" }}>¿Cómo te fue?</div>
+                          <div style={{ display: "flex", gap: "1rem" }}>
+                            <button
+                              style={{ ...buttonStyles.base, backgroundColor: "#fee2e2", color: "#ef4444", flex: 1 }}
+                              onClick={() => handleProcessGrade(1)}
+                            >
+                              Mal
+                            </button>
+                            <button
+                              style={{ ...buttonStyles.base, backgroundColor: "#fef3c7", color: "#d97706", flex: 1 }}
+                              onClick={() => handleProcessGrade(3)}
+                            >
+                              Bien
+                            </button>
+                            <button
+                              style={{ ...buttonStyles.base, backgroundColor: "#dcfce7", color: "#16a34a", flex: 1 }}
+                              onClick={() => handleProcessGrade(5)}
+                            >
+                              Perfecto
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
           {/* NETWORKS: Manager or Firmament */}
           {view === "play" && playMode === "networks" && (
             <div style={{ position: "relative" }}>
@@ -5081,6 +5275,54 @@ function App() {
                   }}
                 />
               )}
+            </div>
+          )}
+
+          {/* PROCESS MANAGER */}
+          {view === "play" && playMode === "processes" && (
+            <div style={{ position: "relative" }}>
+              <button
+                onClick={() => setPlayMode(null)}
+                style={{
+                  position: "absolute",
+                  top: "1rem",
+                  left: "1rem",
+                  zIndex: 20,
+                  background: "transparent",
+                  border: "none",
+                  color: colors.textLight,
+                  cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: "0.5rem",
+                  fontWeight: 600
+                }}
+              >
+                <ArrowLeft size={16} /> Volver
+              </button>
+              <ProcessManager
+                processes={processes}
+                onSaveProcess={handleSaveProcess}
+                onDeleteProcess={handleDeleteProcess}
+                onResetProcess={handleProcessReset}
+                onStudyProcess={(proc) => {
+                  setPlayingProcess(proc);
+                  setPlayMode("process_game");
+                }}
+              />
+            </div>
+          )}
+
+          {/* PROCESS GAME BOARD */}
+          {view === "play" && playMode === "process_game" && (
+            <div>
+
+              <div style={{ marginTop: "0" }}>
+                <ProcessBoard
+                  nodes={processNodes}
+                  completedIds={processProgress[playingProcess?.id] || []}
+                  onNodeComplete={handleProcessComplete}
+                  onBack={() => setPlayMode("processes")}
+                />
+              </div>
             </div>
           )}
 

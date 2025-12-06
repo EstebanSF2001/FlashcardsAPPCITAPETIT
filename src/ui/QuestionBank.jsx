@@ -24,6 +24,8 @@ const DeckSelectorPanel = memo(
         setNewDeckName,
         newDeckIsList,
         setNewDeckIsList,
+        newDeckIsList,
+        setNewDeckIsList,
         getButtonStyle,
         handleCreateDeck,
         handleDeleteDeck,
@@ -91,9 +93,11 @@ const DeckSelectorPanel = memo(
                         id="new-deck-is-list"
                         name="new-deck-is-list"
                         checked={newDeckIsList}
-                        onChange={(e) => setNewDeckIsList(e.target.checked)}
+                        onChange={(e) => {
+                            setNewDeckIsList(e.target.checked);
+                        }}
                     />
-                    Mazo de listas (MAZO LISTA)
+                    Mazo de listas
                 </label>
                 <button
                     type="button"
@@ -659,7 +663,9 @@ function QuestionBank({
             return;
         }
 
-        const { cards: newCards, ignoredCount } = parseBulkMixedQuestions(trimmed);
+        const result = parseBulkMixedQuestions(trimmed);
+        const newCards = result.cards;
+        const ignoredCount = result.ignoredCount;
 
         if (!newCards || newCards.length === 0) {
             setBulkError(
@@ -884,6 +890,8 @@ function QuestionBank({
                 setNewDeckName={setNewDeckName}
                 newDeckIsList={newDeckIsList}
                 setNewDeckIsList={setNewDeckIsList}
+                newDeckIsProcess={newDeckIsProcess}
+                setNewDeckIsProcess={setNewDeckIsProcess}
                 getButtonStyle={getButtonStyle}
                 handleCreateDeck={handleCreateDeck}
                 handleDeleteDeck={handleDeleteDeck}

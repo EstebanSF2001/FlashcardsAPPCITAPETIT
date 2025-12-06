@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { BookOpen, Share2, Swords } from "lucide-react";
 import { colors } from "./theme";
 
-export default function PlayHub({ setPlayMode, isMobile }) {
+export default function PlayHub({ setPlayMode, isMobile, activeDeckType }) {
     return (
         <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "2rem" }}>
             <h1 style={{
@@ -19,6 +19,27 @@ export default function PlayHub({ setPlayMode, isMobile }) {
             </p>
 
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: "2rem" }}>
+                {/* Process Mode */}
+                <motion.div
+                    whileHover={{ y: -5, boxShadow: "0 20px 40px rgba(0,0,0,0.1)" }}
+                    style={{
+                        background: "linear-gradient(135deg, #fff, #f8fafc)",
+                        borderRadius: "24px",
+                        padding: "2rem",
+                        border: `1px solid ${colors.border}`,
+                        cursor: "pointer",
+                        display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center",
+                        boxShadow: "0 10px 20px rgba(0,0,0,0.05)"
+                    }}
+                    onClick={() => setPlayMode("processes")}
+                >
+                    <div style={{ padding: "1.5rem", background: "rgba(34,197,94,0.1)", borderRadius: "50%", marginBottom: "1.5rem", color: "#16a34a" }}>
+                        <Share2 size={48} />
+                    </div>
+                    <h3 style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0 0 0.5rem 0", color: colors.text }}>Modo Proceso</h3>
+                    <p style={{ color: colors.textLight, lineHeight: 1.6 }}>Crea y estudia procedimientos legales paso a paso.</p>
+                </motion.div>
+
                 {/* Classics */}
                 <motion.div
                     whileHover={{ y: -5, boxShadow: "0 20px 40px rgba(0,0,0,0.1)" }}
@@ -82,6 +103,7 @@ export default function PlayHub({ setPlayMode, isMobile }) {
                     <p style={{ color: colors.textLight, lineHeight: 1.6 }}>Desafíos de alta intensidad para poner a prueba tu velocidad y precisión.</p>
                 </motion.div>
             </div>
+            {/* End Grid */}
         </div>
     );
 }
