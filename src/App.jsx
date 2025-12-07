@@ -138,6 +138,7 @@ import { getInitialStateFromStorage, saveStateToStorage } from "./utils/storage"
 import {
   MOJIBAKE_REPLACEMENTS,
   fixMojibakeString,
+
   removeDiacritics,
   normalizeWord,
   normalizeForCompare,
@@ -156,6 +157,8 @@ import {
   compareListAnswers,
   buildMixedOptionsForCard,
 } from "./utils/listUtils";
+import { levenshtein } from "./utils/similarity";
+import shuffle from "./utils/shuffle";
 import {
   parseCloze,
   generateAutoClozeTemplate,
@@ -1676,6 +1679,7 @@ function App() {
 
 
 
+
   const [view, setView] = useState(() => savedState.view || "play");
   const [playMode, setPlayMode] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -1860,17 +1864,36 @@ function App() {
 
 
   const handleWrittenCheck = useCallback((providedAnswer) => {
-    // Determine the answer to check: argument takes precedence over state
-    const textToCheck = typeof providedAnswer === "string" ? providedAnswer : writtenAnswer;
+    // Check if providedAnswer is a specialized string (explicit call) or an Event object (onClick)
+    const isExplicitString = typeof providedAnswer === "string";
 
-    // If no answer provided (and not explicitly empty string from give up), and state is empty, ignore
-    if (typeof providedAnswer === "undefined" && !writtenAnswer.trim()) return;
+    // If it's not a string (e.g. event), fallback to state
+    const textToCheck = isExplicitString ? providedAnswer : writtenAnswer;
+
+    // Validation: If no explicit string provided, AND state is empty, ignore
+    if (!isExplicitString && !textToCheck.trim()) return;
 
     rememberUserAnswerForStats(currentCard, textToCheck);
 
     // Compute similarity
     const correctAnswer = getCardBackText(currentCard);
-    const similarity = computeAnswerSimilarity(textToCheck, correctAnswer);
+    const similarityResult = computeAnswerSimilarity(correctAnswer, textToCheck);
+
+    // Fix: extract score (0-100) and normalize to 0-1 for internal logic consistency
+    // computeAnswerSimilarity returns object { score: number, ... }
+    const rawScore = (similarityResult && typeof similarityResult.score === "number") ? similarityResult.score : 0;
+
+    // Keyword Boost Logic
+    const { keywords } = extractKeywordsFromDefinition(correctAnswer);
+    const keywordScore = computeKeywordScore(textToCheck, keywords);
+
+    let finalScore = rawScore;
+    if (keywords.length > 0 && keywordScore !== null) {
+      // 25% similarity, 75% keywords (scaled 0-100)
+      finalScore = Math.round(rawScore * 0.25 + (keywordScore * 100) * 0.75);
+    }
+
+    const similarity = finalScore / 100;
 
     // Feedback
     let feedback = "failure"; // default
@@ -1880,11 +1903,11 @@ function App() {
     setAnswerFeedback(feedback);
 
     // Keyword analysis for popup
-    const { keywords } = extractKeywordsFromDefinition(correctAnswer);
+    // const { keywords } = extractKeywordsFromDefinition(correctAnswer); // Removed duplicate
     const feedbackDetails = {
-      score: Math.round(similarity * 100),
+      score: finalScore,
       keywordStats: null, // Could compute
-      recommendation: mapScoreToRecommendation(Math.round(similarity * 100))
+      recommendation: mapScoreToRecommendation(finalScore)
     };
 
     openCorrection({
@@ -1905,6 +1928,8 @@ function App() {
     // Reconstruct
     let userAnswer = "";
     let correctAnswer = "";
+    let userGapsOnly = [];
+    let correctGapsOnly = [];
 
     // Determine inputs source
     // If called from button: likely explicit object.
@@ -1918,13 +1943,27 @@ function App() {
         userAnswer += part.content;
         correctAnswer += part.content;
       } else {
-        userAnswer += (inputsToUse[part.id] || "").trim();
+        const uVal = (inputsToUse[part.id] || "").trim();
+        userAnswer += uVal;
         correctAnswer += part.answer;
+
+        userGapsOnly.push(uVal);
+        correctGapsOnly.push(part.answer);
       }
     });
 
     rememberUserAnswerForStats(currentCard, userAnswer);
-    const similarity = computeAnswerSimilarity(userAnswer, correctAnswer);
+
+    // Scoring based ONLY on gaps content to avoid inflating score with static text
+    const scoringUser = userGapsOnly.join(" | ");
+    const scoringCorrect = correctGapsOnly.join(" | ");
+
+    const similarityResult = computeAnswerSimilarity(scoringCorrect, scoringUser);
+
+    // Fix: extract score (0-100)
+    const rawScore = (similarityResult && typeof similarityResult.score === "number") ? similarityResult.score : 0;
+    const similarity = rawScore / 100;
+
     // Feedback
     let feedback = "failure";
     if (similarity >= 0.95) feedback = "success";
@@ -1933,9 +1972,9 @@ function App() {
     setAnswerFeedback(feedback);
 
     const feedbackDetails = {
-      score: Math.round(similarity * 100),
+      score: rawScore,
       keywordStats: null,
-      recommendation: mapScoreToRecommendation(Math.round(similarity * 100))
+      recommendation: mapScoreToRecommendation(rawScore)
     };
 
     openCorrection({
@@ -1946,7 +1985,7 @@ function App() {
       feedbackDetails
     });
 
-  }, [clozeStructure, currentCard, openCorrection]);
+  }, [clozeStructure, currentCard, openCorrection, clozeAnswers]);
 
 
   // EFFECT: Reset interaction state when card changes
@@ -1995,7 +2034,10 @@ function App() {
       }
 
       if (computedMode === "list-mixed") {
-        setMixedOptions(shuffle([...items]));
+        // Fix: Use correct distractor logic
+        const mixedWithDistractors = buildMixedOptionsForCard(currentCard, decks);
+        // Smart sizing is now handled inside buildMixedOptionsForCard (1:1 ratio, capped at 20)
+        setMixedOptions(mixedWithDistractors);
       }
     } else {
       // Non-list specific setups
@@ -2010,8 +2052,33 @@ function App() {
         const options = shuffle([...picked, { id: currentCard.id, text: correctAnswer, isCorrect: true }]);
         setChoiceOptions(options);
       }
+
+      if (computedMode === "reorder") {
+        const text = getCardBackText(currentCard);
+
+        // Smart Chunking (3-6 words per chunk)
+        const words = text.split(/\s+/);
+        const chunks = [];
+        let index = 0;
+        while (index < words.length) {
+          const size = Math.floor(Math.random() * 4) + 3; // Random 3 to 6
+          const slice = words.slice(index, index + size).join(" ");
+          chunks.push({
+            id: `chunk-${index}-${Date.now()}`,
+            text: slice
+          });
+          index += size;
+        }
+
+        setReorderChunks(shuffle(chunks));
+        setReorderUserOrder([]);
+        setReorderAnswer(chunks); // Correct order reference not strictly used by equality check but useful
+        setReorderChecked(false);
+      }
+
     }
 
+    setShowHint(false);
   }, [currentCard, mode, activeDeck]);
 
 
@@ -2144,13 +2211,10 @@ function App() {
     else if (grade === "partial") quality = 3;
     else quality = 1;
 
-    handleGradeSession(currentCard.id, quality);
+    handleGrade(quality);
 
     // Check defective logic
     if (quality < 5) {
-      // logic for defective queue is handled partly in handleGrade or here?
-      // For now, trusting handleGradeSession or external logic.
-      // But wait, defectiveQueue is local to App.
       if (!defectiveQueue.some(c => c.id === currentCard.id)) {
         setDefectiveQueue(prev => [...prev, currentCard]);
       }
@@ -2186,6 +2250,26 @@ function App() {
     setShowProcessStudyModal(false);
     setStudyingNode(null);
   }, [studyingNode, activeDeckId, handleProcessComplete]);
+
+  // --- REORDER LOGIC ---
+  const handleToggleReorderChunk = useCallback((chunk) => {
+    if (reorderChecked) return; // Freeze if already checked
+
+    // Check if it's in userOrder
+    const isInUserOrder = reorderUserOrder.some(c => c.id === chunk.id);
+
+    if (isInUserOrder) {
+      // Remove from User Order -> Back to Pool (implicitly, since we only track User Order)
+      setReorderUserOrder(prev => prev.filter(c => c.id !== chunk.id));
+      // Add back to chunks options? Use state filtering in render or move real objects?
+      // Better approach: Maintain two lists distinct to avoid complex filtering.
+      setReorderChunks(prev => [...prev, chunk]);
+    } else {
+      // Move from Pool -> User Order
+      setReorderChunks(prev => prev.filter(c => c.id !== chunk.id));
+      setReorderUserOrder(prev => [...prev, chunk]);
+    }
+  }, [reorderUserOrder, reorderChecked]);
 
 
   const handleChoiceClick = (option) => {
@@ -2933,7 +3017,7 @@ function App() {
         );
         interactionNode = (
           <div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "0.6rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
               {optionsToShow.map((option, idx) => {
                 const isSelected = mixedSelected.has(option);
                 const normOption = normalizeListItem(option);
@@ -3080,9 +3164,34 @@ function App() {
       );
     } else if (effectiveMode === "reorder") {
       const handleVerifyReorder = () => {
-        const correctText = reorderAnswer.map(c => c.text).join("|");
-        const userText = reorderUserOrder.map(c => c.text).join("|");
-        openCorrection({ correctAnswer: correctText, userAnswer: userText, note: currentCard?.note || "", keywords: [], feedbackDetails: null });
+        // Use IDs to track order accuracy purely position-based
+        const correctIds = reorderAnswer.map(c => c.id);
+        const userIds = reorderUserOrder.map(c => c.id);
+
+        // Calculate Levenshtein distance (number of moves/insertions/deletions needed)
+        // Since length is identical (all chunks must be used), this effectively measures "swaps/displacement".
+        const dist = levenshtein(correctIds, userIds);
+        const maxLen = Math.max(correctIds.length, 1);
+
+        // Normalize to 0-100
+        // Distance 0 => Score 100
+        // Distance = maxLen => Score 0
+        const rawScore = Math.max(0, Math.round((1 - dist / maxLen) * 100));
+
+        const correctText = reorderAnswer.map(c => c.text).join(" | ");
+        const userText = reorderUserOrder.map(c => c.text).join(" | ");
+
+        openCorrection({
+          correctAnswer: correctText,
+          userAnswer: userText,
+          note: currentCard?.note || "",
+          keywords: [],
+          feedbackDetails: {
+            score: rawScore,
+            recommendation: mapScoreToRecommendation(rawScore),
+            keywordStats: null
+          }
+        });
       };
       checkHandlerForCard = handleVerifyReorder;
       questionNode = (
@@ -3093,8 +3202,74 @@ function App() {
       );
       interactionNode = (
         <div>
-          <div>{reorderChunks.map(c => <div key={c.id} onClick={() => { /* select */ }}>{c.text}</div>)}</div>
-          <button className="study-btn primary" onClick={handleVerifyReorder}>Verificar</button>
+          {/* TWO CONTAINERS UI */}
+
+          {/* 1. User Order (Drop Zone) */}
+          <div style={{
+            minHeight: "60px",
+            border: `2px dashed ${colors.border}`,
+            borderRadius: "12px",
+            padding: "0.75rem",
+            marginBottom: "1rem",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            backgroundColor: "rgba(255,255,255,0.5)"
+          }}>
+            {reorderUserOrder.length === 0 && (
+              <div style={{ width: "100%", color: colors.muted, textAlign: "center", fontSize: "0.9rem", fontStyle: "italic" }}>
+                Toca los fragmentos para ordenar...
+              </div>
+            )}
+            {reorderUserOrder.map(c => (
+              <div
+                key={c.id}
+                onClick={() => handleToggleReorderChunk(c)}
+                style={{
+                  padding: "0.4rem 0.8rem",
+                  background: colors.primary,
+                  color: "#fff",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 2px 5px rgba(37,99,235,0.2)"
+                }}
+              >
+                {c.text}
+              </div>
+            ))}
+          </div>
+
+          {/* 2. Available Chunks (Pool) */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginBottom: "1rem" }}>
+            {reorderChunks.map(c => (
+              <div
+                key={c.id}
+                onClick={() => handleToggleReorderChunk(c)}
+                style={{
+                  padding: "0.4rem 0.8rem",
+                  background: "#fff",
+                  border: `1px solid ${colors.border}`,
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 2px 4px rgba(0,0,0,0.03)"
+                }}
+              >
+                {c.text}
+              </div>
+            ))}
+          </div>
+
+          <button
+            className="study-btn primary"
+            onClick={handleVerifyReorder}
+            disabled={reorderChunks.length > 0} // Only enable if all chunks used
+            style={getButtonStyle("primary", reorderChunks.length > 0)}
+          >
+            Verificar
+          </button>
+
           {reorderChecked && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
         </div>
       );

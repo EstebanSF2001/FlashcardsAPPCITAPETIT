@@ -27,7 +27,11 @@ function BinderCard({
     onDragEnd,
     bulkTagMode = false,
     bulkSelected = false,
+
     onToggleBulkSelect,
+    imageHeight,
+    rootStyle,
+    cardStyle,
 }) {
     if (!card) return null;
 
@@ -62,9 +66,11 @@ function BinderCard({
                 : "0 12px 24px rgba(0,0,0,0.9)";
     const finalShadow = isCurrent ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)` : outerGlow;
     const titleText = title ?? card.front ?? "Sin titulo";
-    const imageHeight = variant === "study"
-        ? (isMobile ? "140px" : "480px")
-        : (isMobile ? "70px" : "80px");
+    const finalImageHeight = imageHeight !== undefined
+        ? imageHeight
+        : variant === "study"
+            ? (isMobile ? "140px" : "480px")
+            : (isMobile ? "70px" : "80px");
     const isInteractive = typeof onClick === "function";
     const enableHoverAnim = isInteractive && !isMobile && !selectionMode && !bulkTagMode;
 
@@ -99,7 +105,7 @@ function BinderCard({
                 : undefined;
 
     return (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", ...rootStyle }}>
             <motion.div
                 style={{
                     position: "relative",
@@ -114,6 +120,7 @@ function BinderCard({
                     cursor: isInteractive ? "pointer" : "default",
                     opacity: isDragging ? 0.7 : 1, // DRAG: ghost cuando se arrastra
                     transform: isDragging ? "scale(0.98)" : undefined,
+                    ...cardStyle,
                 }}
                 whileHover={enableHoverAnim ? { y: -4, scale: 1.02 } : undefined}
                 transition={
@@ -283,7 +290,7 @@ function BinderCard({
                             <div
                                 style={{
                                     position: "relative",
-                                    height: imageHeight,
+                                    height: finalImageHeight,
                                     borderRadius: "8px",
                                     overflow: "hidden",
                                     marginBottom: "0.45rem",
@@ -464,7 +471,9 @@ function areBinderCardPropsEqual(prev, next) {
         prev.paddingTop !== next.paddingTop ||
         prev.minHeight !== next.minHeight ||
         prev.bulkTagMode !== next.bulkTagMode ||
-        prev.bulkSelected !== next.bulkSelected
+        prev.bulkSelected !== next.bulkSelected ||
+        prev.rootStyle !== next.rootStyle ||
+        prev.cardStyle !== next.cardStyle
     ) {
         return false;
     }

@@ -1,10 +1,15 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, protocol, net } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Register privileges BEFORE app is ready
+protocol.registerSchemesAsPrivileged([
+  { scheme: "local-resource", privileges: { secure: true, supportFetchAPI: true, standard: true, bypassCSP: true, stream: true } }
+]);
 
 const isDev = !app.isPackaged;
 
@@ -111,7 +116,7 @@ ipcMain.handle("cartadato:get-audio-path", async (_event, cardId) => {
     if (!fs.existsSync(targetPath)) {
       return { ok: true, hasAudio: false, fileUrl: null };
     }
-    const fileUrl = `file://${targetPath.replace(/\\/g, "/")}`;
+    const fileUrl = `local-resource:///${targetPath.replace(/\\/g, "/")}`;
     return { ok: true, hasAudio: true, fileUrl };
   } catch (err) {
     console.error("Error obteniendo audio de CartaDato:", err);
@@ -148,7 +153,7 @@ ipcMain.handle("cartadato:save-image", async (_event, { cardId, fileName, imageB
     const targetPath = path.join(cardDir, uniqueName);
 
     await fs.promises.writeFile(targetPath, buffer);
-    const fileUrl = `file://${targetPath.replace(/\\/g, "/")}`;
+    const fileUrl = `local-resource:///${targetPath.replace(/\\/g, "/")}`;
     return { ok: true, fileUrl };
   } catch (err) {
     console.error("Error guardando imagen de CartaDato:", err);
@@ -167,7 +172,7 @@ ipcMain.handle("cartadato:get-images", async (_event, cardId) => {
     const images = [];
     for (const file of files) {
       const fullPath = path.join(cardDir, file);
-      const fileUrl = `file://${fullPath.replace(/\\/g, "/")}`;
+      const fileUrl = `local-resource:///${fullPath.replace(/\\/g, "/")}`;
       try {
         const buffer = await fs.promises.readFile(fullPath);
         const mime = getMimeTypeForImage(file);
@@ -185,7 +190,31 @@ ipcMain.handle("cartadato:get-images", async (_event, cardId) => {
   }
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  protocol.handle("local-resource", (request) => {
+    // Strip scheme
+    // request.url is "local-resource:///C:/Users..."
+    // We want "C:/Users..." to form "file:///C:/Users..."
+
+    // Careful with slashes.
+    // If 3 slashes: replace 'local-resource:///', leaves 'C:/...'
+    // If we transform to 'file:///' + 'C:/...' -> 'file:///C:/...' (Correct)
+
+    const url = request.url.replace(/^local-resource:\/\//, ""); // Remove scheme
+    // If it started with 3 slashes, now it likely starts with a slash `/C:/...` or just `C:/...` depending on browser normalization.
+    // Let's strip leading slash if it precedes a drive letter (Windows specific)
+
+    let pathPart = decodeURIComponent(url);
+
+    // Fix: /C:/Users -> C:/Users
+    if (process.platform === "win32" && /^\/[a-zA-Z]:/.test(pathPart)) {
+      pathPart = pathPart.slice(1);
+    }
+
+    return net.fetch(`file:///${pathPart}`);
+  });
+  createWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

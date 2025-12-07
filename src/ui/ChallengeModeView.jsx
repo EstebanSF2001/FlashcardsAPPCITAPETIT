@@ -215,15 +215,15 @@ export default function ChallengeModeView({
         const updated = prev.map((slot, idx) =>
           idx === slotIndex
             ? {
-                ...slot,
-                card: nextCard,
-                cardKey: nextCard
-                  ? `${nextCard.id}-${Date.now()}`
-                  : `${slot.id}-empty-${Date.now()}`,
-                isFlipped: false,
-                status: "idle",
-                backImage: getRandomBack(),
-              }
+              ...slot,
+              card: nextCard,
+              cardKey: nextCard
+                ? `${nextCard.id}-${Date.now()}`
+                : `${slot.id}-empty-${Date.now()}`,
+              isFlipped: false,
+              status: "idle",
+              backImage: getRandomBack(),
+            }
             : slot
         );
         const anyCard = updated.some((slot) => slot.card);
@@ -692,11 +692,13 @@ export default function ChallengeModeView({
                 >
                   <BinderCard
                     card={slot.card}
-                    variant="study"
-                    paddingTop="150%"
-                    className={`study-card-animated${
-                      isCollecting ? " card-correct" : isFading ? " card-wrong" : ""
-                    }`}
+                    variant="default"
+                    paddingTop="0"
+                    imageHeight="130px"
+                    rootStyle={{ height: "100%" }}
+                    cardStyle={{ flex: 1, minHeight: 0 }}
+                    className={`study-card-animated${isCollecting ? " card-correct" : isFading ? " card-wrong" : ""
+                      }`}
                   >
                     {renderCardFace(slot.card)}
                   </BinderCard>

@@ -72,18 +72,67 @@ const sortCardsForBinder = (cards) => {
     });
 };
 
+const BinderGridItem = memo(function BinderGridItem({
+    card,
+    subdecks,
+    isMobile,
+    isCurrentCard,
+    isAssigning,
+    assignSubdeckId,
+    isSelected,
+    draggedCardId,
+    isBulkTagging,
+    isBulkSelected,
+    handleToggleBulkLabelSelection,
+    handleCardDragStart,
+    handleCardDragEnd,
+    handleCardClick
+}) {
+    const handleToggle = useCallback(() => handleToggleBulkLabelSelection(card.id), [card.id, handleToggleBulkLabelSelection]);
+    const handleDragStart = useCallback((e) => handleCardDragStart(card.id, e), [card.id, handleCardDragStart]);
+    const handleClick = useCallback(() =>
+        isBulkTagging
+            ? handleToggleBulkLabelSelection(card.id)
+            : handleCardClick(card, isAssigning, assignSubdeckId, subdecks),
+        [isBulkTagging, card.id, handleToggleBulkLabelSelection, handleCardClick, isAssigning, assignSubdeckId, subdecks, card]);
+
+    return (
+        <BinderCard
+            card={card}
+            subdecks={subdecks}
+            isMobile={isMobile}
+            isCurrent={isCurrentCard}
+            selectionMode={isAssigning}
+            selectedForSubdeck={isSelected}
+            draggable
+            isDragging={draggedCardId === card.id}
+            bulkTagMode={isBulkTagging}
+            bulkSelected={isBulkSelected}
+            onToggleBulkSelect={handleToggle}
+            onDragStart={handleDragStart}
+            onDragEnd={handleCardDragEnd}
+            onClick={handleClick}
+        />
+    );
+});
+
 const BinderGrid = memo(function BinderGrid({
+    isMobile,
     handleCardClick,
     isAssigning,
     assignSubdeckId,
     draggedCardId,
     handleCardDragStart,
     handleCardDragEnd,
+    pageCards,
+    subdecks,
+    currentCard,
+    bulkLabelMode,
+    bulkLabelType,
     handleToggleBulkLabelSelection,
     isBulkTagging,
     selectedCardIds,
     bulkLabelSelection,
-    handleToggleBulkLabelSelection,
 }) {
     return (
         <div
@@ -99,31 +148,26 @@ const BinderGrid = memo(function BinderGrid({
                 const isCurrentCard = currentCard && card.id === currentCard.id;
                 const isBulkTagging = bulkLabelMode && !!bulkLabelType;
                 const isAssigning = !isBulkTagging && !!assignSubdeckId;
-                const isSelected =
-                    isAssigning && card.subdeckId === assignSubdeckId;
+                const isSelected = isAssigning && card.subdeckId === assignSubdeckId;
                 const isBulkSelected = bulkLabelSelection.includes(card.id);
 
                 return (
-                    <BinderCard
+                    <BinderGridItem
                         key={card.id}
                         card={card}
                         subdecks={subdecks}
                         isMobile={isMobile}
-                        isCurrent={isCurrentCard}
-                        selectionMode={isAssigning}
-                        selectedForSubdeck={isSelected}
-                        draggable
-                        isDragging={draggedCardId === card.id}
-                        bulkTagMode={isBulkTagging}
-                        bulkSelected={isBulkSelected}
-                        onToggleBulkSelect={() => handleToggleBulkLabelSelection(card.id)}
-                        onDragStart={(e) => handleCardDragStart(card.id, e)}
-                        onDragEnd={handleCardDragEnd}
-                        onClick={() =>
-                            isBulkTagging
-                                ? handleToggleBulkLabelSelection(card.id)
-                                : handleCardClick(card, isAssigning, assignSubdeckId, subdecks)
-                        }
+                        isCurrentCard={isCurrentCard}
+                        isAssigning={isAssigning}
+                        assignSubdeckId={assignSubdeckId}
+                        isSelected={isSelected}
+                        draggedCardId={draggedCardId}
+                        isBulkTagging={isBulkTagging}
+                        isBulkSelected={isBulkSelected}
+                        handleToggleBulkLabelSelection={handleToggleBulkLabelSelection}
+                        handleCardDragStart={handleCardDragStart}
+                        handleCardDragEnd={handleCardDragEnd}
+                        handleCardClick={handleCardClick}
                     />
                 );
             })}
@@ -214,7 +258,7 @@ function BinderView({
         setDeckDropHoverId("");
     };
 
-    const handleCardDragStart = (cardId, event) => {
+    const handleCardDragStart = useCallback((cardId, event) => {
         if (!cardId || !activeDeckId) return;
         if (event?.dataTransfer) {
             event.dataTransfer.effectAllowed = "move";
@@ -222,15 +266,15 @@ function BinderView({
         }
         setDraggedCardId?.(cardId);
         setDraggedFromDeckId?.(activeDeckId);
-    };
+    }, [activeDeckId, setDraggedCardId, setDraggedFromDeckId]);
 
-    const handleCardDragEnd = () => {
+    const handleCardDragEnd = useCallback(() => {
         resetHoverTargets();
         setDraggedCardId?.(null);
         setDraggedFromDeckId?.(null);
-    };
+    }, []);
 
-    const handleDeckDragOver = (deckId, event) => {
+    const handleDeckDragOver = useCallback((deckId, event) => {
         if (!deckId) return;
         // Si arrastramos carta, permitir drop de carta
         if (isDraggingCard) {
@@ -245,7 +289,7 @@ function BinderView({
             event.preventDefault();
             setDeckDropHoverId(deckId);
         }
-    };
+    }, [isDraggingCard, isDraggingDeck, draggedDeckId]);
 
     const handleDeckDrop = (deckId, event) => {
         event.preventDefault();

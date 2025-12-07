@@ -177,15 +177,19 @@ export function buildInitialsHint(text) {
     return text
         .split(/\s+/)
         .map((word) => {
-            const letters = word.replace(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]/g, "");
+            const letters = word.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, "");
             if (!letters) {
                 return word;
             }
             const first = letters[0];
-            const rest = letters.length > 1 ? "_".repeat(letters.length - 1) : "";
-            const punctMatch = word.match(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]+$/);
+            // Legacy Spec: Initial + Dot. Preserve primitive punctuation if strictly needed, but "L." is standard.
+            // We append a dot.
+            const punctMatch = word.match(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+$/);
             const punct = punctMatch ? punctMatch[0] : "";
-            return first + rest + punct;
+
+            // Should it be "L." or "L.?" -> "L." is cleaner for the hint purpose usually. 
+            // The user example was "L. c. e. r." (La casa es roja).
+            return `${first}.${punct}`;
         })
         .join(" ");
 }
