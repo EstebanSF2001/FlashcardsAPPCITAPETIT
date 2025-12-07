@@ -73,17 +73,15 @@ const sortCardsForBinder = (cards) => {
 };
 
 const BinderGrid = memo(function BinderGrid({
-    pageCards,
-    subdecks,
-    isMobile,
-    currentCard,
+    handleCardClick,
+    isAssigning,
     assignSubdeckId,
     draggedCardId,
     handleCardDragStart,
     handleCardDragEnd,
-    handleCardClick,
-    bulkLabelMode,
-    bulkLabelType,
+    handleToggleBulkLabelSelection,
+    isBulkTagging,
+    selectedCardIds,
     bulkLabelSelection,
     handleToggleBulkLabelSelection,
 }) {

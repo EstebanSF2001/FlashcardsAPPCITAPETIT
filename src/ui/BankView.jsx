@@ -1,4 +1,4 @@
-import React, {
+﻿import React, {
   memo,
   useCallback,
   useEffect,
@@ -291,7 +291,7 @@ const SideSectionPanel = memo(
             Utiliza tu texto
           </h3>
           <p style={{ margin: 0, color: colors.muted }}>
-            Carga un PDF de referencia, navega por sus p ginas y escribe al lado
+            Carga un PDF de referencia, navega por sus p ginas y escribe al lado
             las preguntas en el formato habitual (por ejemplo:{" "}
             <code>1.- Pregunta / Respuesta</code>). Luego env¡a ese texto al
             campo principal de la base de preguntas.
@@ -357,7 +357,7 @@ const SideSectionPanel = memo(
                 onClick={onPrevPage}
                 disabled={!pdfUrl || pdfPage <= 1}
               >
-                P gina anterior
+                P gina anterior
               </button>
               <button
                 type="button"
@@ -368,11 +368,11 @@ const SideSectionPanel = memo(
                   !pdfUrl || (pdfNumPages ? pdfPage >= pdfNumPages : false)
                 }
               >
-                P gina siguiente
+                P gina siguiente
               </button>
             </div>
             <div style={{ color: colors.muted, fontWeight: 600 }}>
-              P gina {pdfUrl ? pdfPage : "-"} de {pdfNumPages ?? "?"}
+              P gina {pdfUrl ? pdfPage : "-"} de {pdfNumPages ?? "?"}
             </div>
           </div>
 
@@ -702,7 +702,7 @@ function BankView({
         <br />
         <span style={{ color: colors.textLight }}>
           Puedes agregar notas escribiendo "#" al final de la l¡nea; todo lo que
-          siga se mostrar  en los pop ups pero no se eval£a como respuesta.
+          siga se mostrar  en los pop ups pero no se eval£a como respuesta.
         </span>
         Pulsa una carta para ver su pregunta, respuesta, nota y estadisticas.
       </p>
@@ -757,7 +757,7 @@ function BankView({
               Utiliza tu texto
             </h3>
             <p style={{ margin: 0, color: colors.muted }}>
-              Carga un PDF de referencia, navega por sus p ginas y escribe al
+              Carga un PDF de referencia, navega por sus p ginas y escribe al
               lado las preguntas en el formato habitual (por ejemplo:{" "}
               <code>1.- Pregunta / Respuesta</code>). Luego env¡a ese texto al
               campo principal de la base de preguntas.
@@ -798,3 +798,4 @@ function BankView({
 }
 
 export default memo(BankView);
+

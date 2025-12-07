@@ -14,50 +14,34 @@ function StudyView({
     assetBase,
     reactionState,
     reactionMessage,
-    questionNode,   // NEW: Explicit Question Content
-    interactionNode,// NEW: Explicit Interaction Content
+    questionNode,
+    interactionNode,
     nachoModeEnabled,
     onToggleNachoMode,
     onNachoTimeout,
     registerNachoControls,
     nachoAutoGradeResult,
     controlsOpen,
-    setControlsOpen,
     activeDeckId,
     setActiveDeckId,
     decks,
     activeDeckSubdecks,
-    selectedSubdeckId,
-    setSelectedSubdeckId,
     mode,
     setMode,
-    effectiveMode,
-    cards,
-    totalCardsCount,
     goToNextCard,
     onCheckAnswer,
-    labelFilters,
-    setLabelFilters,
-    dataCardsViewed,
-    setDataCardsViewed,
-    dataCardIdsViewedThisSession,
     studiedToday,
     dueCount,
     modeOptions,
-    // NEW Props
     activeTagFilter,
     setActiveTagFilter,
     availableTags,
 }) {
-
     // --- Animation & Drag Logic ---
     const [isCardHover, setIsCardHover] = useState(false);
     const [isDraggingCard, setIsDraggingCard] = useState(false);
     const cardControls = useAnimation();
     const dragX = useMotionValue(0);
-    const dragRotate = useTransform(dragX, [-220, 0, 220], [-6, 0, 6]);
-    const dragOpacity = useTransform(dragX, [-260, 0, 260], [0.35, 1, 0.35]);
-    const studyCardRef = useRef(null);
 
     const SWIPE_OFFSET_THRESHOLD = 120; // Reduced from 160
     const SWIPE_VELOCITY_THRESHOLD = 600; // Reduced from 800

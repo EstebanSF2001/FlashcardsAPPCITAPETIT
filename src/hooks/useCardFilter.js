@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 
 export function useCardFilter(allCardsInDeck, deckId) {
     const [labelFilters, setLabelFilters] = useState([]);

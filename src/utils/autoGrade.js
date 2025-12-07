@@ -1,5 +1,5 @@
 import { compareListResponses, similarityScore } from "./similarity";
-import { computeAnswerSimilarity, computeKeywordScore } from "./textUtils";
+import { computeAnswerSimilarity } from "./textUtils";
 
 const SAFE_DIVISOR = 1e-9;
 

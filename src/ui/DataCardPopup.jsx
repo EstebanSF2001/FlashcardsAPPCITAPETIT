@@ -6,7 +6,6 @@ import { getCachedAudioUrl, base64ToBlob } from "../utils/mediaCache";
 export default function DataCardPopup({ isOpen, title, content, onClose, card }) {
   const [audioUrl, setAudioUrl] = useState(null);
   const [isCheckingAudio, setIsCheckingAudio] = useState(false);
-  const [hasAudio, setHasAudio] = useState(false);
   const [images, setImages] = useState([]);
   const audioRef = useRef(null);
 
@@ -15,7 +14,6 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
     // Do not revoke cached URL inside the effect cleanup or here
     // as it is shared. Only reset local state.
     setAudioUrl(null);
-    setHasAudio(false);
 
     if (!card || card.type !== "cartadato") return;
 
@@ -32,7 +30,6 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
           const blob = base64ToBlob(result.base64, "audio/webm");
           const url = getCachedAudioUrl(card.id, blob);
           setAudioUrl(url);
-          setHasAudio(true);
         }
       } catch (err) {
         console.error("Error obteniendo audio de CartaDato:", err);

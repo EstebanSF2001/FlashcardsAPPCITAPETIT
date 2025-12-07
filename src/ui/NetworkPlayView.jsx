@@ -37,9 +37,17 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
     }, [network, allCards]);
 
     // Generate random non-overlapping positions for stars/cards
-    const stars = useMemo(() => {
+    // Generate random non-overlapping positions for stars/cards
+    const [stars, setStars] = useState([]);
+
+    useEffect(() => {
+        if (networkCards.length === 0) {
+            setStars([]);
+            return;
+        }
+
         const positions = [];
-        return networkCards.map((card) => {
+        const newStars = networkCards.map((card) => {
             let x, y, attempts = 0;
             let collision = true;
 
@@ -68,7 +76,21 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
                 delay: Math.random() * 1,
             };
         });
+        setStars(newStars);
     }, [networkCards]);
+
+    // Decor stars state
+    const [decorStars, setDecorStars] = useState([]);
+    useEffect(() => {
+        setDecorStars(Array.from({ length: 40 }).map((_, i) => ({
+            id: i,
+            left: Math.random() * 100 + "%",
+            top: Math.random() * 100 + "%",
+            width: Math.random() * 2 + 1,
+            height: Math.random() * 2 + 1,
+            opacity: Math.random() * 0.3 + 0.1,
+        })));
+    }, []);
 
     // Reset modal step when opening a new card
     useEffect(() => {
@@ -144,7 +166,6 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
     );
 
     // Constants for card images
-    // Constants for card images
     // Ensure assetBase doesn't have double slashes if it ends with / and path starts with /
     const base = assetBase.endsWith("/") ? assetBase.slice(0, -1) : assetBase;
     const CARD_BACK_IMG = `${base}/fondo/cartaroja.png`;
@@ -164,22 +185,22 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
             }}
         >
             {/* Background Decor Stars */}
-            {useMemo(() => Array.from({ length: 40 }).map((_, i) => (
+            {decorStars.map((ds) => (
                 <div
-                    key={i}
+                    key={ds.id}
                     style={{
                         position: "absolute",
-                        left: Math.random() * 100 + "%",
-                        top: Math.random() * 100 + "%",
-                        width: Math.random() * 2 + 1,
-                        height: Math.random() * 2 + 1,
+                        left: ds.left,
+                        top: ds.top,
+                        width: ds.width,
+                        height: ds.height,
                         borderRadius: "50%",
                         backgroundColor: "#fff",
-                        opacity: Math.random() * 0.3 + 0.1,
+                        opacity: ds.opacity,
                         pointerEvents: "none",
                     }}
                 />
-            )), [])}
+            ))}
 
             {/* Lines / Constellations Layer */}
             <svg

@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { BookOpen, Share2, Swords } from "lucide-react";
 import { colors } from "./theme";
 
-export default function PlayHub({ setPlayMode, isMobile, activeDeckType }) {
+export default function PlayHub({ setPlayMode, isMobile }) {
     return (
         <div style={{ maxWidth: "1400px", margin: "0 auto", padding: "2rem" }}>
             <h1 style={{

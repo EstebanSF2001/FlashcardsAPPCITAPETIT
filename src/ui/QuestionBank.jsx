@@ -24,7 +24,8 @@ const DeckSelectorPanel = memo(
         setNewDeckName,
         newDeckIsList,
         setNewDeckIsList,
-
+        newDeckIsProcess,
+        setNewDeckIsProcess,
         getButtonStyle,
         handleCreateDeck,
         handleDeleteDeck,
@@ -98,6 +99,29 @@ const DeckSelectorPanel = memo(
                     />
                     Mazo de listas
                 </label>
+
+                <label
+                    style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.25rem",
+                        fontSize: "0.85rem",
+                        color: colors.muted,
+                    }}
+                    htmlFor="new-deck-is-process"
+                >
+                    <input
+                        type="checkbox"
+                        id="new-deck-is-process"
+                        name="new-deck-is-process"
+                        checked={newDeckIsProcess}
+                        onChange={(e) => {
+                            setNewDeckIsProcess(e.target.checked);
+                        }}
+                    />
+                    Mazo de procesos
+                </label>
+
                 <button
                     type="button"
                     className="study-btn primary"
