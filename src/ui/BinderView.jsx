@@ -19,6 +19,59 @@ const binderTabColors = [
     "#fb923c",
 ];
 
+const getNumberFromFront = (text) => {
+    if (!text) return Number.MAX_SAFE_INTEGER;
+    const match = text.match(/^(\d+)[.\-)]/);
+    return match ? parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER;
+};
+
+const sortCardsForBinder = (cards) => {
+    if (!Array.isArray(cards)) return [];
+    return [...cards].sort((a, b) => {
+        // 1. AGRUPACIÓN POR SUBMAZO
+        const hasSubA = Boolean(a.subdeckId);
+        const hasSubB = Boolean(b.subdeckId);
+
+        // REGLA DE ORO: Si tiene submazo va antes que el que no tiene
+        if (hasSubA && !hasSubB) return -1; // A primero
+        if (!hasSubA && hasSubB) return 1;  // B primero
+
+        // Si ambos tienen submazo, los agrupamos alfabéticamente por su ID
+        if (hasSubA && hasSubB) {
+            if (a.subdeckId !== b.subdeckId) {
+                return a.subdeckId.localeCompare(b.subdeckId);
+            }
+        }
+
+        // 2. AGRUPACIÓN POR ETIQUETA (Dentro del mismo submazo o si ninguno tiene)
+        const hasLabelA = Boolean(a.labelType);
+        const hasLabelB = Boolean(b.labelType);
+
+        // REGLA DE ORO: Si tiene etiqueta va antes que la que no tiene
+        if (hasLabelA && !hasLabelB) return -1;
+        if (!hasLabelA && hasLabelB) return 1;
+
+        if (hasLabelA && hasLabelB) {
+            if (a.labelType !== b.labelType) {
+                return a.labelType.localeCompare(b.labelType);
+            }
+        }
+
+        // 3. ORDEN NUMÉRICO / CRONOLÓGICO (Lógica existente)
+        const numA = getNumberFromFront(a.front);
+        const numB = getNumberFromFront(b.front);
+
+        if (numA !== Number.MAX_SAFE_INTEGER && numB !== Number.MAX_SAFE_INTEGER) {
+            return numA - numB;
+        }
+        if (numA !== Number.MAX_SAFE_INTEGER) return -1;
+        if (numB !== Number.MAX_SAFE_INTEGER) return 1;
+
+        // Fallback: Cronológico
+        return String(a.id).localeCompare(String(b.id));
+    });
+};
+
 const BinderGrid = memo(function BinderGrid({
     pageCards,
     subdecks,
@@ -111,6 +164,7 @@ function BinderView({
     setBinderDeckMessage,
     setShowBinderCreateDeck,
     onBulkLabelCards,
+    onPageChange,
 }) {
     const cards = activeDeck ? activeDeck.cards : [];
     const subdecks = activeDeck?.subdecks || [];
@@ -126,8 +180,13 @@ function BinderView({
     // DRAG: arrastre de mazos para fusión
     const [draggedDeckId, setDraggedDeckId] = useState("");
     const [deckDropHoverId, setDeckDropHoverId] = useState("");
-    const binderPages = useMemo(() => chunkCards(cards, 60), [cards]);
-    const pageIndex = Math.min(binderPage, Math.max(binderPages.length - 1, 0));
+
+    const sortedCards = useMemo(() => sortCardsForBinder(cards), [cards]);
+    const binderPages = useMemo(() => chunkCards(sortedCards, 60), [sortedCards]);
+
+    // Safety check: default to page 0 if binderPage is invalid
+    const safePage = (typeof binderPage === 'number' && !isNaN(binderPage)) ? binderPage : 0;
+    const pageIndex = Math.min(safePage, Math.max(binderPages.length - 1, 0));
     const pageCards = binderPages[pageIndex] || [];
     const availableLabelTypes = useMemo(() => {
         const set = new Set(CARD_LABELS.map((l) => l.id)); // incluir etiquetas conocidas aunque no estén en cartas
@@ -435,10 +494,10 @@ function BinderView({
                                 </option>
                             ))}
                         </select>
-                            <button
-                                type="button"
-                                style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
-                                onClick={() => {
+                        <button
+                            type="button"
+                            style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.5rem 0.9rem" }}
+                            onClick={() => {
                                 handleCreateSubdeck?.(activeDeck.id, newSubdeckName, newSubdeckColor);
                                 setNewSubdeckName("");
                                 setAssignSubdeckId("");
@@ -446,19 +505,19 @@ function BinderView({
                                 setNewSubdeckColor(nextColor);
                             }}
                         >
-                                Crear submazo
+                            Crear submazo
+                        </button>
+                        {assignSubdeckId && (
+                            <button
+                                type="button"
+                                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.45rem 0.8rem" }}
+                                onClick={() => setAssignSubdeckId("")}
+                            >
+                                Salir de asignación
                             </button>
-                            {assignSubdeckId && (
-                                <button
-                                    type="button"
-                                    style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.45rem 0.8rem" }}
-                                    onClick={() => setAssignSubdeckId("")}
-                                >
-                                    Salir de asignación
-                                </button>
-                            )}
-                        </div>
+                        )}
                     </div>
+                </div>
             )}
 
             <div
@@ -499,7 +558,7 @@ function BinderView({
                                         ? `2px solid ${colors.primary}`
                                         : isHoveringCard
                                             ? `2px dashed ${colors.primary}`
-                                        : "1px solid rgba(15,23,42,0.1)",
+                                            : "1px solid rgba(15,23,42,0.1)",
                                 background: `linear-gradient(135deg, ${color}, ${color}dd)`,
                                 color: "#0b1021",
                                 padding: "0.55rem 0.9rem 0.45rem",
@@ -514,7 +573,7 @@ function BinderView({
                                         : "0 6px 12px rgba(0,0,0,0.12)",
                                 transform: isActive ? "translateY(0)" : "translateY(4px)",
                                 transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.12s ease",
-                            cursor: isActive ? "default" : "pointer",
+                                cursor: isActive ? "default" : "pointer",
                                 fontWeight: 800,
                                 fontSize: "0.9rem",
                                 minWidth: "130px",
@@ -589,188 +648,236 @@ function BinderView({
             )}
 
             {activeDeck && activeDeck.cards.length > 0 && (
-                    <>
+                <>
+                    <div
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+                            gap: "0.6rem",
+                            marginBottom: "0.75rem",
+                            background: "linear-gradient(135deg, rgba(59,130,246,0.08), rgba(99,102,241,0.08))",
+                            border: `1px solid ${colors.border}`,
+                            borderRadius: "12px",
+                            padding: "0.75rem 0.9rem",
+                        }}
+                    >
+                        <div style={{ color: colors.muted }}>
+                            <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                                Estudiadas hoy
+                            </div>
+                            <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
+                                {studiedToday}
+                            </div>
+                        </div>
+                        <div style={{ color: colors.muted }}>
+                            <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                                Vencidas hoy
+                            </div>
+                            <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1.1rem" }}>
+                                {dueCount}
+                            </div>
+                        </div>
+                        <div style={{ color: colors.muted }}>
+                            <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                                Tarjetas en mazo
+                            </div>
+                            <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
+                                {cards.length}
+                            </div>
+                        </div>
+                        <div style={{ color: colors.muted }}>
+                            <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                                Modo actual
+                            </div>
+                            <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1rem" }}>
+                                {getModeLabel(effectiveMode)}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div
+                        style={{
+                            background: "radial-gradient(circle at top left, rgba(59,130,246,0.15), transparent 45%), #030712",
+                            borderRadius: "18px",
+                            padding: "1.25rem",
+                            boxShadow:
+                                "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
+                            border: "1px solid rgba(148,163,184,0.2)",
+                            marginBottom: "1rem",
+                            position: "relative",
+                        }}
+                    >
+                        {/* Controles de etiquetado masivo */}
                         <div
                             style={{
-                                display: "grid",
-                                gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
-                                gap: "0.6rem",
-                                marginBottom: "0.75rem",
-                                background: "linear-gradient(135deg, rgba(59,130,246,0.08), rgba(99,102,241,0.08))",
-                                border: `1px solid ${colors.border}`,
-                                borderRadius: "12px",
-                                padding: "0.75rem 0.9rem",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "0.5rem",
+                                alignItems: "center",
+                                marginBottom: "0.6rem",
                             }}
                         >
-                            <div style={{ color: colors.muted }}>
-                                <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                                    Estudiadas hoy
-                                </div>
-                                <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
-                                    {studiedToday}
-                                </div>
-                            </div>
-                            <div style={{ color: colors.muted }}>
-                                <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                                    Vencidas hoy
-                                </div>
-                                <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1.1rem" }}>
-                                    {dueCount}
-                                </div>
-                            </div>
-                            <div style={{ color: colors.muted }}>
-                                <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                                    Tarjetas en mazo
-                                </div>
-                                <div style={{ fontWeight: 700, color: colors.primaryDark, fontSize: "1.1rem" }}>
-                                    {cards.length}
-                                </div>
-                            </div>
-                            <div style={{ color: colors.muted }}>
-                                <div style={{ fontSize: "0.78rem", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                                    Modo actual
-                                </div>
-                                <div style={{ fontWeight: 700, color: colors.primary, fontSize: "1rem" }}>
-                                    {getModeLabel(effectiveMode)}
-                                </div>
-                            </div>
+                            <button
+                                type="button"
+                                onClick={bulkLabelMode ? handleCancelBulkLabelMode : handleStartBulkLabelMode}
+                                style={{
+                                    ...buttonStyles.base,
+                                    ...(bulkLabelMode ? buttonStyles.secondary : buttonStyles.primary),
+                                    padding: "0.45rem 0.9rem",
+                                }}
+                            >
+                                {bulkLabelMode ? "Salir de etiquetado" : "Etiquetar"}
+                            </button>
+
+                            {bulkLabelMode && (
+                                <>
+                                    <span style={{ fontSize: "0.85rem", color: colors.muted }}>
+                                        Etiqueta a aplicar:
+                                    </span>
+                                    <select
+                                        value={bulkLabelType}
+                                        onChange={(e) => setBulkLabelType(e.target.value)}
+                                        style={{
+                                            padding: "0.4rem 0.6rem",
+                                            borderRadius: "10px",
+                                            border: `1px solid ${colors.border}`,
+                                            minWidth: "160px",
+                                            fontSize: "0.85rem",
+                                        }}
+                                    >
+                                        {availableLabelTypes.map((labelType) => {
+                                            const cfg = getLabelConfig(labelType);
+                                            const label =
+                                                (cfg && (cfg.shortLabel || cfg.label)) || labelType;
+                                            return (
+                                                <option key={labelType} value={labelType}>
+                                                    {label}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleApplyBulkLabel}
+                                        disabled={!bulkLabelType || bulkLabelSelection.length === 0}
+                                        style={{
+                                            ...buttonStyles.base,
+                                            ...buttonStyles.primary,
+                                            padding: "0.45rem 0.9rem",
+                                            opacity:
+                                                !bulkLabelType || bulkLabelSelection.length === 0 ? 0.5 : 1,
+                                            cursor:
+                                                !bulkLabelType || bulkLabelSelection.length === 0
+                                                    ? "not-allowed"
+                                                    : "pointer",
+                                        }}
+                                    >
+                                        Aplicar a {bulkLabelSelection.length || 0} cartas
+                                    </button>
+                                </>
+                            )}
                         </div>
 
                         <div
                             style={{
-                                background: "radial-gradient(circle at top left, rgba(59,130,246,0.15), transparent 45%), #030712",
-                                borderRadius: "18px",
-                                padding: "1.25rem",
-                                boxShadow:
-                                    "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
-                                border: "1px solid rgba(148,163,184,0.2)",
-                                marginBottom: "1rem",
                                 position: "relative",
                             }}
                         >
-                            {/* Controles de etiquetado masivo */}
-                            <div
+                            <BinderGrid
+                                pageCards={pageCards}
+                                subdecks={subdecks}
+                                isMobile={isMobile}
+                                currentCard={currentCard}
+                                assignSubdeckId={assignSubdeckId}
+                                draggedCardId={draggedCardId}
+                                handleCardDragStart={handleCardDragStart}
+                                handleCardDragEnd={handleCardDragEnd}
+                                handleCardClick={handleBinderCardClick}
+                                bulkLabelMode={bulkLabelMode}
+                                bulkLabelType={bulkLabelType}
+                                bulkLabelSelection={bulkLabelSelection}
+                                handleToggleBulkLabelSelection={handleToggleBulkLabelSelection}
+                            />
+
+                            <button
+                                type="button"
+                                onClick={() => handleOpenCreateCardForDeck(activeDeck.id)}
                                 style={{
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    gap: "0.5rem",
-                                    alignItems: "center",
-                                    marginBottom: "0.6rem",
+                                    position: "absolute",
+                                    right: "1rem",
+                                    bottom: "-0.35rem",
+                                    background: "rgba(255,255,255,0.92)",
+                                    color: "#0b1021",
+                                    border: "1px solid rgba(15,23,42,0.15)",
+                                    borderRadius: "999px",
+                                    padding: "0.45rem 0.95rem",
+                                    fontSize: "0.85rem",
+                                    fontWeight: 800,
+                                    boxShadow: "0 10px 20px rgba(0,0,0,0.2)",
+                                    transition: "transform 0.12s ease",
+                                }}
+                                onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = "translateY(-2px)";
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = "translateY(0)";
                                 }}
                             >
-                                <button
-                                    type="button"
-                                    onClick={bulkLabelMode ? handleCancelBulkLabelMode : handleStartBulkLabelMode}
+                                Crear carta
+                            </button>
+
+                            {binderPages.length > 1 && (
+                                <div
                                     style={{
-                                        ...buttonStyles.base,
-                                        ...(bulkLabelMode ? buttonStyles.secondary : buttonStyles.primary),
-                                        padding: "0.45rem 0.9rem",
+                                        display: "flex",
+                                        justifyContent: "center",
+                                        alignItems: "center",
+                                        gap: "1rem",
+                                        marginTop: "1.5rem",
+                                        paddingTop: "1rem",
+                                        borderTop: "1px solid rgba(255,255,255,0.1)"
                                     }}
                                 >
-                                    {bulkLabelMode ? "Salir de etiquetado" : "Etiquetar"}
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => onPageChange && onPageChange(Math.max(0, pageIndex - 1))}
+                                        disabled={pageIndex === 0}
+                                        style={{
+                                            ...buttonStyles.base,
+                                            ...buttonStyles.secondary,
+                                            padding: "0.5rem 1rem",
+                                            opacity: pageIndex === 0 ? 0.5 : 1,
+                                            cursor: pageIndex === 0 ? "not-allowed" : "pointer"
+                                        }}
+                                    >
+                                        ← Anterior
+                                    </button>
 
-                                {bulkLabelMode && (
-                                    <>
-                                        <span style={{ fontSize: "0.85rem", color: colors.muted }}>
-                                            Etiqueta a aplicar:
-                                        </span>
-                                        <select
-                                            value={bulkLabelType}
-                                            onChange={(e) => setBulkLabelType(e.target.value)}
-                                            style={{
-                                                padding: "0.4rem 0.6rem",
-                                                borderRadius: "10px",
-                                                border: `1px solid ${colors.border}`,
-                                                minWidth: "160px",
-                                                fontSize: "0.85rem",
-                                            }}
-                                        >
-                                            {availableLabelTypes.map((labelType) => {
-                                                const cfg = getLabelConfig(labelType);
-                                                const label =
-                                                    (cfg && (cfg.shortLabel || cfg.label)) || labelType;
-                                                return (
-                                                    <option key={labelType} value={labelType}>
-                                                        {label}
-                                                    </option>
-                                                );
-                                            })}
-                                        </select>
+                                    <span style={{ color: colors.textLight, fontSize: "0.9rem", fontWeight: 600 }}>
+                                        Página {pageIndex + 1} de {binderPages.length}
+                                    </span>
 
-                                        <button
-                                            type="button"
-                                            onClick={handleApplyBulkLabel}
-                                            disabled={!bulkLabelType || bulkLabelSelection.length === 0}
-                                            style={{
-                                                ...buttonStyles.base,
-                                                ...buttonStyles.primary,
-                                                padding: "0.45rem 0.9rem",
-                                                opacity:
-                                                    !bulkLabelType || bulkLabelSelection.length === 0 ? 0.5 : 1,
-                                                cursor:
-                                                    !bulkLabelType || bulkLabelSelection.length === 0
-                                                        ? "not-allowed"
-                                                        : "pointer",
-                                            }}
-                                        >
-                                            Aplicar a {bulkLabelSelection.length || 0} cartas
-                                        </button>
-                                    </>
-                                )}
-                            </div>
-
-                            <div
-                                style={{
-                                    position: "relative",
-                                }}
-                            >
-                                <BinderGrid
-                                    pageCards={pageCards}
-                                    subdecks={subdecks}
-                                    isMobile={isMobile}
-                                    currentCard={currentCard}
-                                    assignSubdeckId={assignSubdeckId}
-                                    draggedCardId={draggedCardId}
-                                    handleCardDragStart={handleCardDragStart}
-                                    handleCardDragEnd={handleCardDragEnd}
-                                    handleCardClick={handleBinderCardClick}
-                                    bulkLabelMode={bulkLabelMode}
-                                    bulkLabelType={bulkLabelType}
-                                    bulkLabelSelection={bulkLabelSelection}
-                                    handleToggleBulkLabelSelection={handleToggleBulkLabelSelection}
-                                />
-
-                                <button
-                                    type="button"
-                                    onClick={() => handleOpenCreateCardForDeck(activeDeck.id)}
-                                    style={{
-                                        position: "absolute",
-                                        right: "1rem",
-                                        bottom: "-0.35rem",
-                                        background: "rgba(255,255,255,0.92)",
-                                        color: "#0b1021",
-                                        border: "1px solid rgba(15,23,42,0.15)",
-                                        borderRadius: "999px",
-                                        padding: "0.45rem 0.95rem",
-                                        fontSize: "0.85rem",
-                                        fontWeight: 800,
-                                        boxShadow: "0 10px 20px rgba(0,0,0,0.2)",
-                                        transition: "transform 0.12s ease",
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.transform = "translateY(-2px)";
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.transform = "translateY(0)";
-                                    }}
-                                >
-                                    Crear carta
-                                </button>
-                            </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => onPageChange && onPageChange(Math.min(binderPages.length - 1, pageIndex + 1))}
+                                        disabled={pageIndex >= binderPages.length - 1}
+                                        style={{
+                                            ...buttonStyles.base,
+                                            ...buttonStyles.secondary,
+                                            padding: "0.5rem 1rem",
+                                            opacity: pageIndex >= binderPages.length - 1 ? 0.5 : 1,
+                                            cursor: pageIndex >= binderPages.length - 1 ? "not-allowed" : "pointer"
+                                        }}
+                                    >
+                                        Siguiente →
+                                    </button>
+                                </div>
+                            )}
                         </div>
-                    </>
-                )}
+                    </div>
+                </>
+            )}
 
             {/* TRASH: zona fija para eliminar cartas arrastradas */}
             <div

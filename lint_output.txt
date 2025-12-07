@@ -1,0 +1,211 @@
+﻿
+> flashcards-memorizacion@0.0.0 lint
+> eslint .
+
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\App.jsx
+  681:15  error  Parsing error: Unexpected token :
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\hooks\useCardFilter.js
+  1:29  error  'useRef' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\BankView.jsx
+  294:57  error  Irregular whitespace not allowed  no-irregular-whitespace
+  360:18  error  Irregular whitespace not allowed  no-irregular-whitespace
+  371:18  error  Irregular whitespace not allowed  no-irregular-whitespace
+  375:16  error  Irregular whitespace not allowed  no-irregular-whitespace
+  705:26  error  Irregular whitespace not allowed  no-irregular-whitespace
+  760:59  error  Irregular whitespace not allowed  no-irregular-whitespace
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\BinderView.jsx
+  107:5   error    'seenCardIds' is defined but never used                                                                                                                                              no-unused-vars
+  108:5   error    'cardQualities' is defined but never used                                                                                                                                            no-unused-vars
+  109:5   error    'goToNextCard' is defined but never used                                                                                                                                             no-unused-vars
+  115:11  warning  The 'cards' conditional could make the dependencies of useMemo Hook (at line 129) change on every render. To fix this, wrap the initialization of 'cards' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\DataCardPopup.jsx
+   9:10  error    'hasAudio' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u        no-unused-vars
+  52:6   warning  React Hook useEffect has a missing dependency: 'card'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  76:6   warning  React Hook useEffect has a missing dependency: 'card'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\NetworkPlayView.jsx
+    1:47  error  'useRef' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              no-unused-vars
+   47:21  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  45 |
+  46 |             while (collision && attempts < 100) {
+> 47 |                 x = Math.random() * 80 + 10; // Keep slightly away from edges
+     |                     ^^^^^^^^^^^^^ Cannot call impure function
+  48 |                 y = Math.random() * 70 + 15;
+  49 |
+  50 |                 collision = positions.some(p => {                                                                                                                     react-hooks/purity
+   48:21  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  46 |             while (collision && attempts < 100) {
+  47 |                 x = Math.random() * 80 + 10; // Keep slightly away from edges
+> 48 |                 y = Math.random() * 70 + 15;
+     |                     ^^^^^^^^^^^^^ Cannot call impure function
+  49 |
+  50 |                 collision = positions.some(p => {
+  51 |                     const dx = p.x - x;                                                                             react-hooks/purity
+   66:27  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  64 |                 ...position,
+  65 |                 id: card.id,
+> 66 |                 rotation: Math.random() * 40 - 20, // Random tilt
+     |                           ^^^^^^^^^^^^^ Cannot call impure function
+  67 |                 size: 70, // Base size for card thumbnail
+  68 |                 delay: Math.random() * 1,
+  69 |             };                                                                                               react-hooks/purity
+   68:24  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  66 |                 rotation: Math.random() * 40 - 20, // Random tilt
+  67 |                 size: 70, // Base size for card thumbnail
+> 68 |                 delay: Math.random() * 1,
+     |                        ^^^^^^^^^^^^^ Cannot call impure function
+  69 |             };
+  70 |         });
+  71 |     }, [networkCards]);                                                                                                                        react-hooks/purity
+  124:51  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  122 |
+  123 |         if (unvisited.length > 0) {
+> 124 |             const nextStar = unvisited[Math.floor(Math.random() * unvisited.length)];
+      |                                                   ^^^^^^^^^^^^^ Cannot call impure function
+  125 |
+  126 |             // Add connection
+  127 |             const newConnection = {                                                                                                                   react-hooks/purity
+  172:31  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  170 |                     style={{
+  171 |                         position: "absolute",
+> 172 |                         left: Math.random() * 100 + "%",
+      |                               ^^^^^^^^^^^^^ Cannot call impure function
+  173 |                         top: Math.random() * 100 + "%",
+  174 |                         width: Math.random() * 2 + 1,
+  175 |                         height: Math.random() * 2 + 1,                          react-hooks/purity
+  173:30  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  171 |                         position: "absolute",
+  172 |                         left: Math.random() * 100 + "%",
+> 173 |                         top: Math.random() * 100 + "%",
+      |                              ^^^^^^^^^^^^^ Cannot call impure function
+  174 |                         width: Math.random() * 2 + 1,
+  175 |                         height: Math.random() * 2 + 1,
+  176 |                         borderRadius: "50%",           react-hooks/purity
+  174:32  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  172 |                         left: Math.random() * 100 + "%",
+  173 |                         top: Math.random() * 100 + "%",
+> 174 |                         width: Math.random() * 2 + 1,
+      |                                ^^^^^^^^^^^^^ Cannot call impure function
+  175 |                         height: Math.random() * 2 + 1,
+  176 |                         borderRadius: "50%",
+  177 |                         backgroundColor: "#fff",      react-hooks/purity
+  175:33  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  173 |                         top: Math.random() * 100 + "%",
+  174 |                         width: Math.random() * 2 + 1,
+> 175 |                         height: Math.random() * 2 + 1,
+      |                                 ^^^^^^^^^^^^^ Cannot call impure function
+  176 |                         borderRadius: "50%",
+  177 |                         backgroundColor: "#fff",
+  178 |                         opacity: Math.random() * 0.3 + 0.1,  react-hooks/purity
+  178:34  error  Error: Cannot call impure function during render
+
+`Math.random` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  176 |                         borderRadius: "50%",
+  177 |                         backgroundColor: "#fff",
+> 178 |                         opacity: Math.random() * 0.3 + 0.1,
+      |                                  ^^^^^^^^^^^^^ Cannot call impure function
+  179 |                         pointerEvents: "none",
+  180 |                     }}
+  181 |                 />                                                                             react-hooks/purity
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\PlayHub.jsx
+  6:58  error  'activeDeckType' is defined but never used  no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\ProcessBoard.jsx
+  1:47  error  'useRef' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+  4:10  error  'colors' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\ProcessManager.jsx
+   1:27  error  'useMemo' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              no-unused-vars
+  33:25  error  Error: Cannot call impure function during render
+
+`Date.now` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  31 |
+  32 |         const newProcess = {
+> 33 |             id: `proc-${Date.now()}`,
+     |                         ^^^^^^^^^^ Cannot call impure function
+  34 |             title: title.trim(),
+  35 |             nodes,
+  36 |             rawContent: content, // Save raw text for editing later if needed  react-hooks/purity
+  37:24  error  Error: Cannot call impure function during render
+
+`Date.now` is an impure function. Calling an impure function can produce unstable results that update unpredictably when the component happens to re-render. (https://react.dev/reference/rules/components-and-hooks-must-be-pure#components-and-hooks-must-be-idempotent).
+
+  35 |             nodes,
+  36 |             rawContent: content, // Save raw text for editing later if needed
+> 37 |             createdAt: Date.now(),
+     |                        ^^^^^^^^^^ Cannot call impure function
+  38 |         };
+  39 |
+  40 |         onSaveProcess(newProcess);                      react-hooks/purity
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\QuestionBank.jsx
+  892:35  error  'newDeckIsProcess' is not defined     no-undef
+  893:38  error  'setNewDeckIsProcess' is not defined  no-undef
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\StudyView.jsx
+    3:18  error    'layoutStyles' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u                    no-unused-vars
+    3:82  error    'buttonStyles' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u                    no-unused-vars
+   25:5   error    'setControlsOpen' is defined but never used                                                                     no-unused-vars
+   30:5   error    'selectedSubdeckId' is defined but never used                                                                   no-unused-vars
+   31:5   error    'setSelectedSubdeckId' is defined but never used                                                                no-unused-vars
+   34:5   error    'effectiveMode' is defined but never used                                                                       no-unused-vars
+   35:5   error    'cards' is defined but never used                                                                               no-unused-vars
+   36:5   error    'totalCardsCount' is defined but never used                                                                     no-unused-vars
+   39:5   error    'labelFilters' is defined but never used                                                                        no-unused-vars
+   40:5   error    'setLabelFilters' is defined but never used                                                                     no-unused-vars
+   41:5   error    'dataCardsViewed' is defined but never used                                                                     no-unused-vars
+   42:5   error    'setDataCardsViewed' is defined but never used                                                                  no-unused-vars
+   43:5   error    'dataCardIdsViewedThisSession' is defined but never used                                                        no-unused-vars
+   58:11  error    'dragRotate' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u             no-unused-vars
+   59:11  error    'dragOpacity' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u            no-unused-vars
+   60:11  error    'studyCardRef' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u           no-unused-vars
+   99:8   warning  React Hook useEffect has a missing dependency: 'currentCard'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  249:11  error    'canInteractWithCard' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u    no-unused-vars
+  250:11  error    'isDataCard' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u             no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\inputs\ClozeInput.jsx
+  39:11  error  'isComplete' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\ui\inputs\StudyInput.jsx
+  1:27  error  'useEffect' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+
+C:\Users\esanc\OneDrive\Documentos\GitHub\Flashcards\src\utils\autoGrade.js
+  2:35  error  'computeKeywordScore' is defined but never used. Allowed unused vars must match /^[A-Z_]|^motion$/u  no-unused-vars
+
+Ô£û 56 problems (52 errors, 4 warnings)
+

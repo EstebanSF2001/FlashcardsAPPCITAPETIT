@@ -119,28 +119,22 @@ import {
 
 
   miniBinderContainerStyle,
-
-
   miniBinderGridStyle,
-
-
   miniBinderCardStyle,
-
-
   miniBinderCardInnerStyle,
-
-
+  buttonClassStyles,
 } from "./ui/theme";
 
-
-import { STUDY_MODES, getModeLabel } from "./config/studyModes";
-import shuffle from "./utils/shuffle";
-import { compareListResponses } from "./utils/similarity";
-import { parseBulkMixedQuestions } from "./utils/importUtils";
-import CorrectionPopup from "./ui/CorrectionPopup";
 import ProcessBoard from "./ui/ProcessBoard";
 import ProcessManager from "./ui/ProcessManager";
-import baseDeckText from "./config/baseDeck.txt?raw";
+import CorrectionPopup from "./ui/CorrectionPopup";
+import { useDeckManager } from "./hooks/useDeckManager";
+import { useProcessManager } from "./hooks/useProcessManager";
+import { useStudySession } from "./hooks/useStudySession";
+import { useAudioRecorder } from "./hooks/useAudioRecorder";
+import { useCardFilter } from "./hooks/useCardFilter";
+import { useCardImage } from "./hooks/useCardImage";
+import { getInitialStateFromStorage, saveStateToStorage } from "./utils/storage";
 import {
   MOJIBAKE_REPLACEMENTS,
   fixMojibakeString,
@@ -178,6 +172,7 @@ import {
   updateWordStatsForCard,
   summarizeWordStats,
 } from "./utils/cardUtils";
+import { STUDY_MODES } from "./config/studyModes";
 
 
 const StudyView = React.lazy(() => import("./ui/StudyView"));
@@ -684,74 +679,28 @@ const initialCards = [
 
 
 function SuccessGRP({ mode }) {
-
-
   return (
-
-
     <motion.div
-
-
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
-
-
       animate={{ opacity: 1, y: 0, scale: 1 }}
-
-
       exit={{ opacity: 0, y: -10, scale: 0.95 }}
-
-
       transition={{ duration: 0.25, ease: "easeOut" }}
-
-
       style={{
-
-
         position: "absolute",
-
-
         top: "-10px",
-
-
         right: "16px",
-
-
         background: "linear-gradient(135deg, #22c55e, #4ade80)",
-
-
         color: "#022c22",
-
-
         padding: "0.4rem 0.75rem",
-
-
         borderRadius: "999px",
-
-
         boxShadow: "0 12px 25px rgba(22,163,74,0.45)",
-
-
         display: "flex",
-
-
         alignItems: "center",
-
-
         gap: "0.4rem",
-
-
         fontSize: "0.8rem",
-
-
         fontWeight: 700,
-
-
         zIndex: 10,
-
-
       }}
-
-
     >
 
 
@@ -782,7 +731,7 @@ function SuccessGRP({ mode }) {
       <Sparkles size={14} />
 
 
-    </motion.div>
+    </motion.div >
 
 
   );
@@ -794,52 +743,7 @@ function SuccessGRP({ mode }) {
 
 
 
-function createInitialDecks() {
 
-  const safeText =
-
-    typeof baseDeckText === "string" && baseDeckText.trim().length > 0
-
-      ? baseDeckText
-
-      : "";
-
-  const { cards: mixedCards } = parseBulkMixedQuestions(safeText);
-
-  const cards =
-
-    Array.isArray(mixedCards) && mixedCards.length > 0
-
-      ? mixedCards
-
-      : Array.isArray(initialCards)
-
-        ? initialCards
-
-        : [];
-
-  const normalizedCards = (Array.isArray(cards) ? cards : []).map((card) => ({
-    ...card,
-    coverImage: card.coverImage || "",
-  }));
-
-  return [
-
-    {
-
-      id: "civil-arrendamiento",
-
-      name: "Mazo Civil Base",
-
-      kind: "normal",
-
-      cards: normalizedCards,
-
-    },
-
-  ];
-
-}
 
 
 
@@ -928,6 +832,8 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
       }
     };
   }, [card.id, card.type]);
+
+  const resolvedCover = useCardImage(card);
 
   const bestWords = wordSummary?.best || [];
   const worstWords = wordSummary?.worst || [];
@@ -1034,13 +940,21 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     }
 
     setEditError("");
-    onSave?.(card.id, {
+
+    const updatedCard = {
+      ...card,
       front: frontText,
-      backText,
+      back: backText,
+      // If passing to data type, we might want to sync back/dataContent or keep them separate?
+      // Assuming 'back' is the primary field for text content in most modes including 'data' in this refactor.
+      // If legacy 'dataContent' is used, we can update it too.
+      dataContent: isDataType ? backText : (card.dataContent || ""),
       note: (editNote || "").trim(),
       coverImage: editCover || "",
       type: editType,
-    });
+    };
+
+    onSave?.(updatedCard);
     setIsEditing(false);
     setEditMessage("Carta actualizada en el mazo.");
 
@@ -1210,6 +1124,22 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     lineHeight: 1.2,
   };
 
+  // Helper to ensure we NEVER render a raw local file path
+  const getSafeCoverSrc = (cover, resolved) => {
+    if (!cover) return null;
+    const isLocal =
+      cover.startsWith("file:") ||
+      cover.startsWith("/") ||
+      cover.match(/^[a-zA-Z]:\\/);
+
+    // If it's local, ONLY return resolved (base64). If resolved is null, return null (don't show broken path).
+    if (isLocal) {
+      return resolved || null;
+    }
+    // If not local (http or data:), return it as is
+    return cover;
+  };
+
   return (
     <AnimatePresence>
       <motion.div
@@ -1252,9 +1182,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                   justifyContent: "center",
                 }}
               >
-                {card.coverImage ? (
+                {getSafeCoverSrc(card.coverImage, resolvedCover) ? (
                   <img
-                    src={card.coverImage}
+                    src={getSafeCoverSrc(card.coverImage, resolvedCover)}
                     alt="Carátula de la carta"
                     style={{ width: "100%", height: "100%", objectFit: "cover" }}
                   />
@@ -1462,9 +1392,9 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                       position: "relative",
                     }}
                   >
-                    {editCover ? (
+                    {getSafeCoverSrc(editCover, resolvedCover) ? (
                       <img
-                        src={editCover}
+                        src={getSafeCoverSrc(editCover, resolvedCover)}
                         alt="Carátula seleccionada"
                         style={{ width: "100%", height: "100%", objectFit: "cover" }}
                       />
@@ -1616,249 +1546,90 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     </AnimatePresence>
   );
 }
-
-
-
 /* ========= Componente principal ========= */
-
-
-
-
-
-// Helper para cargar estado inicial síncronamente (lazy init)
-function getInitialStateFromStorage() {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-
-    const parsed = JSON.parse(raw);
-    const result = {};
-
-    // 1. Decks
-    if (parsed.decks && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
-      const normalizedDecks = parsed.decks
-        .filter(Boolean)
-        .map((deck) => {
-          const kind = deck.kind === "list" ? "list" : "normal";
-          const cardsArray = Array.isArray(deck.cards) ? deck.cards : [];
-
-          const normalizedCards = cardsArray.map((card) => {
-            if (!card) return card;
-
-            const fixedBack = fixMojibakeString(card.back);
-            const splitBack = splitNoteFromText(fixedBack || "");
-            const normalizedNote =
-              typeof card.note === "string"
-                ? fixMojibakeString(card.note)
-                : splitBack.note;
-            const cleanedBack = splitBack.main || fixedBack || "";
-            const normalizedListItems = Array.isArray(card.listItems)
-              ? card.listItems
-              : typeof card.listItems === "string"
-                ? card.listItems
-                  .split("/")
-                  .map((item) => item.trim())
-                  .filter(Boolean)
-                : [];
-
-            return {
-              ...card,
-              front: fixMojibakeString(card.front),
-              back: cleanedBack,
-              note: normalizedNote || "",
-              clozeBack: fixMojibakeString(card.clozeBack),
-              tags: Array.isArray(card.tags)
-                ? card.tags.map((tag) => fixMojibakeString(tag))
-                : card.tags,
-              wordStats:
-                card && typeof card.wordStats === "object" && card.wordStats
-                  ? card.wordStats
-                  : {},
-              listItems: normalizedListItems.map((item) =>
-                fixMojibakeString(item)
-              ),
-            };
-          });
-
-          return {
-            ...deck,
-            kind,
-            name: fixMojibakeString(deck.name),
-            cards: normalizedCards,
-          };
-        });
-      result.decks = normalizedDecks;
-    }
-
-    // 2. Primitives
-    if (typeof parsed.activeDeckId === "string") result.activeDeckId = parsed.activeDeckId;
-    if (typeof parsed.currentIndex === "number") result.currentIndex = parsed.currentIndex;
-    if (typeof parsed.studiedToday === "number") result.studiedToday = parsed.studiedToday;
-    if (typeof parsed.view === "string") result.view = parsed.view;
-    if (typeof parsed.autoCloseCorrectionPopup === "boolean") result.autoCloseCorrectionPopup = parsed.autoCloseCorrectionPopup;
-
-    // 3. Networks
-    if (parsed.networks && Array.isArray(parsed.networks)) {
-      result.networks = parsed.networks.filter(n => n && typeof n.id === "string");
-    }
-
-    return result;
-  } catch (error) {
-    console.error("Error loading saved progress in lazy init:", error);
-    return {};
-  }
-}
 
 function App() {
 
-
   const [savedState] = useState(() => getInitialStateFromStorage());
 
-  const [decks, setDecks] = useState(() => savedState.decks || createInitialDecks());
-  const [networks, setNetworks] = useState(() => savedState.networks || []);
+  // --- HOOKS ---
+  const {
+    decks,
+    setDecks,
+    activeDeckId,
+    setActiveDeckId,
+    activeDeck,
+    handleDeleteDeck,
+    handleCreateDeckFromBinder,
+    updateCardInDeck
+  } = useDeckManager(savedState.decks, savedState.activeDeckId);
+
+
+
+  const {
+    labelFilters,
+    setLabelFilters,
+    activeTagFilter,
+    setActiveTagFilter,
+    defectiveQueue,
+
+    setDefectiveQueue,
+    isDefectiveRound,
+    setIsDefectiveRound,
+    defectiveMessage,
+    setDefectiveMessage,
+    studyCards: filteredStudyCards,
+    availableTags
+  } = useCardFilter(activeDeck ? activeDeck.cards : [], activeDeck ? activeDeck.id : null);
+
+  const {
+    currentIndex,
+    setCurrentIndex,
+    studiedToday,
+    hasGradedCurrent,
+    setHasGradedCurrent,
+    answerMood,
+    setAnswerMood,
+    currentCard,
+    studyCards,
+    handleGrade: handleGradeSession,
+    goToNextCard,
+    lastStudyDate,
+    studyJournal
+  } = useStudySession(
+    decks,
+    activeDeckId,
+    updateCardInDeck,
+    savedState.currentIndex,
+    savedState.studiedToday,
+    filteredStudyCards,
+    savedState.lastStudyDate,
+    savedState.studyJournal
+  );
+
+  const studyCardsLength = studyCards.length;
+
+  const {
+    processes,
+    processProgress,
+    handleSaveProcess,
+    handleDeleteProcess,
+    handleProcessComplete,
+    handleProcessReset
+  } = useProcessManager();
+
+  const {
+    isRecording,
+    toggleRecording,
+    previewAudioUrl,
+    pendingAudioFile,
+    pendingAudioBlob,
+    handleSelectAudioFile,
+    resetAudioState
+  } = useAudioRecorder();
+
+  // --- LOCAL UI STATE ---
 
-
-  const [activeDeckId, setActiveDeckId] = useState(() => savedState.activeDeckId || "civil-arrendamiento");
-
-
-  const [currentIndex, setCurrentIndex] = useState(() => savedState.currentIndex ?? 0);
-
-  const [studiedToday, setStudiedToday] = useState(() => savedState.studiedToday ?? 0);
-  const [view, setView] = useState(() => savedState.view || "play"); // "play" | "bank" | "binder" | "network-play" (legacy check)
-  const [playMode, setPlayMode] = useState(null); // null (hub) | "classic" | "networks" | "challenge"
-  const [playingNetwork, setPlayingNetwork] = useState(null);
-  const prevViewRef = useRef("study");
-  const prevPlayModeRef = useRef(null);
-  const [isMobile, setIsMobile] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(true);
-  const [tabsOpen, setTabsOpen] = useState(true);
-  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
-  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
-
-
-
-
-
-  // "written" | "cloze" | "initials" | "mental" | "choice" | "random" | "reorder"
-
-
-  /** @type {[StudyModeId, React.Dispatch<React.SetStateAction<StudyModeId>>]} */
-
-
-  const [mode, setMode] = useState("written");
-
-
-  const [currentRandomMode, setCurrentRandomMode] = useState(null);
-  const [nachoTimeoutFired, setNachoTimeoutFired] = useState(false);
-  const nachoControlsRef = useRef(null);
-
-
-
-  // Estado de interacción por modo
-
-
-
-
-
-  const [writtenAnswer, setWrittenAnswer] = useState("");
-  const [clozeInputs, setClozeInputs] = useState({});
-
-  const [showOfficialBack, setShowOfficialBack] = useState(false);
-
-
-
-
-
-  const [showCloze, setShowCloze] = useState(false);
-
-
-
-
-
-  const [clozeChecked, setClozeChecked] = useState(false);
-
-  // State for Process Mode progress: { [processId]: [unlockedNodeId1, unlockedNodeId2, ...] }
-  // Note: key changed from deckId to processId
-  const [processProgress, setProcessProgress] = useState({});
-
-  // Processes State
-  const [processes, setProcesses] = useState([]);
-  const [playingProcess, setPlayingProcess] = useState(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedProgress = localStorage.getItem("flashcards-process-progress");
-      if (savedProgress) {
-        try {
-          setProcessProgress(JSON.parse(savedProgress));
-        } catch (e) { console.error(e); }
-      }
-
-      const savedProcesses = localStorage.getItem("flashcards-processes");
-      if (savedProcesses) {
-        try {
-          setProcesses(JSON.parse(savedProcesses));
-        } catch (e) { console.error(e); }
-      }
-    }
-  }, []);
-
-  const saveProcessProgress = (newProgress) => {
-    setProcessProgress(newProgress);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("flashcards-process-progress", JSON.stringify(newProgress));
-    }
-  };
-
-  const handleSaveProcess = (proc) => {
-    setProcesses(prev => {
-      const next = [...prev, proc];
-      localStorage.setItem("flashcards-processes", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const handleDeleteProcess = (id) => {
-    setProcesses(prev => {
-      const next = prev.filter(p => p.id !== id);
-      localStorage.setItem("flashcards-processes", JSON.stringify(next));
-      return next;
-    });
-  };
-
-
-
-
-
-  const [showHint, setShowHint] = useState(false);
-
-
-  const [initialsAnswer, setInitialsAnswer] = useState("");
-
-
-  const [choiceOptions, setChoiceOptions] = useState([]);
-
-
-  const [choiceSelectedId, setChoiceSelectedId] = useState(null);
-
-
-  const [choiceAnswered, setChoiceAnswered] = useState(false);
-
-
-  const [reorderChunks, setReorderChunks] = useState([]);
-
-
-  const [reorderAnswer, setReorderAnswer] = useState([]);
-
-
-  const [reorderUserOrder, setReorderUserOrder] = useState([]);
-
-
-  const [reorderChecked, setReorderChecked] = useState(false);
-
-
-  const [answerMood, setAnswerMood] = useState("neutral");
   const [answerFeedback, setAnswerFeedback] = useState(null);
   const [showCorrectionPopup, setShowCorrectionPopup] = useState(false);
   const [popupSelectedGrade, setPopupSelectedGrade] = useState(null);
@@ -1869,119 +1640,100 @@ function App() {
   const [popupNote, setPopupNote] = useState("");
   const [commentText, setCommentText] = useState("");
   const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(() => savedState.autoCloseCorrectionPopup ?? true);
-  const lastAnswerRef = useRef({ cardId: null, text: "" });
-  const openCorrection = useCallback(
-    ({ correctAnswer, userAnswer, note, keywords, feedbackDetails }) => {
-      setPopupCorrectAnswer(correctAnswer || "");
-      setPopupUserAnswer(userAnswer || "");
-      setPopupNote(note || "");
-      setPopupKeywords(Array.isArray(keywords) ? keywords : []);
-      setPopupFeedbackDetails(feedbackDetails || null);
-      setPopupSelectedGrade(null);
-      setShowCorrectionPopup(true);
-    },
-    []
-  );
 
-  const rememberUserAnswerForStats = useCallback((card, answerText) => {
-    lastAnswerRef.current = {
-      cardId: card?.id || null,
-      text: typeof answerText === "string" ? answerText.trim() : "",
-    };
-  }, []);
+  // --- CARD INTERACTION STATE ---
+  const [writtenAnswer, setWrittenAnswer] = useState("");
+  const [listWrittenAnswer, setListWrittenAnswer] = useState("");
+  const [clozeAnswers, setClozeAnswers] = useState({});
+  const [initialsAnswer, setInitialsAnswer] = useState("");
+  const [showHint, setShowHint] = useState(false);
+  const [showOfficialBack, setShowOfficialBack] = useState(false);
 
-  const registerNachoControls = useCallback((controls) => {
-    nachoControlsRef.current = controls;
-  }, []);
-
-  const handleNachoTimeout = useCallback(() => {
-    setNachoTimeoutFired(true);
-  }, []);
-
-
-
-
-
-  const [hasGradedCurrent, setHasGradedCurrent] = useState(false);
-
-
-  const [autoScore, setAutoScore] = useState(null);
-
-
-  const [autoScoreDetail, setAutoScoreDetail] = useState(null);
-
-
-  const [autoRecommendation, setAutoRecommendation] = useState(null);
-
-  // Estados para MAZO LISTA
-
-
-
-
+  // List Modes
   const [shuffledListItems, setShuffledListItems] = useState([]);
-
   const [listSlotsInputs, setListSlotsInputs] = useState([]);
-
-
   const [listSlotsChecked, setListSlotsChecked] = useState(false);
-
-
-  const [mixedOptions, setMixedOptions] = useState([]);
-
-
   const [mixedSelected, setMixedSelected] = useState(new Set());
-
-
   const [mixedChecked, setMixedChecked] = useState(false);
-
-
+  const [mixedOptions, setMixedOptions] = useState([]);
   const [listFeedback, setListFeedback] = useState(null);
 
+  // Choice Mode
+  const [choiceOptions, setChoiceOptions] = useState([]);
+  const [choiceSelectedId, setChoiceSelectedId] = useState(null);
+  const [choiceAnswered, setChoiceAnswered] = useState(false);
+
+  // Reorder Mode
+  const [reorderChunks, setReorderChunks] = useState([]);
+  const [reorderAnswer, setReorderAnswer] = useState([]);
+  const [reorderUserOrder, setReorderUserOrder] = useState([]);
+  const [reorderChecked, setReorderChecked] = useState(false);
+
+  // Helper State
+
+  const [currentIsListCard, setCurrentIsListCard] = useState(false);
 
 
 
 
-  // Estado del formulario de base de preguntas
+  const [view, setView] = useState(() => savedState.view || "play");
+  const [playMode, setPlayMode] = useState(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [tabsOpen, setTabsOpen] = useState(true);
+  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
+  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
+  const [nachoTimeoutFired, setNachoTimeoutFired] = useState(false);
+  const [playingNetwork, setPlayingNetwork] = useState(null);
+  const [playingProcess, setPlayingProcess] = useState(null);
+  const processNodes = useMemo(() => playingProcess?.nodes || [], [playingProcess]);
+  const [networks, setNetworks] = useState(() => savedState.networks || []);
+  const [mode, setMode] = useState("written");
+  /* FASE FIX: Permitir cambio de modo */
+  // Inicializar modo según config del mazo al cambiar de mazo
+  useEffect(() => {
+    if (activeDeck && activeDeck.studyConfig && activeDeck.studyConfig.mode) {
+      setMode(activeDeck.studyConfig.mode);
+    } else {
+      setMode("written"); // Default
+    }
+  }, [activeDeck?.id]);
+
+  // EFFECT: Persistence
+  useEffect(() => {
+    saveStateToStorage({
+      decks,
+      activeDeckId,
+      currentIndex,
+      studiedToday,
+      view,
+      autoCloseCorrectionPopup,
+      lastStudyDate, // From hook
+      studyJournal   // From hook
+    });
+  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup, lastStudyDate, studyJournal]);
+
+  const effectiveMode = useMemo(() => {
+    return getEffectiveModeForCard(mode, currentCard);
+  }, [mode, currentCard]);
 
 
+  const dueCount = useMemo(() => {
+    if (!activeDeck || !activeDeck.cards) return 0;
+    const now = new Date();
+    return activeDeck.cards.filter(c => {
+      if (!c.nextReview) return true;
+      return new Date(c.nextReview) <= now;
+    }).length;
+  }, [activeDeck]);
 
 
-
-  const [cardQualities, setCardQualities] = useState({});
-
-
-  const [seenCardIds, setSeenCardIds] = useState(() => new Set());
-
-
-  const [binderPage, setBinderPage] = useState(0);
-  const [binderPreviewCard, setBinderPreviewCard] = useState(null);
-
-  const [defectiveQueue, setDefectiveQueue] = useState([]);
-
-
-  const [isDefectiveRound, setIsDefectiveRound] = useState(false);
-
-
-  const [defectiveMessage, setDefectiveMessage] = useState("");
-
-
-  const [showSuccessGRP, setShowSuccessGRP] = useState(false);
-
-
-  /** @type {[StudyModeId | null, React.Dispatch<React.SetStateAction<StudyModeId | null>>]} */
-
-
-  const [lastSuccessMode, setLastSuccessMode] = useState(null);
-
+  // Binder UI State
   const [showBinderCreateDeck, setShowBinderCreateDeck] = useState(false);
   const [binderDeckName, setBinderDeckName] = useState("");
   const [binderDeckIsList, setBinderDeckIsList] = useState(false);
   const [binderDeckError, setBinderDeckError] = useState("");
   const [binderDeckMessage, setBinderDeckMessage] = useState("");
-  // DRAG: estado de arrastre para CardBinder
-  const [draggedCardId, setDraggedCardId] = useState(null);
-  const [draggedFromDeckId, setDraggedFromDeckId] = useState(null);
-
   const [showBinderCreateCard, setShowBinderCreateCard] = useState(false);
   const [binderCardDeckId, setBinderCardDeckId] = useState("");
   const [binderCardFront, setBinderCardFront] = useState("");
@@ -1989,2320 +1741,452 @@ function App() {
   const [binderCardNote, setBinderCardNote] = useState("");
   const [binderCardType, setBinderCardType] = useState("written");
   const [binderCardError, setBinderCardError] = useState("");
-  const [pendingAudioBlob, setPendingAudioBlob] = useState(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [mediaRecorder, setMediaRecorder] = useState(null);
-  const [previewAudioUrl, setPreviewAudioUrl] = useState(null);
-  const recorderChunksRef = useRef([]);
-  const [pendingAudioFile, setPendingAudioFile] = useState(null);
   const [pendingImages, setPendingImages] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
-  // Filtros de etiqueta para estudio/reto
-  const [labelFilters, setLabelFilters] = useState([]);
-  const [activeTagFilter, setActiveTagFilter] = useState(""); // NEW: Tag filter state
-  const [dataCardsViewed, setDataCardsViewed] = useState(0);
+  const [binderPage, setBinderPage] = useState(0);
+  const [binderPreviewCard, setBinderPreviewCard] = useState(null);
+
+  const closeBinderCreateCardModal = useCallback(() => {
+    setShowBinderCreateCard(false);
+  }, []);
+
+  const openBinderPreview = useCallback((card) => {
+    setBinderPreviewCard(card);
+  }, []);
+
+  const closeBinderPreview = useCallback(() => {
+    setBinderPreviewCard(null);
+  }, []);
+
+  const handleBinderEditSave = useCallback((updatedCard) => {
+    setDecks((prevDecks) => {
+      return prevDecks.map((deck) => {
+        const cardIndex = deck.cards.findIndex((c) => c.id === updatedCard.id);
+        if (cardIndex === -1) return deck;
+        const newCards = [...deck.cards];
+        newCards[cardIndex] = updatedCard;
+        return { ...deck, cards: newCards };
+      });
+    });
+    setBinderPreviewCard(null);
+    setBinderDeckMessage("Carta actualizada correctamente.");
+    setTimeout(() => setBinderDeckMessage(""), 3000);
+  }, []);
+
+  const binderAverageScore = useMemo(() => {
+    if (!binderPreviewCard) return 0;
+    if (binderPreviewCard.stats && typeof binderPreviewCard.stats.averageScore === 'number') {
+      return binderPreviewCard.stats.averageScore;
+    }
+    return 0;
+  }, [binderPreviewCard]);
+
+  const binderWordSummary = useMemo(() => {
+    if (!binderPreviewCard) return null;
+    return summarizeWordStats(binderPreviewCard);
+  }, [binderPreviewCard]);
+
+
+  // Drag State
+  const [draggedCardId, setDraggedCardId] = useState(null);
+  const [draggedFromDeckId, setDraggedFromDeckId] = useState(null);
+
+  // Other State
+  const allCardsGlobal = useMemo(() => decks.flatMap(d => d.cards || []), [decks]);
   const dataCardIdsViewedThisSession = useRef(new Set());
+  const [dataCardsViewed, setDataCardsViewed] = useState(0);
+  const [showSuccessGRP, setShowSuccessGRP] = useState(false);
+  const [lastSuccessMode, setLastSuccessMode] = useState(null);
 
+  // Refs
+  const prevViewRef = useRef("study");
+  const prevPlayModeRef = useRef(null);
+  const nachoControlsRef = useRef(null);
+  const lastAnswerRef = useRef({ cardId: null, text: "" });
 
-
-
-  const activeDeck = useMemo(
-    () => decks.find((deck) => deck.id === activeDeckId) || decks[0],
-    [activeDeckId, decks]
-  );
-
-  // Calculate available tags for the generic filter
-  const availableTags = useMemo(() => {
-    if (!activeDeck || !Array.isArray(activeDeck.cards)) return [];
-    const tags = new Set();
-    activeDeck.cards.forEach(card => {
-      if (Array.isArray(card.tags)) {
-        card.tags.forEach(tag => tags.add(tag));
-      }
-    });
-    return Array.from(tags).sort();
-  }, [activeDeck]);
-
-  // Reset tag filter when deck changes
-  useEffect(() => {
-    setActiveTagFilter("");
-  }, [activeDeckId]);
-
-
-  const cards = useMemo(() => activeDeck ? activeDeck.cards : [], [activeDeck]);
-
-  const allCardsGlobal = useMemo(() => {
-    return decks.flatMap(d => d.cards || []);
-  }, [decks]);
-
-  /* PROCESOS (PROCESS MODE) LOGIC */
-  const processNodes = useMemo(() => {
-    if (playMode === "process_game" && playingProcess) {
-      return playingProcess.nodes || [];
-    }
-    return [];
-  }, [playMode, playingProcess]);
-
-  const handleProcessComplete = (nodeId, rating) => {
-    if (rating >= 3 && playingProcess) {
-      setProcessProgress(prev => {
-        const procId = playingProcess.id;
-        const currentProgress = prev[procId] || []; // List of COMPLETED ids
-        if (currentProgress.includes(nodeId)) return prev; // Already completed
-
-        const nextProgress = [...currentProgress, nodeId];
-        const next = { ...prev, [procId]: nextProgress };
-
-        if (typeof window !== "undefined") {
-          localStorage.setItem("flashcards-process-progress", JSON.stringify(next));
-        }
-        return next;
-      });
-    }
+  // --- STYLE HELPERS ---
+  const getButtonStyle = (variant, disabled) => {
+    const style = { ...buttonStyles.base };
+    if (variant === "primary") Object.assign(style, buttonStyles.primary);
+    if (variant === "secondary") Object.assign(style, buttonStyles.secondary);
+    if (disabled) Object.assign(style, disabledButtonStyle);
+    return style;
   };
 
-  const handleProcessReset = (procId) => {
-    setProcessProgress(prev => {
-      const next = { ...prev };
-      delete next[procId]; // Clear progress for this process
-      if (typeof window !== "undefined") {
-        localStorage.setItem("flashcards-process-progress", JSON.stringify(next));
-      }
-      return next;
-    });
-  };
+  // --- MEMOS ---
 
-  const studyCards = useMemo(() => {
-    const applyLabelFilter = (arr) => {
-      if (!Array.isArray(arr)) return [];
-      let filtered = arr;
-      // 1. Label/Subdeck filter (legacy/specific)
-      if (labelFilters && labelFilters.length > 0) {
-        filtered = filtered.filter((card) => labelFilters.includes(card?.labelType));
+  const clozeStructure = useMemo(() => {
+    // Only compute if needed
+    if (effectiveMode !== "cloze" || !currentCard) return [];
+    const template = getClozeTemplateForCard(currentCard);
+    if (!template) return [];
+
+    const parts = [];
+    const regex = /{([^}]+)}/g;
+    let lastIndex = 0;
+    let match;
+    let idCounter = 0;
+
+    while ((match = regex.exec(template)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push({ type: "text", content: template.slice(lastIndex, match.index) });
       }
-      // 2. Generic Tag Filter (NEW)
-      if (activeTagFilter) {
-        filtered = filtered.filter(card => Array.isArray(card.tags) && card.tags.includes(activeTagFilter));
-      }
-      return filtered;
-    };
-    if (
-      isDefectiveRound &&
-      Array.isArray(defectiveQueue) &&
-      defectiveQueue.length > 0
-    ) {
-      return applyLabelFilter(defectiveQueue);
+      parts.push({ type: "cloze", id: idCounter++, answer: match[1] });
+      lastIndex = match.index + match[0].length;
     }
-    return applyLabelFilter(cards);
-  }, [cards, defectiveQueue, isDefectiveRound, labelFilters, activeTagFilter]);
-
-  const studyCardsLength = studyCards.length;
-
-
-  const currentCard = useMemo(
-    () => studyCards[currentIndex],
-    [currentIndex, studyCards]
-  );
-
-  const currentCardId = currentCard?.id;
-
-  const currentListItems = useMemo(
-    () => currentCard?.listItems,
-    [currentCard]
-  );
-
-  const currentIsListCard = isListCard(currentCard);
-
-  useEffect(() => {
-    setNachoTimeoutFired(false);
-    setNachoAutoGradeResult(null);
-  }, [currentCardId, nachoModeEnabled]);
-
-  const hasKeywordDetail =
-    autoScoreDetail &&
-    typeof autoScoreDetail.keywordScoreRatio === "number" &&
-    Array.isArray(currentCard?.keywords) &&
-    currentCard.keywords.length > 0;
-
-  const keywordTotal = hasKeywordDetail ? currentCard.keywords.length : 0;
-
-  const keywordMatched = hasKeywordDetail
-    ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * keywordTotal)
-    : 0;
-
-  const keywordDisplayMatched = hasKeywordDetail
-    ? keywordMatched
-    : autoScoreDetail?.matchedCount ?? 0;
-
-  const keywordDisplayTotal = hasKeywordDetail
-    ? keywordTotal
-    : autoScoreDetail?.totalRefWords ?? 0;
-
-  const keywordPercent = autoScoreDetail
-    ? hasKeywordDetail
-      ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * 100)
-      : Math.round((autoScoreDetail.presenceRatio ?? 0) * 100)
-    : 0;
-
-  const orderPercent = autoScoreDetail
-    ? Math.round((autoScoreDetail.orderRatio ?? 0) * 100)
-    : 0;
-
-
-  const effectiveMode =
-    getEffectiveModeForCard(mode, currentCard, {
-      randomResolvedMode: currentRandomMode,
-    });
-
-
-
-
-
-  const listModeOptions = useMemo(
-    () => [
-      ...LIST_STUDY_MODES,
-      { id: "mental", label: getModeLabel("mental") },
-      { id: "reorder", label: getModeLabel("reorder") },
-      { id: "random", label: getModeLabel("random") },
-    ],
-    []
-  );
-
-  const standardModeOptions = useMemo(
-    () => STUDY_MODES.filter((mode) => mode.id !== "challenge"),
-    []
-  );
-
-  const modeOptions = useMemo(
-    () => (currentIsListCard ? listModeOptions : standardModeOptions),
-    [currentIsListCard, listModeOptions, standardModeOptions]
-  );
-
-
-  useEffect(() => {
-
-
-    const updateIsMobile = () => {
-
-
-      if (typeof window === "undefined") return;
-
-
-      const mobile = window.innerWidth <= 768;
-
-
-      setIsMobile(mobile);
-
-
-      setControlsOpen(!mobile);
-
-
-      setTabsOpen(!mobile);
-
-
-    };
-
-
-    updateIsMobile();
-
-
-    if (typeof window !== "undefined") {
-
-
-      window.addEventListener("resize", updateIsMobile);
-
-
+    if (lastIndex < template.length) {
+      parts.push({ type: "text", content: template.slice(lastIndex) });
     }
+    return parts;
+  }, [currentCard, effectiveMode]);
 
+  // --- WRAPPERS ---
 
-    return () => {
-
-
-      if (typeof window !== "undefined") {
-
-
-        window.removeEventListener("resize", updateIsMobile);
-
-
-      }
-
-
-    };
-
-
+  const openCorrection = useCallback(({ correctAnswer, userAnswer, note, keywords, feedbackDetails }) => {
+    setPopupCorrectAnswer(correctAnswer);
+    setPopupUserAnswer(userAnswer);
+    setPopupNote(note);
+    setPopupKeywords(keywords || []);
+    setPopupFeedbackDetails(feedbackDetails || null);
+    setShowCorrectionPopup(true);
+    setControlsOpen(false); // Hide main controls to focus
   }, []);
 
-
-  const hasCompletedRound =
-    view === "study" && cards.length > 0 && seenCardIds.size >= cards.length;
-
-
-  const defectiveCards = cards.filter(
-
-
-    (card) => (cardQualities[card.id] ?? null) !== 5
-
-
-  );
-
-
-  const hasDefectiveCards = defectiveCards.length > 0;
-
-
-  const inDefectiveRound = isDefectiveRound && defectiveQueue.length > 0;
-
-
-  const reshuffleDeck = useCallback(
-    (deckId) => {
-
-
-      if (!deckId) return;
-
-
-      setDecks((prev) => {
-
-
-        const deck = prev.find((item) => item.id === deckId);
-
-
-        if (!deck) return prev;
-
-
-        const cardsToShuffle = Array.isArray(deck.cards) ? deck.cards : [];
-
-
-        const shuffledCards = shuffle(cardsToShuffle);
-
-
-        return prev.map((item) =>
-
-
-          item.id === deckId ? { ...item, cards: shuffledCards } : item
-
-
-        );
-
-
-      });
-
-
-      if (deckId === activeDeckId) {
-
-
-        setCurrentIndex(0);
-
-
-      }
-
-
-    },
-
-
-    [activeDeckId]
-
-
-  );
-
-
-
-  useEffect(() => {
-
-
-    if (!activeDeckId) return;
-
-
-    reshuffleDeck(activeDeckId);
-
-
-  }, [activeDeckId, reshuffleDeck]);
-
-
-
-
-  useEffect(() => {
-    const previousView = prevViewRef.current;
-    const previousPlayMode = prevPlayModeRef.current;
-
-    const isNowClassic = view === "study" || (view === "play" && playMode === "classic");
-    const wasClassic = previousView === "study" || (previousView === "play" && previousPlayMode === "classic");
-
-    if (!wasClassic && isNowClassic && activeDeckId) {
-      reshuffleDeck(activeDeckId);
-    }
-
-    prevViewRef.current = view;
-    prevPlayModeRef.current = playMode;
-  }, [view, playMode, activeDeckId, reshuffleDeck]);
-
-
-  useEffect(() => {
-
-
-    if (
-      !currentIsListCard ||
-      !currentCardId ||
-      !Array.isArray(currentListItems)
-    ) {
-
-
-      setShuffledListItems([]);
-
-
-      return;
-
-
-    }
-
-
-    setShuffledListItems(shuffle(currentListItems));
-
-
-  }, [
-    currentIsListCard,
-    currentCardId,
-    currentListItems,
-    activeDeckId,
-    view,
-    currentIndex,
-  ]);
-
-
-
-
-  useEffect(() => {
-    const availableIds = new Set(modeOptions.map((m) => m.id));
-    if (!availableIds.has(mode) && modeOptions.length > 0) {
-      setMode(modeOptions[0].id);
-    }
-  }, [modeOptions, mode]);
-  const getAverageScore = (card) => {
-    const attempts = card.totalAttempts ?? 0;
-    const accum = card.totalScoreAccum ?? 0;
-    if (attempts === 0) return 0;
-    return accum / attempts;
-  };
-
-  const handleAddComment = (text) => {
-    if (!activeDeckId || typeof currentIndex !== 'number' || !decks) return;
-
-    // Create new comment object
-    const newComment = {
-      id: Date.now(),
-      date: new Date().toISOString(),
-      text: text
-    };
-
-    // Update Decks State
-    const updatedDecks = decks.map(d => {
-      if (d.id !== activeDeckId) return d;
-
-      // Found deck, update cards
-      const updatedCards = [...d.cards];
-      const cardIndex = currentIndex; // currentIndex matches render index
-      // Safety check if sorting/shuffling changed things, 
-      // but typically currentIndex maps to currentCard in this scope
-
-      if (cardIndex >= 0 && cardIndex < updatedCards.length) {
-        const card = updatedCards[cardIndex];
-        const oldComments = card.comments || [];
-
-        updatedCards[cardIndex] = {
-          ...card,
-          comments: [...oldComments, newComment]
-        };
-      }
-      return { ...d, cards: updatedCards };
-    });
-
-    setDecks(updatedDecks);
-    // Persist immediately (handled by useEffect on decks, but good to be explicit if needed)
-  };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  useEffect(() => {
-
-
-    setCurrentIndex((prev) => {
-
-
-      if (studyCardsLength === 0) {
-
-
-        return 0;
-
-
-      }
-
-
-      return Math.min(prev, studyCardsLength - 1);
-
-
-    });
-
-
-  }, [activeDeckId, studyCardsLength, isDefectiveRound]);
-
-
-
-
-
-  // Elegir modo aleatorio adecuado para la tarjeta actual
-
-
-  useEffect(() => {
-
-
-    if (mode !== "random") {
-
-
-      setCurrentRandomMode(null);
-
-
-      return;
-
-
-    }
-
-
-    const card = currentCard;
-
-
+  const rememberUserAnswerForStats = useCallback((card, answer) => {
     if (!card) return;
+    lastAnswerRef.current = { cardId: card.id, text: answer };
+    // Future stats update logic could go here
+  }, []);
 
 
+  const handleWrittenCheck = useCallback((providedAnswer) => {
+    // Determine the answer to check: argument takes precedence over state
+    const textToCheck = typeof providedAnswer === "string" ? providedAnswer : writtenAnswer;
 
+    // If no answer provided (and not explicitly empty string from give up), and state is empty, ignore
+    if (typeof providedAnswer === "undefined" && !writtenAnswer.trim()) return;
 
-    const candidateIds = modeOptions
-      .map((opt) => opt.id)
-      .filter((id) => id !== "random")
-      .filter((id) =>
-        id === "choice" || id === "list-mixed" ? studyCardsLength >= 3 : true
-      );
+    rememberUserAnswerForStats(currentCard, textToCheck);
 
-    const available =
-      candidateIds.length > 0
-        ? candidateIds
-        : [currentIsListCard ? "list-written" : "mental"];
+    // Compute similarity
+    const correctAnswer = getCardBackText(currentCard);
+    const similarity = computeAnswerSimilarity(textToCheck, correctAnswer);
 
-    const randomIndex = Math.floor(Math.random() * available.length);
+    // Feedback
+    let feedback = "failure"; // default
+    if (similarity >= 0.95) feedback = "success";
+    else if (similarity >= 0.7) feedback = "partial";
 
+    setAnswerFeedback(feedback);
 
-    setCurrentRandomMode(available[randomIndex]);
+    // Keyword analysis for popup
+    const { keywords } = extractKeywordsFromDefinition(correctAnswer);
+    const feedbackDetails = {
+      score: Math.round(similarity * 100),
+      keywordStats: null, // Could compute
+      recommendation: mapScoreToRecommendation(Math.round(similarity * 100))
+    };
 
+    openCorrection({
+      correctAnswer,
+      userAnswer: textToCheck,
+      note: currentCard?.note || "",
+      keywords: currentCard?.keywords || keywords,
+      feedbackDetails
+    });
 
-  }, [mode, currentCard, modeOptions, studyCardsLength, currentIsListCard]);
-  useEffect(() => {
-
-
-    if (
-      !currentIsListCard ||
-      !currentCard ||
-      !Array.isArray(currentCard.listItems) ||
-      shuffledListItems.length === 0
-    ) {
-
-
-      setListSlotsInputs((prev) => (prev.length === 0 ? prev : []));
-
-
-      return;
-
-
+    if (similarity === 1) {
+      // handleGrade(5); // Optional
     }
 
-
-    setListSlotsInputs(new Array(shuffledListItems.length).fill(""));
-
-
-  }, [currentIsListCard, currentCard, shuffledListItems]);
-
-
-
-
-
-  // Reset de estados cuando cambia tarjeta o modo efectivo
-
-
-  useEffect(() => {
-
-
-    const card = currentCard;
-
-
-
-
-
-
-
-
-    setShowOfficialBack(false);
-
-
-
-
-
-    setShowCloze(false);
-
-
-    setClozeChecked(false);
-
-
-    setShowHint(false);
-
-
-    setInitialsAnswer("");
-
-
-    setChoiceOptions([]);
-
-
-    setChoiceSelectedId(null);
-
-
-    setChoiceAnswered(false);
-
-
-    setHasGradedCurrent(false);
-
-
-    lastAnswerRef.current = { cardId: null, text: "" };
-
-
-    setAutoScore(null);
-
-
-    setAutoScoreDetail(null);
-
-
-    setAutoRecommendation(null);
-
-
-    setReorderChunks([]);
-
-
-    setReorderAnswer([]);
-
-
-    setReorderUserOrder([]);
-
-
-
-
-
-
-
-
-    setListSlotsChecked(false);
-
-
-    setMixedOptions([]);
-
-
-    setMixedSelected(new Set());
-
-
-    setMixedChecked(false);
-
-
-    setListFeedback(null);
-
-
-
-
-
-    if (!card) {
-      return;
-    }
-
-
-
-
-
-    const clozeTemplate = getClozeTemplateForCard(card);
-    // Cloze inputs state removed (handled by local component)
-
-
-
-
-
-    if (effectiveMode === "choice" && view === "study") {
-
-
-      if (studyCardsLength >= 3 && card) {
-
-
-        const correctText = getCardBackText(card);
-
-
-        if (!correctText) {
-
-
-          setChoiceOptions([]);
-
-
-        } else {
-
-
-          const distractorPool = studyCards
-
-
-            .filter((c) => c && c.id !== card.id)
-
-
-            .map((c) => ({
-
-
-              card: c,
-
-
-              text: getCardBackText(c),
-
-
-            }))
-
-
-            .filter((entry) => !!entry.text);
-
-
-          if (distractorPool.length >= 2) {
-
-
-            const selectedDistractors = shuffle(distractorPool).slice(0, 2);
-
-
-            const options = [
-
-
-              { id: card.id, text: correctText, isCorrect: true },
-
-
-              ...selectedDistractors.map((entry) => ({
-
-
-                id: entry.card.id,
-
-
-                text: entry.text,
-
-
-                isCorrect: false,
-
-
-              })),
-
-
-            ];
-
-
-            setChoiceOptions(shuffle(options));
-
-
-          } else {
-
-
-            setChoiceOptions([]);
-
-
-          }
-
-
-        }
-
-
+  }, [writtenAnswer, currentCard, openCorrection]);
+
+  const handleClozeCheck = useCallback((providedInputs) => {
+    // Reconstruct
+    let userAnswer = "";
+    let correctAnswer = "";
+
+    // Determine inputs source
+    // If called from button: likely explicit object.
+    // If called from wrapper/click: might be event or undefined.
+    const inputsToUse = (providedInputs && typeof providedInputs === "object" && !providedInputs.nativeEvent && !providedInputs.preventDefault)
+      ? providedInputs
+      : clozeAnswers;
+
+    clozeStructure.forEach(part => {
+      if (part.type === "text") {
+        userAnswer += part.content;
+        correctAnswer += part.content;
       } else {
-
-
-        setChoiceOptions([]);
-
-
+        userAnswer += (inputsToUse[part.id] || "").trim();
+        correctAnswer += part.answer;
       }
-
-
-    }
-
-
-
-
-
-    if (card && effectiveMode === "reorder") {
-
-
-      const words = getCardBackText(card).split(/\s+/).filter(Boolean);
-
-
-      const chunkSize = Math.max(3, Math.floor(words.length / 6) || 1);
-
-
-      const chunks = [];
-
-
-      for (let i = 0; i < words.length; i += chunkSize) {
-
-
-        chunks.push(words.slice(i, i + chunkSize).join(" "));
-
-
-      }
-
-
-      const chunkObjects = chunks.map((text, index) => ({
-
-
-        id: `reorder-${card.id}-${index}`,
-
-
-        text,
-
-
-      }));
-
-
-      const shuffled = shuffle(chunkObjects);
-
-
-      setReorderChunks(shuffled);
-
-
-      setReorderAnswer(chunkObjects);
-
-
-      setReorderUserOrder([]);
-
-
-      setReorderChecked(false);
-
-
-    }
-
-
-
-
-
-    if (card && currentIsListCard && effectiveMode === "list-mixed") {
-
-
-      setMixedOptions(buildMixedOptionsForCard(card, decks, shuffledListItems));
-
-
-    }
-
-
-
-
-
-    if (card && view === "study") {
-
-
-      setSeenCardIds((prev) => {
-
-
-        if (prev.has(card.id)) return prev;
-
-
-        const next = new Set(prev);
-
-
-        next.add(card.id);
-
-
-        return next;
-
-
-      });
-
-
-    }
-
-
-  }, [
-    currentCardId,
-    effectiveMode,
-    view,
-    currentIsListCard,
-    shuffledListItems,
-    isDefectiveRound,
-  ]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (view !== "study") {
-
-
-      setSeenCardIds(new Set());
-
-
-      setCardQualities({});
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      setDefectiveMessage("");
-
-
-    }
-
-
-  }, [view]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    setSeenCardIds(new Set());
-
-
-    setCardQualities({});
-
-
-    setIsDefectiveRound(false);
-
-
-    setDefectiveQueue([]);
-
-
-    setDefectiveMessage("");
-
-
-    setCurrentIndex(0);
-
-
-  }, [activeDeckId]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    setBinderPage(0);
-    setBinderPreviewCard(null);
-
-
-  }, [activeDeckId, view]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (!showSuccessGRP) return;
-
-
-    const timeout = setTimeout(() => {
-
-
-      setShowSuccessGRP(false);
-
-
-    }, 2000);
-
-
-    return () => clearTimeout(timeout);
-
-
-  }, [showSuccessGRP]);
-
-
-
-
-
-  // Efecto para guardar estado en localStorage debounced
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const saveState = () => {
-      try {
-        const payload = {
-          decks,
-          networks,
-          activeDeckId,
-          currentIndex,
-          studiedToday,
-          view,
-          autoCloseCorrectionPopup,
-        };
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      } catch (error) {
-        console.error("Error saving progress:", error);
-      }
+    });
+
+    rememberUserAnswerForStats(currentCard, userAnswer);
+    const similarity = computeAnswerSimilarity(userAnswer, correctAnswer);
+    // Feedback
+    let feedback = "failure";
+    if (similarity >= 0.95) feedback = "success";
+    else if (similarity >= 0.7) feedback = "partial";
+
+    setAnswerFeedback(feedback);
+
+    const feedbackDetails = {
+      score: Math.round(similarity * 100),
+      keywordStats: null,
+      recommendation: mapScoreToRecommendation(Math.round(similarity * 100))
     };
 
-    const timeoutId = setTimeout(saveState, 1000);
-    return () => clearTimeout(timeoutId);
-  }, [decks, networks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup]);
-
-  const handleSaveNetwork = useCallback((network) => {
-    setNetworks((prev) => {
-      const idx = prev.findIndex((n) => n.id === network.id);
-      if (idx >= 0) {
-        const newNetworks = [...prev];
-        newNetworks[idx] = network;
-        return newNetworks;
-      }
-      return [...prev, network];
-    });
-  }, []);
-
-  const handleStudyNetwork = useCallback((network) => {
-    setPlayingNetwork(network);
-    setView("network-play");
-  }, []);
-
-
-
-
-
-  const dueCount = useMemo(() => {
-    if (!Array.isArray(cards)) return 0;
-    const today = new Date();
-    return cards.filter((c) => new Date(c.nextReview) <= today).length;
-  }, [cards]);
-
-
-
-
-
-  const progressRatio = useMemo(() => {
-    if (dueCount === 0) {
-      return studiedToday > 0 ? 1 : 0;
-    }
-    return Math.min(studiedToday / dueCount, 1);
-  }, [dueCount, studiedToday]);
-
-  const binderWordSummary = useMemo(
-    () =>
-      binderPreviewCard
-        ? summarizeWordStats(binderPreviewCard.wordStats)
-        : { best: [], worst: [] },
-    [binderPreviewCard]
-  );
-
-  const binderAverageScore = useMemo(
-    () => (binderPreviewCard ? getAverageScore(binderPreviewCard) : 0),
-    [binderPreviewCard]
-  );
-
-
-
-
-
-  const buttonClassStyles = `
-
-
-    .study-btn:not(:disabled):hover {
-
-
-      transform: translateY(-1px);
-
-
-      box-shadow: 0 18px 32px rgba(37, 99, 235, 0.28);
-
-
-      filter: brightness(1.02);
-
-
-    }
-
-
-    .study-btn:not(:disabled):active {
-
-
-      transform: translateY(0);
-
-
-      filter: brightness(0.97);
-
-
-    }
-
-
-    .study-btn:disabled {
-
-
-      cursor: not-allowed;
-
-
-      filter: grayscale(0.2);
-
-
-    }
-
-
-  `;
-
-
-
-
-
-  const primaryButtonStyle = {
-
-
-    ...buttonStyles.base,
-
-
-    ...buttonStyles.primary,
-
-
-  };
-
-
-
-
-
-  const secondaryButtonStyle = {
-
-
-    ...buttonStyles.base,
-
-
-    ...buttonStyles.secondary,
-
-
-  };
-
-
-
-
-
-  const getButtonStyle = (variant = "secondary", disabled = false) => {
-
-
-    const baseStyle =
-
-
-      variant === "primary" ? primaryButtonStyle : secondaryButtonStyle;
-
-
-    return disabled ? { ...baseStyle, ...disabledButtonStyle } : baseStyle;
-
-
-  };
-
-
-
-
-
-  const triggerSuccessGRP = (mode = null) => {
-
-
-    setShowSuccessGRP(true);
-
-
-    setLastSuccessMode(mode);
-
-
-  };
-
-
-
-
-
-  const handleGrade = (quality) => {
-
-
-    if (!currentCard || hasGradedCurrent) return;
-
-
-    setCardQualities((prev) => ({
-
-
-      ...prev,
-
-
-      [currentCard.id]: quality,
-
-
-    }));
-
-
-    if (quality === 5) {
-
-
-      const celebrableModes = ["written", "cloze", "initials", "mental"];
-
-
-      triggerSuccessGRP(
-
-
-        celebrableModes.includes(effectiveMode) ? effectiveMode : null
-
-
-      );
-
-
-    }
-
-
-    if (quality >= 4) {
-
-
-      setAnswerMood("success");
-
-      setAnswerFeedback("correct");
-
-
-    } else if (quality <= 2) {
-
-
-      setAnswerMood("failure");
-
-      setAnswerFeedback("wrong");
-
-
-    } else {
-
-
-      setAnswerMood("partial");
-
-      setAnswerFeedback(null);
-
-
-    }
-
-
-
-
-
-    const todayKey = new Date().toISOString().slice(0, 10);
-
-
-    setDecks((prev) =>
-
-
-      prev.map((deck) => {
-
-
-        if (deck.id !== activeDeckId) return deck;
-
-
-        const updatedCards = deck.cards.map((card, index) =>
-
-
-          index === currentIndex
-
-
-            ? (() => {
-
-
-              const spacedCard = updateCardWithQuality(card, quality);
-
-              const lastAnswer = lastAnswerRef.current;
-              const shouldTrackWords =
-                lastAnswer.cardId &&
-                lastAnswer.cardId === card.id &&
-                lastAnswer.text;
-              const cardWithWordStats = shouldTrackWords
-                ? updateWordStatsForCard(spacedCard, lastAnswer.text)
-                : spacedCard;
-
-
-              const autoScoreForCard =
-
-
-                autoScore != null &&
-
-
-                  currentCard &&
-
-
-                  card.id === currentCard.id
-
-
-                  ? autoScore
-
-
-                  : null;
-
-
-              const scoreNum =
-
-
-                autoScoreForCard != null
-
-
-                  ? autoScoreForCard
-
-
-                  : quality === 5
-
-
-                    ? 100
-
-
-                    : quality === 3
-
-
-                      ? 60
-
-
-                      : 20;
-
-
-              const attempts = card.totalAttempts ?? 0;
-
-
-              const accum = card.totalScoreAccum ?? 0;
-
-
-              const best = card.bestScore ?? 0;
-
-
-              const perfectDays = card.perfectDays ?? [];
-
-
-              const newAttempts = attempts + 1;
-
-
-              const newAccum = accum + scoreNum;
-
-
-              const newBest = Math.max(best, scoreNum);
-
-
-              let updatedPerfectDays = perfectDays;
-
-
-              if (scoreNum >= 95 && !perfectDays.includes(todayKey)) {
-
-
-                updatedPerfectDays = [...perfectDays, todayKey];
-
-
-              }
-
-
-              let colorProgress = card.colorProgress ?? 0;
-
-
-              let colorProgressToday = card.colorProgressToday ?? 0;
-
-
-              let colorProgressDate = card.colorProgressDate ?? null;
-
-
-              if (colorProgressDate !== todayKey) {
-
-
-                colorProgressToday = 0;
-
-
-                colorProgressDate = todayKey;
-
-
-              }
-
-
-              const contribution = getColorContributionForMode(effectiveMode);
-
-
-              const remainingToday = Math.max(
-
-
-                0,
-
-
-                COLOR_PROGRESS_DAILY_MAX - colorProgressToday
-
-
-              );
-
-
-              const appliedContribution = Math.min(
-
-
-                remainingToday,
-
-
-                contribution
-
-
-              );
-
-
-              colorProgress = Math.min(
-
-
-                100,
-
-
-                colorProgress + appliedContribution
-
-
-              );
-
-
-              colorProgressToday += appliedContribution;
-
-
-
-
-
-              return {
-
-
-                ...cardWithWordStats,
-
-
-                totalAttempts: newAttempts,
-
-
-                totalScoreAccum: newAccum,
-
-
-                bestScore: newBest,
-
-
-                perfectDays: updatedPerfectDays,
-
-
-                colorProgress,
-
-
-                colorProgressToday,
-
-
-                colorProgressDate,
-
-
-              };
-
-
-            })()
-
-
-            : card
-
-
-        );
-
-
-        return { ...deck, cards: updatedCards };
-
-
-      })
-
-
-    );
-
-
-    setStudiedToday((prev) => prev + 1);
-
-
-    setHasGradedCurrent(true);
-
-
-  };
-
-
-
-
-
-  const goToNextCard = () => {
-
-    console.log("[CARD DEBUG] goToNextCard called", {
-      currentIndex,
-      studyCardsLength,
+    openCorrection({
+      correctAnswer,
+      userAnswer,
+      note: currentCard?.note || "",
+      keywords: [],
+      feedbackDetails
     });
 
-    if (studyCardsLength === 0) return;
+  }, [clozeStructure, currentCard, openCorrection]);
 
 
-    setCurrentIndex((prev) => {
-
-
-      if (studyCardsLength === 1) return 0;
-
-
-      let next = prev;
-
-
-      while (next === prev) {
-
-
-        next = Math.floor(Math.random() * studyCardsLength);
-
-
-      }
-
-
-      return next;
-
-
-    });
-
-
-  };
-
-
+  // EFFECT: Reset interaction state when card changes
   useEffect(() => {
+    // Reset all
+    setWrittenAnswer("");
+    setListWrittenAnswer("");
+    setClozeAnswers({});
+    setInitialsAnswer("");
+    setShowHint(false);
+    setShowOfficialBack(false);
+    setListSlotsInputs([]);
+    setListSlotsChecked(false);
+    setMixedSelected(new Set());
+    setMixedChecked(false);
+    setMixedOptions([]);
+    setListFeedback(null);
+    setChoiceOptions([]);
+    setChoiceSelectedId(null);
+    setChoiceAnswered(false);
+    setReorderAnswer([]);
+    setReorderUserOrder([]);
+    setReorderChunks([]);
+    setReorderChecked(false);
+    setShuffledListItems([]);
 
-
-    if (!inDefectiveRound) return;
-
-
-    const remaining = defectiveQueue.filter(
-
-
-      (card) => (cardQualities[card.id] ?? null) !== 5
-
-
-    );
-
-
-    if (remaining.length === 0 && defectiveQueue.length > 0) {
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      setCurrentIndex(0);
-
-
-      setDefectiveMessage("Has terminado la ronda de defectuosas de este mazo.");
-
-
-      return;
-
-
-    }
-
-
-    if (remaining.length !== defectiveQueue.length) {
-
-
-      setDefectiveQueue(remaining);
-
-
-      setCurrentIndex((prev) =>
-
-
-        remaining.length === 0 ? 0 : Math.min(prev, remaining.length - 1)
-
-
-      );
-
-
-    }
-
-
-  }, [cardQualities, defectiveQueue, inDefectiveRound]);
-
-
-
-
-
-  const handleRepeatDefective = () => {
-
-
-    if (!hasDefectiveCards) {
-
-
-      setDefectiveMessage(
-
-
-        "No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!"
-
-
-      );
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      return;
-
-
-    }
-
-
-    setDefectiveQueue(defectiveCards);
-
-
-    setIsDefectiveRound(true);
-
-
-    setCurrentIndex(0);
-
-
-    setDefectiveMessage("");
-
-
-  };
-
-
-
-  const openBinderPreview = (card) => {
-    setBinderPreviewCard(card || null);
-  };
-
-  const closeBinderPreview = () => {
-    setBinderPreviewCard(null);
-  };
-
-  const handleSelectBinderDeck = (deckId) => {
-    if (!deckId || deckId === activeDeckId) return;
-    setActiveDeckId(deckId);
-    setBinderPage(0);
-    setBinderPreviewCard(null);
-  };
-
-  const handleCreateDeckFromBinder = () => {
-    const name = (binderDeckName || "").trim();
-    const isList = !!binderDeckIsList;
-    if (!name) {
-      setBinderDeckError("El nombre del mazo es obligatorio.");
-      setBinderDeckMessage("");
-      return;
-    }
-    const newDeckId = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`;
-    const newDeck = {
-      id: newDeckId,
-      name,
-      kind: isList ? "list" : "normal",
-      cards: [],
-    };
-    setDecks((prev) => [...prev, newDeck]);
-    setActiveDeckId(newDeckId);
-    setBinderDeckError("");
-    setBinderDeckMessage("Mazo creado correctamente.");
-    setBinderDeckName("");
-    setBinderDeckIsList(false);
-    setShowBinderCreateDeck(false);
-  };
-
-  const stopBinderRecording = () => {
-    try {
-      if (mediaRecorder) {
-        mediaRecorder.stop();
-        mediaRecorder.stream?.getTracks?.().forEach((t) => t.stop());
-      }
-    } catch (err) {
-      console.error("Error deteniendo grabacion de CartaDato:", err);
-    }
-    setMediaRecorder(null);
-    setIsRecording(false);
-  };
-
-  const resetBinderAudioState = () => {
-    stopBinderRecording();
-    if (previewAudioUrl) {
-      URL.revokeObjectURL(previewAudioUrl);
-    }
-    setPreviewAudioUrl(null);
-    setPendingAudioBlob(null);
-    setPendingAudioFile(null);
-    recorderChunksRef.current = [];
-  };
-
-  const resetBinderImagesState = () => {
-    if (imagePreviews.length > 0) {
-      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
-    }
-    setImagePreviews([]);
-    setPendingImages([]);
-  };
-
-  const handleOpenCreateCardForDeck = (deckId) => {
-    const deck = decks.find((d) => d.id === deckId) || activeDeck;
-    setBinderCardDeckId(deckId);
-    setBinderCardFront("");
-    setBinderCardBack("");
-    setBinderCardNote("");
-    setBinderCardType(deck?.kind === "list" ? "list" : "written");
-    setBinderCardError("");
-    resetBinderAudioState();
-    resetBinderImagesState();
-    setShowBinderCreateCard(true);
-  };
-
-  const closeBinderCreateCardModal = () => {
-    resetBinderAudioState();
-    resetBinderImagesState();
-    setShowBinderCreateCard(false);
-  };
-
-  const handleToggleNewCardRecording = async () => {
-    if (isRecording) {
-      stopBinderRecording();
-      return;
-    }
-
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      console.error("MediaDevices no disponible para grabar audio.");
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      recorderChunksRef.current = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e?.data && e.data.size > 0) {
-          recorderChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(recorderChunksRef.current, { type: "audio/webm" });
-        setPendingAudioBlob(blob);
-        const url = URL.createObjectURL(blob);
-        setPreviewAudioUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-      };
-
-      recorder.start();
-      setMediaRecorder(recorder);
-      setIsRecording(true);
-    } catch (err) {
-      console.error("Error al iniciar grabacion de CartaDato:", err);
-      setIsRecording(false);
-      setMediaRecorder(null);
-    }
-  };
-
-  const handleClearNewCardAudio = () => {
-    stopBinderRecording();
-    if (previewAudioUrl) {
-      URL.revokeObjectURL(previewAudioUrl);
-    }
-    setPreviewAudioUrl(null);
-    setPendingAudioBlob(null);
-    setPendingAudioFile(null);
-    recorderChunksRef.current = [];
-  };
-
-  const handleSelectAudioFile = (event) => {
-    const file = event?.target?.files?.[0];
-    if (!file) {
-      setPendingAudioFile(null);
-      return;
-    }
-    setPendingAudioFile(file);
-    setPendingAudioBlob(null);
-  };
-
-  const handleSelectImages = (event) => {
-    const files = Array.from(event?.target?.files || []);
-    if (imagePreviews.length > 0) {
-      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
-    }
-    setPendingImages(files);
-    const previews = files.map((file) => URL.createObjectURL(file));
-    setImagePreviews(previews);
-  };
-
-  const handleCreateCardFromBinder = async () => {
-    const selectedDeckId = binderCardDeckId || activeDeckId;
-    const targetDeck = decks.find((d) => d.id === selectedDeckId);
-    if (!targetDeck) {
-      setBinderCardError("Debes elegir un mazo válido.");
-      return;
-    }
-    const front = (binderCardFront || "").trim();
-    const rawBack = (binderCardBack || "").trim();
-    const providedNote = (binderCardNote || "").trim();
-    if (!front || !rawBack) {
-      setBinderCardError("Pregunta y respuesta son obligatorias.");
-      return;
-    }
-
-    const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBack);
-    const finalNote = providedNote || inlineNote || "";
-    const isListType = binderCardType === "list";
-    const isDataType = binderCardType === "data";
-
-    let backText = backWithoutNote;
-    let keywords = [];
-    let listItems = [];
-
-    if (isListType) {
-      listItems = backWithoutNote
-        .split("/")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      backText = listItems.join(" / ");
-      if (listItems.length === 0) {
-        setBinderCardError("Ingresa al menos un ítem separado por / para un mazo de listas.");
-        return;
-      }
-    } else if (isDataType) {
-      backText = backWithoutNote;
-      keywords = [];
-    } else {
-      const { cleanDefinition, keywords: extracted } = extractKeywordsFromDefinition(backWithoutNote);
-      backText = cleanDefinition;
-      keywords = extracted;
-    }
-
-    const newCard = isDataType
-      ? {
-        ...createEmptyCard({
-          front,
-          backText: "",
-          note: finalNote,
-          isList: false,
-          listItems: [],
-          keywords: [],
-        }),
-        type: "cartadato",
-        dataContent: backText,
-        back: "",
-        listItems: [],
-        keywords: [],
-      }
-      : createEmptyCard({
-        front,
-        backText,
-        note: finalNote,
-        isList: isListType,
-        listItems,
-        keywords,
-      });
-
-    setDecks((prev) =>
-      prev.map((deck) =>
-        deck.id === targetDeck.id ? { ...deck, cards: [newCard, ...(deck.cards || [])] } : deck
-      )
-    );
-    setBinderCardError("");
-    setShowBinderCreateCard(false);
-    setBinderPreviewCard(newCard);
-
-    if (newCard.type === "cartadato" && window.cartadatoAudio?.saveAudioForCard) {
-      try {
-        let audioSource = null;
-        if (pendingAudioFile) {
-          audioSource = await pendingAudioFile.arrayBuffer();
-        } else if (pendingAudioBlob) {
-          audioSource = await pendingAudioBlob.arrayBuffer();
-        }
-        if (audioSource) {
-          await window.cartadatoAudio.saveAudioForCard(newCard.id, audioSource);
-        }
-      } catch (err) {
-        console.error("Error guardando audio de CartaDato:", err);
-      }
-    }
-
-    if (
-      newCard.type === "cartadato" &&
-      pendingImages.length > 0 &&
-      window.cartadatoMedia?.saveImageForCard
-    ) {
-      for (const file of pendingImages) {
-        try {
-          const buf = await file.arrayBuffer();
-          await window.cartadatoMedia.saveImageForCard(newCard.id, file.name, buf);
-        } catch (err) {
-          console.error("Error guardando imagen de CartaDato:", err);
-        }
-      }
-    }
-
-    resetBinderAudioState();
-    resetBinderImagesState();
-  };
-
-  const handleBinderEditSave = (cardId, payload) => {
-    if (!cardId) return;
-
-    const deckWithCard = decks.find(
-      (deck) => Array.isArray(deck.cards) && deck.cards.some((item) => item.id === cardId)
-    );
-
-    if (!deckWithCard) return;
-    const cardToUpdate = deckWithCard.cards.find((item) => item && item.id === cardId) || null;
-
-    const trimmedFront = (payload?.front || "").trim();
-    const rawBackInput = (payload?.backText || "").trim();
-    const providedNote = (payload?.note || "").trim();
-    const updatedCoverImage = payload?.coverImage || "";
-
-    if (!trimmedFront || !rawBackInput) {
-      return;
-    }
-
-    const { main: backWithoutNote, note: inlineNote } = splitNoteFromText(rawBackInput);
-    const finalNote = providedNote || inlineNote || "";
-
-    const requestedType =
-      payload?.type === "list"
-        ? "list"
-        : payload?.type === "data"
-          ? "data"
-          : payload?.type === "written"
-            ? "written"
-            : isListCard(cardToUpdate)
-              ? "list"
-              : "written";
-    const willBeList = requestedType === "list";
-    const willBeData = requestedType === "data";
-    let updatedBack = backWithoutNote;
-    let updatedKeywords = [];
-    let updatedListItems = [];
-
-    if (willBeList) {
-      updatedListItems = backWithoutNote
-        .split("/")
-        .map((item) => item.trim())
-        .filter(Boolean);
-      updatedBack = updatedListItems.join(" / ");
-    } else if (willBeData) {
-      updatedBack = "";
-      updatedKeywords = [];
-      updatedListItems = [];
-    } else {
-      const { cleanDefinition, keywords } = extractKeywordsFromDefinition(backWithoutNote);
-      updatedBack = cleanDefinition;
-      updatedKeywords = keywords;
-    }
-
-    setDecks((prevDecks) =>
-      prevDecks.map((deck) => {
-        if (deck.id !== deckWithCard.id) return deck;
-
-        const updatedCards = deck.cards.map((card) =>
-          card.id === cardId
-            ? willBeData
-              ? {
-                ...card,
-                type: "cartadato",
-                front: trimmedFront || card.front,
-                dataContent: backWithoutNote,
-                back: "",
-                note: finalNote,
-                coverImage: updatedCoverImage,
-                keywords: [],
-                listItems: [],
-              }
-              : {
-                ...card,
-                front: trimmedFront || card.front,
-                back: updatedBack,
-                note: finalNote,
-                coverImage: updatedCoverImage,
-                keywords: willBeList ? [] : updatedKeywords,
-                listItems: willBeList ? updatedListItems : [],
-              }
-            : card
-        );
-
-        return { ...deck, cards: updatedCards };
-      })
-    );
-
-    setBinderPreviewCard((prev) => {
-      if (!prev || prev.id !== cardId) return prev;
-      const nextPreview = {
-        ...prev,
-        front: trimmedFront || prev.front,
-        back: updatedBack,
-        note: finalNote,
-        coverImage: updatedCoverImage,
-        keywords: willBeList ? [] : updatedKeywords,
-        listItems: willBeList ? updatedListItems : [],
-      };
-
-      return nextPreview;
-    });
-  };
-
-  const handleDeleteDeck = (deckId) => {
-    if (!confirm("¿Seguro que quieres eliminar este mazo? Se perderán todas sus tarjetas.")) return;
-    const newDecks = decks.filter((d) => d.id !== deckId);
-    setDecks(newDecks);
-    if (activeDeckId === deckId) {
-      setActiveDeckId(newDecks.length > 0 ? newDecks[0].id : null);
-    }
-  };
-
-
-
-  const handleCreateSubdeck = useCallback(
-    (deckId, name, color) => {
-      const targetId = deckId || activeDeckId;
-      const cleanName = (name || "").trim();
-      if (!targetId || !cleanName) return;
-      const pickColor = (subdecks = []) =>
-        color ||
-        SUBDECK_COLORS[(subdecks.length || 0) % SUBDECK_COLORS.length] ||
-        SUBDECK_COLORS[0];
-
-      const newId =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `subdeck-${Date.now()}`;
-
-      setDecks((prev) =>
-        prev.map((deck) => {
-          if (deck.id !== targetId) return deck;
-          const subdecks = Array.isArray(deck.subdecks) ? deck.subdecks : [];
-          return {
-            ...deck,
-            subdecks: [...subdecks, { id: newId, name: cleanName, color: pickColor(subdecks) }],
-          };
-        })
-      );
-    },
-    [activeDeckId]
-  );
-
-  const handleToggleCardSubdeck = useCallback(
-    (cardId, subdeckId) => {
-      if (!activeDeckId || !cardId || !subdeckId) return;
-      setDecks((prev) =>
-        prev.map((deck) => {
-          if (deck.id !== activeDeckId) return deck;
-          const cards = Array.isArray(deck.cards) ? deck.cards : [];
-          const updatedCards = cards.map((card) =>
-            card && card.id === cardId
-              ? { ...card, subdeckId: card.subdeckId === subdeckId ? null : subdeckId }
-              : card
-          );
-          return { ...deck, cards: updatedCards };
-        })
-      );
-    },
-    [activeDeckId]
-  );
-
-  // Etiquetado masivo desde el binder
-  const handleBulkLabelCards = useCallback(
-    (deckId, cardIds, labelType) => {
-      const targetDeckId = deckId || activeDeckId;
-      if (!targetDeckId || !labelType || !Array.isArray(cardIds) || cardIds.length === 0) return;
-      setDecks((prev) =>
-        prev.map((deck) => {
-          if (deck.id !== targetDeckId) return deck;
-          const cards = Array.isArray(deck.cards) ? deck.cards : [];
-          const updatedCards = cards.map((card) =>
-            cardIds.includes(card?.id) ? { ...card, labelType } : card
-          );
-          return { ...deck, cards: updatedCards };
-        })
-      );
-    },
-    [activeDeckId]
-  );
-
-
-
-
-
-
-
-  const handleDeleteSubdeck = useCallback(
-    (deckId, subdeckId) => {
-      if (!deckId || !subdeckId) return;
-      setDecks((prev) =>
-        prev.map((deck) => {
-          if (deck.id !== deckId) return deck;
-          const subdecks = Array.isArray(deck.subdecks) ? deck.subdecks : [];
-          const filteredSubdecks = subdecks.filter((sd) => sd.id !== subdeckId);
-          const cards = Array.isArray(deck.cards) ? deck.cards : [];
-          const cleanedCards = cards.map((card) =>
-            card && card.subdeckId === subdeckId ? { ...card, subdeckId: null } : card
-          );
-          return { ...deck, subdecks: filteredSubdecks, cards: cleanedCards };
-        })
-      );
-    },
-    []
-  );
-
-  // DRAG: mover carta entre mazos sin alterar datos de la carta
-  const handleMoveCardToDeck = useCallback(
-    (cardId, sourceDeckId, targetDeckId) => {
-      if (!cardId || !sourceDeckId || !targetDeckId || sourceDeckId === targetDeckId) return;
-      setDecks((prev) => {
-        const sourceDeck = prev.find((d) => d.id === sourceDeckId);
-        const targetDeck = prev.find((d) => d.id === targetDeckId);
-        if (!sourceDeck || !targetDeck) return prev;
-        const card = (sourceDeck.cards || []).find((c) => c && c.id === cardId);
-        if (!card) return prev;
-        return prev.map((deck) => {
-          if (deck.id === sourceDeckId) {
-            return { ...deck, cards: (deck.cards || []).filter((c) => c && c.id !== cardId) };
-          }
-          if (deck.id === targetDeckId) {
-            return { ...deck, cards: [...(deck.cards || []), card] };
-          }
-          return deck;
-        });
-      });
-      setDraggedCardId(null);
-      setDraggedFromDeckId(null);
-    },
-    []
-  );
-
-  // DRAG: fusionar dos mazos al soltar un fuelle sobre otro
-  const handleMergeDecks = useCallback(
-    (sourceDeckId, targetDeckId) => {
-      if (!sourceDeckId || !targetDeckId || sourceDeckId === targetDeckId) return;
-      setDecks((prev) => {
-        const sourceDeck = prev.find((d) => d.id === sourceDeckId);
-        const targetDeck = prev.find((d) => d.id === targetDeckId);
-        if (!sourceDeck || !targetDeck) return prev;
-        const mergedCards = [...(targetDeck.cards || []), ...(sourceDeck.cards || [])];
-        // Nota: si en el futuro se quisieran fusionar estadísticas/metadata del mazo,
-        // este es el lugar para sumarlas o combinar estructuras similares.
-        const mergedSubdecks = Array.from(
-          new Map(
-            ([...(targetDeck.subdecks || []), ...(sourceDeck.subdecks || [])] || []).map((sd) => [
-              sd?.id,
-              sd,
-            ])
-          ).values()
-        );
-        const nextDecks = prev
-          .filter((d) => d.id !== sourceDeckId)
-          .map((d) => (d.id === targetDeckId ? { ...d, cards: mergedCards, subdecks: mergedSubdecks } : d));
-        return nextDecks;
-      });
-      // Ajustar mazo activo si se fusionó sobre otro
-      setActiveDeckId((prev) => (prev === sourceDeckId ? targetDeckId : prev));
-    },
-    []
-  );
-
-  // TRASH: eliminar carta desde binder (arrastre al basurero)
-  const handleDeleteCardFromDeck = useCallback((cardId, deckId) => {
-    if (!cardId || !deckId) return;
-    setDecks((prev) =>
-      prev.map((deck) =>
-        deck.id === deckId
-          ? { ...deck, cards: (deck.cards || []).filter((c) => c && c.id !== cardId) }
-          : deck
-      )
-    );
-    setDraggedCardId(null);
-    setDraggedFromDeckId(null);
-  }, []);
-  const handleWrittenCheck = (answerText) => {
     if (!currentCard) return;
 
-    const raw = typeof answerText === "string" ? answerText : (writtenAnswer || "");
-    const trimmedAnswer = raw.trim();
-    rememberUserAnswerForStats(currentCard, trimmedAnswer);
-
-    if (!trimmedAnswer) {
-      setAnswerMood("neutral");
-
-
-      setAutoScore(null);
-
-
-      setAutoScoreDetail(null);
-
-
-      setAutoRecommendation(null);
-
-
-      return;
-
-
-    }
-
-
-    const result = computeAnswerSimilarity(
-
-
-      getCardBackText(currentCard),
-
-
-      trimmedAnswer.length > 0 ? trimmedAnswer : ""
-
-
-    );
-
-
-    const BASE_WEIGHT = 0.3;
-
-
-    const KEYWORD_WEIGHT = 0.7;
-
-
-    let finalScore = result.score;
-
-
-    let finalDetail = { ...result };
-
-
-    if (
-
-
-      !currentIsListCard &&
-
-
-      Array.isArray(currentCard.keywords) &&
-
-
-      currentCard.keywords.length > 0
-
-
-    ) {
-
-
-      const keywordScoreRatio = computeKeywordScore(
-
-
-        trimmedAnswer,
-
-
-        currentCard.keywords
-
-
-      );
-
-
-      if (keywordScoreRatio != null) {
-
-
-        const keywordScore = Math.round(keywordScoreRatio * 100);
-
-
-        const combinedScore = Math.round(
-
-
-          KEYWORD_WEIGHT * keywordScore + BASE_WEIGHT * result.score
-
-
-        );
-
-
-        finalScore = combinedScore;
-
-
-        finalDetail = {
-
-
-          ...result,
-
-
-          baseScore: result.score,
-
-
-          keywordScore,
-
-
-          keywordScoreRatio,
-
-
-          combinedScore,
-
-
-        };
-
-
+    // Determine effective mode
+    const computedMode = getEffectiveModeForCard(mode, currentCard);
+    // setEffectiveMode(computedMode); // Removed derived state setter
+
+    // Setup specific modes
+    const isList = isListCard(currentCard);
+    setCurrentIsListCard(isList);
+
+    if (isList) {
+      const items = [...(currentCard.listItems || [])];
+      // Shuffle for display if needed
+      if (["list-mixed", "list-order"].includes(computedMode)) {
+        setShuffledListItems(shuffle([...items]));
       }
 
+      if (computedMode === "list-slots") {
+        setListSlotsInputs(new Array(items.length).fill(""));
+      }
 
+      if (computedMode === "list-mixed") {
+        setMixedOptions(shuffle([...items]));
+      }
+    } else {
+      // Non-list specific setups
+      if (computedMode === "choice") {
+        const correctAnswer = getCardBackText(currentCard);
+        const distractors = activeDeck ? activeDeck.cards
+          .filter(c => c.id !== currentCard.id)
+          .map(c => ({ id: c.id, text: getCardBackText(c), isCorrect: false })) : [];
+
+        // Pick 3 random distractors
+        const picked = shuffle(distractors).slice(0, 3);
+        const options = shuffle([...picked, { id: currentCard.id, text: correctAnswer, isCorrect: true }]);
+        setChoiceOptions(options);
+      }
     }
 
-
-    const recommendation = mapScoreToRecommendation(finalScore);
-
-
-    const feedback = {
-      score: finalScore,
-      keywordStats:
-        finalDetail && currentCard?.keywords?.length > 0
-          ? {
-            found: Math.round(
-              (finalDetail.keywordScoreRatio || 0) *
-              currentCard.keywords.length
-            ),
-            total: currentCard.keywords.length,
-          }
-          : null,
-      recommendation,
-    };
+  }, [currentCard, mode, activeDeck]);
 
 
-    setAutoScore(finalScore);
 
+  const handleGrade = useCallback((quality) => {
+    handleGradeSession(quality);
+    if (quality === 5) {
+      const celebrableModes = ["written", "cloze", "initials", "mental"];
+      if (celebrableModes.includes(mode)) {
+        setShowSuccessGRP(true);
+        setLastSuccessMode(mode);
+      }
+    }
+    if (quality >= 4) setAnswerFeedback("correct");
+    else if (quality <= 2) setAnswerFeedback("wrong");
+    else setAnswerFeedback(null);
+  }, [handleGradeSession, mode]);
 
-    setAutoScoreDetail(finalDetail);
+  const handleAddComment = useCallback((text) => {
+    if (!currentCard) return;
+    const newComment = { id: Date.now(), date: new Date().toISOString(), text: text };
+    updateCardInDeck(activeDeckId, currentCard.id, (card) => ({
+      ...card,
+      comments: [...(card.comments || []), newComment]
+    }));
+  }, [currentCard, activeDeckId, updateCardInDeck]);
 
+  const handleCreateDeckFromBinderWrapper = useCallback(() => {
+    const name = (binderDeckName || "").trim();
+    const isList = !!binderDeckIsList;
+    const error = handleCreateDeckFromBinder(name, isList, () => {
+      setBinderDeckError("");
+      setBinderDeckMessage("Mazo creado correctamente.");
+      setBinderDeckName("");
+      setBinderDeckIsList(false);
+      setShowBinderCreateDeck(false);
+    });
+    if (error) {
+      setBinderDeckError(error);
+      setBinderDeckMessage("");
+    }
+  }, [binderDeckName, binderDeckIsList, handleCreateDeckFromBinder]);
 
-    setAutoRecommendation(recommendation);
-    openCorrection({
-      correctAnswer: getCardBackText(currentCard),
-      userAnswer: trimmedAnswer,
-      note: currentCard?.note || "",
-      keywords: currentCard?.keywords || [],
-      feedbackDetails: feedback,
+  // --- LOGIC: Defective Mode & Helpers ---
+
+  const cards = activeDeck ? activeDeck.cards : [];
+
+  const defectiveCards = useMemo(() => {
+    return cards.filter(card => {
+      const quality = studiedToday[card.id];
+      return quality !== undefined && quality < 5;
+    });
+  }, [cards, studiedToday]);
+
+  const hasDefectiveCards = defectiveCards.length > 0;
+  const inDefectiveRound = isDefectiveRound && defectiveQueue.length > 0;
+
+  const reshuffleDeck = useCallback((deckId) => {
+    if (!deckId) return;
+    setDecks((prev) => {
+      const deck = prev.find((item) => item.id === deckId);
+      if (!deck) return prev;
+      const cardsToShuffle = Array.isArray(deck.cards) ? deck.cards : [];
+      const shuffledCards = shuffle(cardsToShuffle);
+      return prev.map((item) =>
+        item.id === deckId ? { ...item, cards: shuffledCards } : item
+      );
+    });
+    if (deckId === activeDeckId) {
+      setCurrentIndex(0);
+    }
+  }, [activeDeckId, setDecks, setCurrentIndex]);
+
+  useEffect(() => {
+    if (!inDefectiveRound) return;
+    const remaining = defectiveQueue.filter((card) => {
+      const quality = studiedToday[card.id];
+      return quality !== 5;
     });
 
+    if (remaining.length === 0 && defectiveQueue.length > 0) {
+      setIsDefectiveRound(false);
+      setDefectiveQueue([]);
+      setCurrentIndex(0);
+      setDefectiveMessage("Has terminado la ronda de defectuosas de este mazo.");
+      return;
+    }
 
+    if (remaining.length !== defectiveQueue.length) {
+      setDefectiveQueue(remaining);
+      setCurrentIndex((prev) =>
+        remaining.length === 0 ? 0 : Math.min(prev, remaining.length - 1)
+      );
+    }
+  }, [studiedToday, defectiveQueue, inDefectiveRound, setIsDefectiveRound, setDefectiveQueue, setCurrentIndex, setDefectiveMessage]);
+
+  const handleRepeatDefective = () => {
+    if (!hasDefectiveCards) {
+      setDefectiveMessage("No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!");
+      setIsDefectiveRound(false);
+      setDefectiveQueue([]);
+      return;
+    }
+    setDefectiveQueue(defectiveCards);
+    setIsDefectiveRound(true);
+    setCurrentIndex(0);
+    setDefectiveMessage("");
   };
 
-  const handlePopupGrade = (qualityId) => {
-    let quality = 1;
-    if (qualityId === "success") quality = 5;
-    else if (qualityId === "partial") quality = 3;
+  const handleNachoTimeout = useCallback(() => {
+    setNachoTimeoutFired(true);
+    if (currentCard) {
+      const correctAnswer = getCardBackText(currentCard);
+      openCorrection({
+        correctAnswer,
+        userAnswer: "(Tiempo agotado)",
+        note: currentCard.note || "",
+        keywords: [],
+        feedbackDetails: { score: 0, recommendation: { label: "Tiempo agotado", color: "#ef4444" } }
+      });
+    }
+  }, [currentCard, openCorrection]);
 
-    handleGrade(quality);
-    setPopupSelectedGrade(qualityId);
+  const handlePopupGrade = (grade) => {
+    setPopupSelectedGrade(grade);
+    if (!currentCard) return;
+
+    let quality = 0;
+    if (grade === "success") quality = 5;
+    else if (grade === "partial") quality = 3;
+    else quality = 1;
+
+    handleGradeSession(currentCard.id, quality);
+
+    // Check defective logic
+    if (quality < 5) {
+      // logic for defective queue is handled partly in handleGrade or here?
+      // For now, trusting handleGradeSession or external logic.
+      // But wait, defectiveQueue is local to App.
+      if (!defectiveQueue.some(c => c.id === currentCard.id)) {
+        setDefectiveQueue(prev => [...prev, currentCard]);
+      }
+    } else if (isDefectiveRound) {
+      // Remove from queue if successful in defective round
+      setDefectiveQueue(prev => prev.filter(c => c.id !== currentCard.id));
+    }
   };
 
   const handlePopupNext = () => {
-    setShowCorrectionPopup(false);
-    setPopupSelectedGrade(null);
-
-    setPopupNote("");
-    setPopupCorrectAnswer("");
     setPopupUserAnswer("");
     setPopupKeywords([]);
     setPopupFeedbackDetails(null);
     goToNextCard();
   };
+
+  // --- Process Mode Helpers ---
+  const [studyingNode, setStudyingNode] = useState(null);
+  const [showProcessStudyModal, setShowProcessStudyModal] = useState(false);
+  const [processStudyRevealed, setProcessStudyRevealed] = useState(false);
+
+  const handleProcessNodeClick = useCallback((node) => {
+    setStudyingNode(node);
+    setProcessStudyRevealed(false);
+    setShowProcessStudyModal(true);
+  }, []);
+
+  const handleProcessGrade = useCallback((quality) => {
+    if (!studyingNode) return;
+    if (quality >= 3 && handleProcessComplete) {
+      handleProcessComplete(activeDeckId, studyingNode.id);
+    }
+    setShowProcessStudyModal(false);
+    setStudyingNode(null);
+  }, [studyingNode, activeDeckId, handleProcessComplete]);
+
 
   const handleChoiceClick = (option) => {
 
@@ -4467,14 +2351,316 @@ function App() {
 
 
 
+  const handleDeleteNetwork = useCallback((networkId) => {
+    setNetworks(prev => {
+      const next = prev.filter(n => n.id !== networkId);
+      // Persist logic usually handled by effect, but let's be safe
+      // saveStateToStorage({ ...savedState, networks: next }); // simplistic
+      return next;
+    });
+  }, []);
 
-  const handleDeleteNetwork = (networkId) => {
-    const nextNetworks = networks.filter((n) => n.id !== networkId);
-    setNetworks(nextNetworks);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("flashcards-networks", JSON.stringify(nextNetworks));
+  const handleSaveNetwork = useCallback((network) => {
+    setNetworks(prev => {
+      const index = prev.findIndex(n => n.id === network.id);
+      if (index >= 0) {
+        const next = [...prev];
+        next[index] = network;
+        return next;
+      }
+      return [...prev, network];
+    });
+  }, []);
+
+  const handleSelectBinderDeck = useCallback((deckId) => {
+    setActiveDeckId(deckId);
+    setBinderPage(0);
+  }, [setActiveDeckId]);
+
+  const registerNachoControls = useCallback((controls) => {
+    nachoControlsRef.current = controls;
+  }, []);
+
+
+  const handleCreateSubdeck = useCallback((deckId, name, color) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      const subdecks = deck.subdecks || [];
+      const newSub = {
+        id: `sub-${Date.now()}`,
+        name: name || "Nuevo Submazo",
+        color: color || "#60a5fa"
+      };
+      return { ...deck, subdecks: [...subdecks, newSub] };
+    }));
+  }, [setDecks]);
+
+  const handleToggleCardSubdeck = useCallback((cardId, subdeckId) => {
+    setDecks(prev => {
+      let cardToMove = null;
+      let sourceDeckIndex = -1;
+
+      // Find and remove card from its current location
+      for (let i = 0; i < prev.length; i++) {
+        const cards = prev[i].cards || [];
+        const idx = cards.findIndex(c => c.id === cardId);
+        if (idx !== -1) {
+          cardToMove = cards[idx];
+          sourceDeckIndex = i;
+          break;
+        }
+      }
+
+      if (!cardToMove || sourceDeckIndex === -1) return prev; // Not found
+
+      const next = [...prev];
+      const sourceDeck = { ...next[sourceDeckIndex] };
+      const sourceCards = [...sourceDeck.cards];
+
+      // Update the card's subdeckId
+      const cardIndex = sourceCards.findIndex(c => c.id === cardId);
+      if (cardIndex !== -1) {
+        // Toggle logic: if already in subdeck, remove it (set to undefined/null). If different, set it.
+        const currentSub = sourceCards[cardIndex].subdeckId;
+        const newSubId = currentSub === subdeckId ? undefined : subdeckId;
+
+        sourceCards[cardIndex] = { ...sourceCards[cardIndex], subdeckId: newSubId };
+        sourceDeck.cards = sourceCards;
+        next[sourceDeckIndex] = sourceDeck;
+      }
+
+      return next;
+    });
+  }, [setDecks]);
+
+  const handleBulkLabelCards = useCallback((deckId, cardIds, labelType) => {
+    setDecks((prev) =>
+      prev.map((deck) => {
+        if (deck.id !== deckId) return deck;
+        return {
+          ...deck,
+          cards: deck.cards.map((card) => {
+            if (cardIds.includes(card.id)) {
+              return { ...card, labelType };
+            }
+            return card;
+          }),
+        };
+      })
+    );
+  }, [setDecks]);
+
+
+  const handleDeleteSubdeck = useCallback((deckId, subdeckId) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      const subdecks = (deck.subdecks || []).filter(sd => sd.id !== subdeckId);
+      // Also remove subdeck assignment from cards
+      const cards = (deck.cards || []).map(card =>
+        card.subdeckId === subdeckId ? { ...card, subdeckId: undefined } : card
+      );
+      return { ...deck, subdecks, cards };
+    }));
+  }, [setDecks]);
+
+  const handleMoveCardToDeck = useCallback((cardId, fromDeckId, toDeckId) => {
+    setDecks(prev => {
+      const fromDeckIdx = prev.findIndex(d => d.id === fromDeckId);
+      const toDeckIdx = prev.findIndex(d => d.id === toDeckId);
+      if (fromDeckIdx === -1 || toDeckIdx === -1) return prev;
+
+      const next = [...prev];
+      const fromDeck = { ...next[fromDeckIdx] };
+      const fromCards = [...fromDeck.cards];
+
+      const cardIdx = fromCards.findIndex(c => c.id === cardId);
+      if (cardIdx === -1) return prev;
+
+      const [card] = fromCards.splice(cardIdx, 1);
+      fromDeck.cards = fromCards;
+      next[fromDeckIdx] = fromDeck;
+
+      const toDeck = { ...next[toDeckIdx] };
+      // Remove subdeck association when moving decks likely
+      const movedCard = { ...card, subdeckId: undefined };
+      toDeck.cards = [...(toDeck.cards || []), movedCard];
+      next[toDeckIdx] = toDeck;
+
+      return next;
+    });
+  }, [setDecks]);
+
+  const handleMergeDecks = useCallback((sourceDeckId, targetDeckId) => {
+    setDecks(prev => {
+      const sourceIdx = prev.findIndex(d => d.id === sourceDeckId);
+      const targetIdx = prev.findIndex(d => d.id === targetDeckId);
+      if (sourceIdx === -1 || targetIdx === -1) return prev;
+
+      const next = [...prev];
+      const sourceDeck = next[sourceIdx];
+      const targetDeck = { ...next[targetIdx] }; // Clone target
+
+      // Transfer cards
+      // Option: keep subdeck IDs? Might collide if subdecks don't exist in target.
+      // Safer to stripping subdeck IDs for now or migrated subdecks too.
+      // Simplest: correct move cards, strip subdeck.
+      const movedCards = (sourceDeck.cards || []).map(c => ({ ...c, subdeckId: undefined }));
+
+      targetDeck.cards = [...(targetDeck.cards || []), ...movedCards];
+      next[targetIdx] = targetDeck;
+
+      // Remove source deck
+      next.splice(sourceIdx, 1);
+
+      return next;
+    });
+  }, [setDecks]);
+
+
+  const handleDeleteCardFromDeck = useCallback((cardId, deckId) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      return {
+        ...deck,
+        cards: deck.cards.filter(c => c.id !== cardId)
+      };
+    }));
+  }, [setDecks]);
+
+  const handleCreateCardFromBinder = async () => {
+    const targetDeckId = binderCardDeckId || activeDeckId;
+    console.log("Create Card Debug:", { targetDeckId, binderCardDeckId, activeDeckId, decksCount: decks.length });
+    const targetDeck = decks.find(d => d.id === targetDeckId);
+
+    if (!targetDeck) {
+      setBinderCardError("Selecciona un mazo válido.");
+      return;
     }
+
+    const front = (binderCardFront || "").trim();
+    const back = (binderCardBack || "").trim();
+
+    // Validation:
+    // If we have images or audio (pendingAudioFile OR pendingAudioBlob),
+    // AND type is 'data', we can allow empty back (dataContent).
+    const hasMedia = pendingImages.length > 0 || pendingAudioFile || pendingAudioBlob;
+    const isData = binderCardType === "data";
+
+    if (!front) {
+      setBinderCardError("La pregunta es requerida.");
+      return;
+    }
+
+    // If NOT data, OR if data but NO media, then back is required.
+    if (!back && (!isData || !hasMedia)) {
+      setBinderCardError(isData ? "Añade texto o multimedia." : "La respuesta es requerida.");
+      return;
+    }
+
+    const newCard = createEmptyCard();
+    newCard.front = front;
+    if (binderCardType === "list") {
+      const items = back.split("/").map(s => s.trim()).filter(Boolean);
+      newCard.listItems = items;
+      newCard.back = items.join(" / ");
+    } else if (binderCardType === "data") {
+      newCard.type = "cartadato";
+      newCard.dataContent = back;
+      newCard.back = back; // Fallback
+    } else {
+      newCard.back = back;
+    }
+
+    newCard.note = (binderCardNote || "").trim();
+
+    // -- GUARDAR IMÁGENES --
+    if (pendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
+      for (const file of pendingImages) {
+        try {
+          const buf = await file.arrayBuffer();
+          await window.cartadatoMedia.saveImageForCard(newCard.id, file.name, buf);
+          if (!newCard.coverImage) {
+            newCard.coverImage = file.name;
+          }
+        } catch (err) {
+          console.error("Error guardando imagen:", err);
+        }
+      }
+    }
+
+    // -- GUARDAR AUDIO (FILE) --
+    if (pendingAudioFile && window.cartadatoAudio?.saveAudio) {
+      try {
+        await window.cartadatoAudio.saveAudio(newCard.id, pendingAudioFile);
+        newCard.audio = true;
+      } catch (err) {
+        console.error("Error guardando audio (file):", err);
+      }
+    }
+
+    // -- GUARDAR AUDIO (RECORDED) --
+    if (pendingAudioBlob && window.cartadatoAudio?.saveAudio) {
+      try {
+        const filename = `recording-${Date.now()}.webm`;
+        const buf = await pendingAudioBlob.arrayBuffer();
+        await window.cartadatoAudio.saveAudio(newCard.id, filename, buf);
+        newCard.audio = true;
+      } catch (err) {
+        console.error("Error guardando audio (grabado):", err);
+      }
+    }
+
+
+    setDecks(prev => prev.map(d => {
+      if (d.id === targetDeckId) {
+        return { ...d, cards: [...d.cards, newCard] };
+      }
+      return d;
+    }));
+
+    setBinderCardFront("");
+    setBinderCardBack("");
+    setBinderCardNote("");
+    setBinderCardType("written");
+    setBinderCardError("");
+    setBinderDeckMessage("Carta creada correctamente.");
+
+    // Clear media state
+    setPendingImages([]);
+    setImagePreviews([]);
+    if (resetAudioState) resetAudioState();
+
+    setShowBinderCreateCard(false);
+    setTimeout(() => setBinderDeckMessage(""), 3000);
   };
+
+
+
+  const handleSelectImages = (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (imagePreviews.length > 0) {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setPendingImages(files);
+    const previews = files.map((file) => URL.createObjectURL(file));
+    setImagePreviews(previews);
+  };
+
+
+  const handleOpenCreateCardForDeck = useCallback((deckId) => {
+    console.log("Opening Create Card Modal for deck:", deckId);
+    setBinderCardDeckId(deckId || "");
+    setBinderCardFront("");
+    setBinderCardBack("");
+    setBinderCardNote("");
+    setBinderCardType("written");
+    setBinderCardError("");
+    setPendingImages([]);
+    setImagePreviews([]);
+    if (resetAudioState) resetAudioState();
+    setShowBinderCreateCard(true);
+  }, [resetAudioState]);
+
 
   const renderEvaluationButtonsMental = () => (
     <div style={{ marginTop: "1rem" }}>
@@ -4517,12 +2703,7 @@ function App() {
         </button>
       </div>
     </div>
-
-
   );
-
-
-
 
   /* ========= Renderizado específico por modo ========= */
 
@@ -4557,7 +2738,11 @@ function App() {
       } else if (effectiveMode === "list-written") {
         const expectedItems = listItems;
         const handleCheckListWritten = (answerText) => {
-          const raw = answerText || "";
+          // If argument is event or undefined, fallback to state
+          const raw = (typeof answerText === "string") ? answerText : listWrittenAnswer;
+
+          if (typeof answerText !== "string" && !listWrittenAnswer.trim()) return;
+
           const parts = raw.split(/\n|\/+/).map((s) => s.trim()).filter(Boolean);
           rememberUserAnswerForStats(currentCard, parts.join(" | "));
           const result = compareListResponses(parts, expectedItems);
@@ -4589,6 +2774,8 @@ function App() {
         interactionNode = (
           <div>
             <ListInput
+              value={listWrittenAnswer}
+              onChange={setListWrittenAnswer}
               onCheck={handleCheckListWritten}
               countItems={expectedItems.length}
             />
@@ -4821,8 +3008,16 @@ function App() {
       if (!clozeTemplate) {
         interactionNode = <div style={warningCardStyle}>Tarjeta sin cloze.</div>;
       } else {
-        interactionNode = <div style={warningCardStyle}>Modo Cloze (interacción pendiente).</div>;
+        interactionNode = (
+          <ClozeInput
+            clozeParts={clozeStructure}
+            value={clozeAnswers}
+            onChange={setClozeAnswers}
+            onCheck={handleClozeCheck}
+          />
+        );
       }
+
 
     } else if (effectiveMode === "choice") {
       if (choiceOptions.length < 3) {
@@ -5100,6 +3295,10 @@ function App() {
                 activeTagFilter={activeTagFilter}
                 setActiveTagFilter={setActiveTagFilter}
                 availableTags={availableTags}
+                goToNextCard={goToNextCard}
+                mode={mode}
+                setMode={setMode}
+                modeOptions={STUDY_MODES}
               />
             </div>
           )}
@@ -5110,6 +3309,7 @@ function App() {
             <RepositoryView
               decks={decks}
               onBack={() => setView("play")}
+              studyJournal={studyJournal}
             />
           )}
 
@@ -5123,113 +3323,6 @@ function App() {
             />
           )}
 
-          {/* PROCESS MODE */}
-          {view === "play" && playMode === "process" && (
-            <div style={{ position: "relative", width: "100%", height: "100%" }}>
-              <button
-                onClick={() => setPlayMode(null)}
-                style={{
-                  position: "absolute",
-                  top: "1rem",
-                  right: "1rem",
-                  zIndex: 20,
-                  background: "transparent",
-                  border: "none",
-                  color: colors.textLight,
-                  cursor: "pointer",
-                  display: "flex", alignItems: "center", gap: "0.5rem",
-                  fontWeight: 600
-                }}
-              >
-                <ArrowLeft size={16} /> Volver
-              </button>
-
-              <div style={{ marginTop: "3rem" }}>
-                <ProcessBoard
-                  nodes={processNodes}
-                  unlockedIds={processProgress[activeDeckId] || (processNodes.length > 0 ? [processNodes[0].id] : [])} // Auto-unlock root
-                  onNodeClick={handleProcessNodeClick}
-                />
-              </div>
-
-              {/* Simple Study Modal for Process */}
-              <AnimatePresence>
-                {showProcessStudyModal && studyingNode && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    style={{
-                      position: "fixed",
-                      inset: 0,
-                      backgroundColor: "rgba(0,0,0,0.5)",
-                      zIndex: 1000,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: "1rem"
-                    }}
-                    onClick={() => setShowProcessStudyModal(false)}
-                  >
-                    <motion.div
-                      initial={{ scale: 0.9 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0.9 }}
-                      style={{
-                        background: "white",
-                        borderRadius: "16px",
-                        padding: "2rem",
-                        width: "100%",
-                        maxWidth: "500px",
-                        boxShadow: "0 20px 40px rgba(0,0,0,0.2)"
-                      }}
-                      onClick={e => e.stopPropagation()}
-                    >
-                      <h2 style={{ marginTop: 0, color: colors.primary }}>{studyingNode.title || "Paso"}</h2>
-                      <div style={{ fontSize: "1.1rem", marginBottom: "1.5rem", lineHeight: 1.5 }}>
-                        {processStudyRevealed ? studyingNode.content : "(Piensa en la respuesta...)"}
-                      </div>
-
-                      {!processStudyRevealed ? (
-                        <button
-                          style={{ ...buttonStyles.base, ...buttonStyles.primary, width: "100%" }}
-                          onClick={() => setProcessStudyRevealed(true)}
-                        >
-                          Mostrar Respuesta
-                        </button>
-                      ) : (
-                        <div>
-                          <div style={{ fontSize: "0.9rem", color: colors.muted, marginBottom: "0.5rem", textAlign: "center" }}>¿Cómo te fue?</div>
-                          <div style={{ display: "flex", gap: "1rem" }}>
-                            <button
-                              style={{ ...buttonStyles.base, backgroundColor: "#fee2e2", color: "#ef4444", flex: 1 }}
-                              onClick={() => handleProcessGrade(1)}
-                            >
-                              Mal
-                            </button>
-                            <button
-                              style={{ ...buttonStyles.base, backgroundColor: "#fef3c7", color: "#d97706", flex: 1 }}
-                              onClick={() => handleProcessGrade(3)}
-                            >
-                              Bien
-                            </button>
-                            <button
-                              style={{ ...buttonStyles.base, backgroundColor: "#dcfce7", color: "#16a34a", flex: 1 }}
-                              onClick={() => handleProcessGrade(5)}
-                            >
-                              Perfecto
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </motion.div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          {/* NETWORKS: Manager or Firmament */}
           {view === "play" && playMode === "networks" && (
             <div style={{ position: "relative" }}>
               {!playingNetwork && (
@@ -5319,7 +3412,7 @@ function App() {
                 <ProcessBoard
                   nodes={processNodes}
                   completedIds={processProgress[playingProcess?.id] || []}
-                  onNodeComplete={handleProcessComplete}
+                  onNodeComplete={(nodeId, rating) => handleProcessComplete(playingProcess?.id, nodeId, rating)}
                   onBack={() => setPlayMode("processes")}
                 />
               </div>
@@ -5370,28 +3463,16 @@ function App() {
               handleMoveCardToDeck={handleMoveCardToDeck}
               handleMergeDecks={handleMergeDecks}
               handleDeleteCardFromDeck={handleDeleteCardFromDeck}
-              draggedCardId={draggedCardId}
-              draggedFromDeckId={draggedFromDeckId}
-              setDraggedCardId={setDraggedCardId}
-              setDraggedFromDeckId={setDraggedFromDeckId}
-              binderPage={binderPage}
-              studiedToday={studiedToday}
-              dueCount={dueCount}
-              effectiveMode={effectiveMode}
-              isMobile={isMobile}
-              currentCard={currentCard}
-              openBinderPreview={openBinderPreview}
-              seenCardIds={seenCardIds}
-              cardQualities={cardQualities}
+              cardQualities={{}} // Placeholder or derived from stats
               goToNextCard={goToNextCard}
-              autoCloseCorrectionPopup={autoCloseCorrectionPopup}
               setBinderDeckError={setBinderDeckError}
               setBinderDeckMessage={setBinderDeckMessage}
               setShowBinderCreateDeck={setShowBinderCreateDeck}
               onBulkLabelCards={handleBulkLabelCards}
+              binderPage={binderPage}
+              onPageChange={setBinderPage}
             />
           )}
-
 
         </React.Suspense>
       </div>
@@ -5399,22 +3480,27 @@ function App() {
       <AnimatePresence>
         {showBinderCreateCard && (
           <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             style={{
               position: "fixed",
               inset: 0,
               backgroundColor: "rgba(6, 12, 34, 0.7)",
+              zIndex: 1200,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              zIndex: 1200,
               padding: "1.25rem",
+              willChange: "opacity",
             }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
             onClick={closeBinderCreateCardModal}
           >
             <motion.div
+              initial={{ scale: 0.94, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 16 }}
+              transition={{ type: "spring", stiffness: 280, damping: 24 }}
               style={{
                 background: "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
                 borderRadius: "22px",
@@ -5425,11 +3511,8 @@ function App() {
                 padding: "1.35rem 1.5rem",
                 boxShadow: "0 30px 70px rgba(15, 23, 42, 0.25)",
                 border: `1px solid ${colors.border}`,
+                willChange: "transform, opacity",
               }}
-              initial={{ scale: 0.94, opacity: 0, y: 16 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.94, opacity: 0, y: 16 }}
-              transition={{ type: "spring", stiffness: 280, damping: 24 }}
               onClick={(e) => e.stopPropagation()}
             >
               <div
@@ -5582,7 +3665,7 @@ function App() {
                     <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                       <button
                         type="button"
-                        onClick={handleToggleNewCardRecording}
+                        onClick={toggleRecording}
                         style={{
                           ...buttonStyles.base,
                           padding: "0.35rem 0.8rem",
@@ -5598,7 +3681,7 @@ function App() {
                       {previewAudioUrl && (
                         <button
                           type="button"
-                          onClick={handleClearNewCardAudio}
+                          onClick={resetAudioState}
                           style={{
                             ...buttonStyles.base,
                             padding: "0.35rem 0.8rem",
@@ -5715,15 +3798,17 @@ function App() {
         )}
       </AnimatePresence>
 
-      {binderPreviewCard && (
-        <BinderCardModal
-          card={binderPreviewCard}
-          averageScore={binderAverageScore}
-          wordSummary={binderWordSummary}
-          onClose={closeBinderPreview}
-          onSave={handleBinderEditSave}
-        />
-      )}
+      {
+        binderPreviewCard && (
+          <BinderCardModal
+            card={binderPreviewCard}
+            averageScore={binderAverageScore}
+            wordSummary={binderWordSummary}
+            onClose={closeBinderPreview}
+            onSave={handleBinderEditSave}
+          />
+        )
+      }
 
       <CorrectionPopup
         isOpen={showCorrectionPopup}
@@ -5757,7 +3842,7 @@ function App() {
         comments={currentCard?.comments}
         onAddComment={handleAddComment}
       />
-    </div>
+    </div >
   );
 }
 

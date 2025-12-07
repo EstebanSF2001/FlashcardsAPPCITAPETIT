@@ -345,3 +345,51 @@ export const miniBinderCardInnerStyle = {
   background: "linear-gradient(145deg, #0b1224, #131c35)",
   boxShadow: "inset 0 0 10px rgba(0,0,0,0.65)",
 };
+
+export const buttonClassStyles = `
+  .shiny-btn {
+    position: relative;
+    overflow: hidden;
+  }
+  .shiny-btn::after {
+    content: "";
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(
+      to bottom right,
+      rgba(255,255,255,0) 0%,
+      rgba(255,255,255,0.2) 40%,
+      rgba(255,255,255,0) 100%
+    );
+    transform: rotate(45deg);
+    transition: transform 0.6s;
+    pointer-events: none;
+  }
+  .shiny-btn:hover::after {
+    transform: rotate(45deg) translate(20%, 20%);
+  }
+  
+  /* Scrollbar custom */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(0,0,0,0.05);
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(180, 190, 210, 0.8);
+    border-radius: 6px;
+    border: 2px solid rgba(0,0,0,0.05); /* padding around thumb */
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(150, 160, 190, 1);
+    border: 2px solid rgba(0,0,0,0.05);
+    background-clip: padding-box;
+  }
+`;

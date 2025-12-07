@@ -4,18 +4,31 @@ import { clozeInputStyle, buttonStyles, colors } from "../theme";
 
 export default function ClozeInput({
     clozeParts,
-    onCheck
+    onCheck,
+    value,
+    onChange
 }) {
-    // clozeParts structure assumed: [{ type: "text", content: "..." }, { type: "cloze", id: 0 }]
-    // We need to manage state for each cloze slot.
-    const [inputs, setInputs] = useState({});
+    // clozeParts structure: [{ type: "text", content: "..." }, { type: "cloze", id: 0 }]
+
+    // Internal state fallback
+    const [internalInputs, setInternalInputs] = useState({});
+
+    const isControlled = typeof value !== "undefined";
+    const inputs = isControlled ? value : internalInputs;
 
     useEffect(() => {
-        setInputs({}); // Reset on new card prop change (clozeParts change)
-    }, [clozeParts]);
+        if (!isControlled) {
+            setInternalInputs({});
+        }
+    }, [clozeParts, isControlled]);
 
     const handleChange = (id, val) => {
-        setInputs(prev => ({ ...prev, [id]: val }));
+        const newInputs = { ...inputs, [id]: val };
+        if (isControlled && onChange) {
+            onChange(newInputs);
+        } else {
+            setInternalInputs(newInputs);
+        }
     };
 
     const handleKeyDown = (e) => {
@@ -25,18 +38,10 @@ export default function ClozeInput({
     };
 
     const handleSubmit = () => {
-        // Convert object {0: "val", 1: "val"} to array ["val", "val"] sorted by ID
-        // or just pass the map if parent expects map?
-        // App.jsx usually expects an array of answers corresponding to slots index.
-        // Let's check how App.jsx uses it. Assuming it wants an array matching the cloze count.
-
-        // We will pass the 'inputs' object map, let the parent parse it or normalize here.
-        // Standardizing: passing the object is safer if IDs are explicit, 
-        // but typically we pass array. simpler: pass inputs map.
+        // Pass the inputs map. Prioritize parent state access in parent handler if desired, 
+        // but passing it here ensures it works for both cases.
         onCheck(inputs);
     };
-
-    const isComplete = clozeParts.filter(p => p.type === "cloze").every(p => inputs[p.id] && inputs[p.id].trim());
 
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -75,7 +80,10 @@ export default function ClozeInput({
                     type="button"
                     className="study-btn secondary"
                     style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 1rem" }}
-                    onClick={() => setInputs({})}
+                    onClick={() => {
+                        if (isControlled && onChange) onChange({});
+                        else setInternalInputs({});
+                    }}
                 >
                     <RotateCcw size={16} />
                     Reiniciar
@@ -85,7 +93,7 @@ export default function ClozeInput({
                     className="study-btn primary"
                     style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.6rem 1.2rem" }}
                     onClick={handleSubmit}
-                // disabled={!isComplete} // Optional: allow partial submit? usually yes for feedback.
+                // disabled={!isComplete} 
                 >
                     <Send size={16} />
                     Comprobar

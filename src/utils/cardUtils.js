@@ -137,7 +137,7 @@ export function createEmptyCard({
     keywords = [],
     labelType = null,
     subdeckId = null,
-}) {
+} = {}) {
     const normalizedListItems = Array.isArray(listItems)
         ? listItems.filter(Boolean)
         : [];

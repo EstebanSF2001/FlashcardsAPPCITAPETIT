@@ -160,10 +160,10 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
                 overflow: "hidden",
                 color: "#fff",
                 fontFamily: "Inter, sans-serif",
-                perspective: "1000px" // Essential for 3D flip
+                perspective: "1000px"
             }}
         >
-            {/* Background Decor Stars - subtle deeper layer */}
+            {/* Background Decor Stars */}
             {useMemo(() => Array.from({ length: 40 }).map((_, i) => (
                 <div
                     key={i}
@@ -638,7 +638,7 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
             </AnimatePresence>
 
             {/* Victory Overlay */}
-        </div>
+        </div >
     );
 }
 

@@ -17,7 +17,10 @@ const RATE_COLORS = {
     5: "#22c55e", // Perfecto
 };
 
+
+
 // --- Helper: Tree Layout Algorithm (Left-to-Right) ---
+
 // Assigns {x, y} to each node.
 // Approaches: Post-order traversal. Leaves get Y based on counter. Parents get avg Y of children.
 const calculateLayout = (nodes) => {
@@ -689,3 +692,6 @@ export default function ProcessBoard({ nodes, completedIds = [], onNodeComplete,
         </div>
     );
 }
+
+
+

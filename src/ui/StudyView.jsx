@@ -59,8 +59,8 @@ function StudyView({
     const dragOpacity = useTransform(dragX, [-260, 0, 260], [0.35, 1, 0.35]);
     const studyCardRef = useRef(null);
 
-    const SWIPE_OFFSET_THRESHOLD = 160;
-    const SWIPE_VELOCITY_THRESHOLD = 800;
+    const SWIPE_OFFSET_THRESHOLD = 120; // Reduced from 160
+    const SWIPE_VELOCITY_THRESHOLD = 600; // Reduced from 800
 
     // --- Nacho Timer Logic ---
     const [nachoTimeLeft, setNachoTimeLeft] = useState(60);
@@ -324,6 +324,7 @@ function StudyView({
                     variant="study"
                     paddingTop="140%" // Slightly taller aspect
                     className={`study-card-main ${reactionState === "happy" || reactionState === "clapping" ? "glow-success" : ""}`}
+                    onClick={onCheckAnswer}
                 >
                     {/* The Question Node IS the content of the card */}
                     {questionNode}

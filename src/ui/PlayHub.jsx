@@ -5,7 +5,7 @@ import { colors } from "./theme";
 
 export default function PlayHub({ setPlayMode, isMobile, activeDeckType }) {
     return (
-        <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "2rem" }}>
+        <div style={{ maxWidth: "1400px", margin: "0 auto", padding: "2rem" }}>
             <h1 style={{
                 textAlign: "center",
                 fontSize: "2.5rem",
@@ -18,7 +18,7 @@ export default function PlayHub({ setPlayMode, isMobile, activeDeckType }) {
                 Selecciona cómo quieres desafiar tu memoria hoy
             </p>
 
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: "2rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, 1fr)", gap: "2rem" }}>
                 {/* Process Mode */}
                 <motion.div
                     whileHover={{ y: -5, boxShadow: "0 20px 40px rgba(0,0,0,0.1)" }}

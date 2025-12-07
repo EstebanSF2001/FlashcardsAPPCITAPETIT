@@ -4,16 +4,34 @@ import { textAreaStyle, buttonStyles, colors } from "../theme";
 
 export default function ListInput({
     onCheck,
+    value,
+    onChange,
     placeholder = "Escribe los ítems separados por / o nuevas líneas...",
     countItems = 0
 }) {
-    const [text, setText] = useState("");
+    // Internal state for uncontrolled usage
+    const [internalText, setInternalText] = useState("");
+
+    const isControlled = typeof value !== "undefined";
+    const text = isControlled ? value : internalText;
+
+    const handleChange = (e) => {
+        const newVal = e.target.value;
+        if (isControlled && onChange) {
+            onChange(newVal);
+        } else {
+            setInternalText(newVal);
+        }
+    };
 
     const handleSubmit = (e) => {
         e?.preventDefault();
         if (!text.trim()) return;
         onCheck(text);
-        setText("");
+
+        if (!isControlled) {
+            setInternalText("");
+        }
     };
 
     const handleKeyDown = (e) => {
@@ -35,7 +53,7 @@ export default function ListInput({
                     resize: "vertical",
                 }}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={handleChange}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
             />
@@ -44,7 +62,10 @@ export default function ListInput({
                     type="button"
                     className="study-btn secondary"
                     style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 1rem" }}
-                    onClick={() => setText("")}
+                    onClick={() => {
+                        if (isControlled && onChange) onChange("");
+                        else setInternalText("");
+                    }}
                     disabled={!text}
                 >
                     <RotateCcw size={16} />

@@ -285,7 +285,7 @@ const CorrectionPopup = ({
     }
   };
 
-  if (!isOpen) return null;
+  // if (!isOpen) return null; // REMOVED to allow AnimatePresence to handle exit
 
   const { score, keywordStats, recommendation } = feedbackDetails || {};
   const hasFeedback = typeof score === "number";
@@ -370,293 +370,298 @@ const CorrectionPopup = ({
 
   return (
     <AnimatePresence>
-      <motion.div
-        style={overlayStyle}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-      >
+      {isOpen && (
         <motion.div
-          style={popupStyle}
-          initial={{ scale: 0.9, opacity: 0, y: 20 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          transition={{ type: "spring", damping: 25, stiffness: 300 }}
+          key="popup-overlay"
+          style={overlayStyle}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
         >
-          <AnimatePresence>
-            {showSuccessSparkles && (
-              <motion.div
-                style={sparklesLayerStyle}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.05 }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-              >
-                {sparkles.map((sparkle, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, scale: 0.6 }}
-                    animate={{ opacity: [0.2, 1, 0.5, 0], scale: [0.8, 1.1, 1] }}
-                    transition={{ duration: 0.8, repeat: Infinity, repeatType: "loop", delay: idx * 0.1 }}
-                    style={{
-                      position: "absolute",
-                      left: sparkle.x,
-                      top: sparkle.y,
-                      width: sparkle.size,
-                      height: sparkle.size,
-                      borderRadius: "50%",
-                      background: "radial-gradient(circle, rgba(255,255,255,0.95), rgba(16,185,129,0.45))",
-                      boxShadow: "0 0 12px rgba(16,185,129,0.6)",
-                    }}
-                  />
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-          {reactionGifSrc && (
-            <div style={gifBadgeStyle}>
-              <img
-                src={reactionGifSrc}
-                alt="Reaccion"
-                style={gifImageStyle}
-                loading="lazy"
-              />
-            </div>
-          )}
-          <h2 style={titleStyle}>Correccion</h2>
-
-          <div style={answerBoxStyle}>
-            <span style={labelStyle}>Respuesta correcta (resaltada):</span>
-            {renderHighlightedText()}
-          </div>
-
-          {userAnswer && (
-            <div style={answerBoxStyle}>
-              <span style={labelStyle}>Tu respuesta:</span>
-              <div style={textStyle}>{userAnswer}</div>
-            </div>
-          )}
-
-          {hasFeedback && (
-            <div style={statsContainerStyle}>
-              <div style={statItemStyle}>
-                <span style={statValueStyle}>{score}%</span>
-                <span style={statLabelStyle}>Precision</span>
-              </div>
-              {keywordStats && (
-                <div style={statItemStyle}>
-                  <span style={statValueStyle}>
-                    {keywordStats.found}/{keywordStats.total}
-                  </span>
-                  <span style={statLabelStyle}>Palabras clave</span>
-                </div>
-              )}
-              {recommendation && (
-                <div style={statItemStyle}>
-                  <span style={{ ...statValueStyle, fontSize: "1rem" }}>
-                    {recommendation.label}
-                  </span>
-                  <span style={statLabelStyle}>Recomendacion</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {!nachoModeEnabled && (
-            <div style={buttonContainerStyle}>
-              <button
-                type="button"
-                style={{
-                  ...buttonStyles.base,
-                  backgroundColor:
-                    selectedGrade === "failure" ? "#EF4444" : "#fca5a5",
-                  color: "white",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                  padding: "1rem 0.5rem",
-                  height: "auto",
-                  opacity: selectedGrade && selectedGrade !== "failure" ? 0.5 : 1,
-                  transform:
-                    selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
-                  border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
-                }}
-                onClick={() => handleGradeClick("failure")}
-              >
-                <XCircle size={24} />
-                <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
-              </button>
-
-              <button
-                type="button"
-                style={{
-                  ...buttonStyles.base,
-                  backgroundColor:
-                    selectedGrade === "partial" ? "#F59E0B" : "#fcd34d",
-                  color: "white",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                  padding: "1rem 0.5rem",
-                  height: "auto",
-                  opacity: selectedGrade && selectedGrade !== "partial" ? 0.5 : 1,
-                  transform:
-                    selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
-                  border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
-                }}
-                onClick={() => handleGradeClick("partial")}
-              >
-                <AlertCircle size={24} />
-                <span style={{ fontSize: "0.9rem" }}>A medias</span>
-              </button>
-
-              <button
-                type="button"
-                style={{
-                  ...buttonStyles.base,
-                  backgroundColor:
-                    selectedGrade === "success" ? "#10B981" : "#6ee7b7",
-                  color: "white",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                  padding: "1rem 0.5rem",
-                  height: "auto",
-                  opacity: selectedGrade && selectedGrade !== "success" ? 0.5 : 1,
-                  transform:
-                    selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
-                  border: selectedGrade === "success" ? "2px solid #065f46" : "none",
-                }}
-                onClick={() => handleGradeClick("success")}
-              >
-                <CheckCircle2 size={24} />
-                <span style={{ fontSize: "0.9rem" }}>La clavo</span>
-              </button>
-            </div>
-          )}
-
-          {nachoModeEnabled && (
-            <div style={{ margin: "1rem 0 0.5rem" }}>
-              <div
-                className={`nacho-result-pill nacho-${autoGradeResult?.grade || "unknown"}`}
-              >
-                {autoGradeResult?.grade === "perfect" && "Evaluación automática: ¡La clavaste!"}
-                {autoGradeResult?.grade === "partial" && "Evaluación automática: A medias"}
-                {autoGradeResult?.grade === "wrong" && "Evaluación automática: Nada que ver"}
-                {!autoGradeResult && "Evaluación automática lista"}
-              </div>
-              {autoGradeResult && (
-                <p className="nacho-metrics">
-                  Similaridad: {(autoGradeResult.similarity * 100).toFixed(0)}% · Palabras clave:{" "}
-                  {autoGradeResult.keywordsMatched}/{autoGradeResult.keywordsTotal || 0}
-                </p>
-              )}
-              {nachoTimeout && (
-                <p className="nacho-metrics">Tiempo agotado: respuesta marcada automáticamente.</p>
-              )}
-            </div>
-          )}
-
-
-          {/* Comments Section */}
-          <div style={{ marginTop: "1.5rem", paddingTop: "1rem", borderTop: `1px solid ${colors.border}`, textAlign: "left" }}>
-            <h4 style={{ fontSize: "0.95rem", color: colors.text, margin: "0 0 0.5rem 0" }}>Bitácora / Notas</h4>
-
-            {comments && comments.length > 0 && (
-              <div style={{ maxHeight: "120px", overflowY: "auto", marginBottom: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                {comments.slice().reverse().map(c => (
-                  <div key={c.id} style={{ background: "rgba(241,245,249,0.5)", padding: "0.5rem", borderRadius: "6px", fontSize: "0.85rem" }}>
-                    <div style={{ fontSize: "0.75rem", color: colors.textLight }}>{new Date(c.date).toLocaleString()}</div>
-                    <div style={{ color: colors.text }}>{c.text}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <input
-                type="text"
-                value={localComment}
-                onChange={(e) => setLocalComment(e.target.value)}
-                placeholder="Agregar una nota..."
-                style={{
-                  flex: 1,
-                  padding: "0.5rem",
-                  borderRadius: "6px",
-                  border: `1px solid ${colors.border}`,
-                  fontSize: "0.9rem"
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddLocalComment()}
-              />
-              <button
-                onClick={handleAddLocalComment}
-                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.5rem 1rem", fontSize: "0.85rem" }}
-              >
-                Guardar
-              </button>
-            </div>
-          </div>
-
-          <div style={autoCloseToggleStyle}>
-            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={!!autoCloseEnabled}
-                onChange={onToggleAutoClose}
-                style={{ width: "16px", height: "16px" }}
-              />
-              <span style={{ fontSize: "0.9rem", color: colors.text }}>
-                Cerrar automáticamente al elegir respuesta
-              </span>
-            </label>
-          </div>
-
-          {(canGoNext || onClose) && (
-            <div style={footerActionsStyle}>
-              {!selectedGrade && canGoNext && (
-                <span style={hintStyle}>Selecciona una opcion para continuar.</span>
-              )}
-              {note && note.trim() && (
-                <button
-                  type="button"
-                  style={noteButtonStyle}
-                  onClick={() => setShowNoteModal(true)}
+          <motion.div
+            key="popup-content"
+            style={popupStyle}
+            initial={{ scale: 0.9, opacity: 0, y: 20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.9, opacity: 0, y: 20 }}
+            transition={{ type: "spring", damping: 25, stiffness: 300 }}
+          >
+            <AnimatePresence>
+              {showSuccessSparkles && (
+                <motion.div
+                  key="sparkles-layer"
+                  style={sparklesLayerStyle}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 1.05 }}
+                  transition={{ duration: 0.6, ease: "easeOut" }}
                 >
-                  Ver nota
-                </button>
+                  {sparkles.map((sparkle, idx) => (
+                    <motion.div
+                      key={`sparkle-${idx}`}
+                      initial={{ opacity: 0, scale: 0.6 }}
+                      animate={{ opacity: [0.2, 1, 0.5, 0], scale: [0.8, 1.1, 1] }}
+                      transition={{ duration: 0.8, repeat: Infinity, repeatType: "loop", delay: idx * 0.1 }}
+                      style={{
+                        position: "absolute",
+                        left: sparkle.x,
+                        top: sparkle.y,
+                        width: sparkle.size,
+                        height: sparkle.size,
+                        borderRadius: "50%",
+                        background: "radial-gradient(circle, rgba(255,255,255,0.95), rgba(16,185,129,0.45))",
+                        boxShadow: "0 0 12px rgba(16,185,129,0.6)",
+                      }}
+                    />
+                  ))}
+                </motion.div>
               )}
-              {onClose && (
+            </AnimatePresence>
+            {reactionGifSrc && (
+              <div style={gifBadgeStyle}>
+                <img
+                  src={reactionGifSrc}
+                  alt="Reaccion"
+                  style={gifImageStyle}
+                  loading="lazy"
+                />
+              </div>
+            )}
+            <h2 style={titleStyle}>Correccion</h2>
+
+            <div style={answerBoxStyle}>
+              <span style={labelStyle}>Respuesta correcta (resaltada):</span>
+              {renderHighlightedText()}
+            </div>
+
+            {userAnswer && (
+              <div style={answerBoxStyle}>
+                <span style={labelStyle}>Tu respuesta:</span>
+                <div style={textStyle}>{userAnswer}</div>
+              </div>
+            )}
+
+            {hasFeedback && (
+              <div style={statsContainerStyle}>
+                <div style={statItemStyle}>
+                  <span style={statValueStyle}>{score}%</span>
+                  <span style={statLabelStyle}>Precision</span>
+                </div>
+                {keywordStats && (
+                  <div style={statItemStyle}>
+                    <span style={statValueStyle}>
+                      {keywordStats.found}/{keywordStats.total}
+                    </span>
+                    <span style={statLabelStyle}>Palabras clave</span>
+                  </div>
+                )}
+                {recommendation && (
+                  <div style={statItemStyle}>
+                    <span style={{ ...statValueStyle, fontSize: "1rem" }}>
+                      {recommendation.label}
+                    </span>
+                    <span style={statLabelStyle}>Recomendacion</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!nachoModeEnabled && (
+              <div style={buttonContainerStyle}>
                 <button
                   type="button"
                   style={{
                     ...buttonStyles.base,
-                    ...buttonStyles.secondary,
-                    padding: "0.85rem 1.2rem",
+                    backgroundColor:
+                      selectedGrade === "failure" ? "#EF4444" : "#fca5a5",
+                    color: "white",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                    padding: "1rem 0.5rem",
+                    height: "auto",
+                    opacity: selectedGrade && selectedGrade !== "failure" ? 0.5 : 1,
+                    transform:
+                      selectedGrade === "failure" ? "scale(1.05)" : "scale(1)",
+                    border: selectedGrade === "failure" ? "2px solid #991b1b" : "none",
                   }}
-                  onClick={handleCloseWithReset}
+                  onClick={() => handleGradeClick("failure")}
                 >
-                  Cerrar
+                  <XCircle size={24} />
+                  <span style={{ fontSize: "0.9rem" }}>Nada que ver</span>
                 </button>
-              )}
-              <button
-                type="button"
-                style={{
-                  ...buttonStyles.base,
-                  ...buttonStyles.primary,
-                  padding: "0.85rem 1.2rem",
-                  opacity: nextDisabled ? 0.6 : 1,
-                  cursor: nextDisabled ? "not-allowed" : "pointer",
-                }}
-                onClick={() => !nextDisabled && onNext && onNext()}
-                disabled={nextDisabled || !onNext}
-              >
-                Siguiente tarjeta
-              </button>
-            </div>
-          )}
-        </motion.div>
-      </motion.div>
 
+                <button
+                  type="button"
+                  style={{
+                    ...buttonStyles.base,
+                    backgroundColor:
+                      selectedGrade === "partial" ? "#F59E0B" : "#fcd34d",
+                    color: "white",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                    padding: "1rem 0.5rem",
+                    height: "auto",
+                    opacity: selectedGrade && selectedGrade !== "partial" ? 0.5 : 1,
+                    transform:
+                      selectedGrade === "partial" ? "scale(1.05)" : "scale(1)",
+                    border: selectedGrade === "partial" ? "2px solid #b45309" : "none",
+                  }}
+                  onClick={() => handleGradeClick("partial")}
+                >
+                  <AlertCircle size={24} />
+                  <span style={{ fontSize: "0.9rem" }}>A medias</span>
+                </button>
+
+                <button
+                  type="button"
+                  style={{
+                    ...buttonStyles.base,
+                    backgroundColor:
+                      selectedGrade === "success" ? "#10B981" : "#6ee7b7",
+                    color: "white",
+                    flexDirection: "column",
+                    gap: "0.5rem",
+                    padding: "1rem 0.5rem",
+                    height: "auto",
+                    opacity: selectedGrade && selectedGrade !== "success" ? 0.5 : 1,
+                    transform:
+                      selectedGrade === "success" ? "scale(1.05)" : "scale(1)",
+                    border: selectedGrade === "success" ? "2px solid #065f46" : "none",
+                  }}
+                  onClick={() => handleGradeClick("success")}
+                >
+                  <CheckCircle2 size={24} />
+                  <span style={{ fontSize: "0.9rem" }}>La clavo</span>
+                </button>
+              </div>
+            )}
+
+            {nachoModeEnabled && (
+              <div style={{ margin: "1rem 0 0.5rem" }}>
+                <div
+                  className={`nacho-result-pill nacho-${autoGradeResult?.grade || "unknown"}`}
+                >
+                  {autoGradeResult?.grade === "perfect" && "Evaluación automática: ¡La clavaste!"}
+                  {autoGradeResult?.grade === "partial" && "Evaluación automática: A medias"}
+                  {autoGradeResult?.grade === "wrong" && "Evaluación automática: Nada que ver"}
+                  {!autoGradeResult && "Evaluación automática lista"}
+                </div>
+                {autoGradeResult && (
+                  <p className="nacho-metrics">
+                    Similaridad: {(autoGradeResult.similarity * 100).toFixed(0)}% · Palabras clave:{" "}
+                    {autoGradeResult.keywordsMatched}/{autoGradeResult.keywordsTotal || 0}
+                  </p>
+                )}
+                {nachoTimeout && (
+                  <p className="nacho-metrics">Tiempo agotado: respuesta marcada automáticamente.</p>
+                )}
+              </div>
+            )}
+
+
+            {/* Comments Section */}
+            <div style={{ marginTop: "1.5rem", paddingTop: "1rem", borderTop: `1px solid ${colors.border}`, textAlign: "left" }}>
+              <h4 style={{ fontSize: "0.95rem", color: colors.text, margin: "0 0 0.5rem 0" }}>Bitácora / Notas</h4>
+
+              {comments && comments.length > 0 && (
+                <div style={{ maxHeight: "120px", overflowY: "auto", marginBottom: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  {comments.slice().reverse().map((c, idx) => (
+                    <div key={c.id || idx} style={{ background: "rgba(241,245,249,0.5)", padding: "0.5rem", borderRadius: "6px", fontSize: "0.85rem" }}>
+                      <div style={{ fontSize: "0.75rem", color: colors.textLight }}>{new Date(c.date).toLocaleString()}</div>
+                      <div style={{ color: colors.text }}>{c.text}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <input
+                  type="text"
+                  value={localComment}
+                  onChange={(e) => setLocalComment(e.target.value)}
+                  placeholder="Agregar una nota..."
+                  style={{
+                    flex: 1,
+                    padding: "0.5rem",
+                    borderRadius: "6px",
+                    border: `1px solid ${colors.border}`,
+                    fontSize: "0.9rem"
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddLocalComment()}
+                />
+                <button
+                  onClick={handleAddLocalComment}
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.5rem 1rem", fontSize: "0.85rem" }}
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+
+            <div style={autoCloseToggleStyle}>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={!!autoCloseEnabled}
+                  onChange={onToggleAutoClose}
+                  style={{ width: "16px", height: "16px" }}
+                />
+                <span style={{ fontSize: "0.9rem", color: colors.text }}>
+                  Cerrar automáticamente al elegir respuesta
+                </span>
+              </label>
+            </div>
+
+            {(canGoNext || onClose) && (
+              <div style={footerActionsStyle}>
+                {!selectedGrade && canGoNext && (
+                  <span style={hintStyle}>Selecciona una opcion para continuar.</span>
+                )}
+                {note && note.trim() && (
+                  <button
+                    type="button"
+                    style={noteButtonStyle}
+                    onClick={() => setShowNoteModal(true)}
+                  >
+                    Ver nota
+                  </button>
+                )}
+                {onClose && (
+                  <button
+                    type="button"
+                    style={{
+                      ...buttonStyles.base,
+                      ...buttonStyles.secondary,
+                      padding: "0.85rem 1.2rem",
+                    }}
+                    onClick={handleCloseWithReset}
+                  >
+                    Cerrar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  style={{
+                    ...buttonStyles.base,
+                    ...buttonStyles.primary,
+                    padding: "0.85rem 1.2rem",
+                    opacity: nextDisabled ? 0.6 : 1,
+                    cursor: nextDisabled ? "not-allowed" : "pointer",
+                  }}
+                  onClick={() => !nextDisabled && onNext && onNext()}
+                  disabled={nextDisabled || !onNext}
+                >
+                  Siguiente tarjeta
+                </button>
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
       <AnimatePresence>
         {showNoteModal && note && note.trim() && (
           <motion.div
+            key="note-modal-overlay"
             style={noteModalOverlayStyle}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -664,6 +669,7 @@ const CorrectionPopup = ({
             onClick={() => setShowNoteModal(false)}
           >
             <motion.div
+              key="note-modal-content"
               style={noteModalStyle}
               initial={{ scale: 0.92, opacity: 0, y: 12 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}

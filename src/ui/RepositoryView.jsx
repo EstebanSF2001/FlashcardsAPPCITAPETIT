@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { ArrowLeft, MessageSquare, Lightbulb, Music, Image as ImageIcon, Play, Pause, X } from "lucide-react";
 import { colors, buttonStyles } from "./theme";
+import { useCardImage } from "../hooks/useCardImage";
 
 const styles = {
     container: {
@@ -195,31 +196,17 @@ function RepositoryCard({ item }) {
     const audioRef = useRef(null);
     const [galleryImages, setGalleryImages] = useState([]);
     const [selectedImage, setSelectedImage] = useState(null);
-    const [coverSrc, setCoverSrc] = useState(null);
 
     const hasCover = !!item.image;
 
-    // 1. Determine initial cover source strategy
-    useEffect(() => {
-        if (item.image) {
-            // Check if it's a web URL or a local path
-            const isLocal = item.image.startsWith("file:") ||
-                item.image.startsWith("/") ||
-                item.image.match(/^[a-zA-Z]:\\/);
-
-            if (!isLocal) {
-                setCoverSrc(item.image); // Web URL (e.g. Pexels), render immediately
-            } else {
-                // If local, do NOT set coverSrc yet. Wait for gallery load.
-                // This prevents the "Not allowed to load local resource" error.
-                setCoverSrc(null);
-            }
-        }
-    }, [item.image]);
+    // Use the hook to safely resolve the cover image (avoids file:// errors)
+    // We construct a proxy card object because the hook expects { id, coverImage }
+    const realId = isDataCard ? item.id.replace("data-", "") : null;
+    const proxyCard = useMemo(() => isDataCard ? { id: realId, coverImage: item.image } : null, [isDataCard, realId, item.image]);
+    const coverSrc = useCardImage(proxyCard);
 
     useEffect(() => {
-        if (!isDataCard) return;
-        const realId = item.id.replace("data-", "");
+        if (!isDataCard || !realId) return;
 
         // 2. Audio: Use buffer instead of path to avoid file:// restriction
         if (window.cartadatoAudio?.getAudioBufferForCard) {
@@ -241,38 +228,15 @@ function RepositoryCard({ item }) {
             });
         }
 
-        // 3. Images: Use dataUrl from gallery response
+        // 3. Images: Fetch full gallery for the grid
         if (window.cartadatoMedia?.getImagesForCard) {
             window.cartadatoMedia.getImagesForCard(realId).then((res) => {
                 if (res?.ok && Array.isArray(res.images)) {
                     setGalleryImages(res.images);
-
-                    // Attempt to resolve local cover image from this list
-                    if (item.image) {
-                        const isLocal = item.image.startsWith("file:") ||
-                            item.image.startsWith("/") ||
-                            item.image.match(/^[a-zA-Z]:\\/);
-
-                        if (isLocal) {
-                            // Convert item.image path to just filename for matching
-                            // item.image might be "C:\Users\...\file.jpg"
-                            // res.images[i].fileName is "file.jpg"
-                            const targetName = item.image.split(/[/\\]/).pop(); // simple basename extraction
-
-                            const match = res.images.find(img => img.fileName === targetName);
-
-                            if (match && (match.dataUrl || match.base64)) {
-                                setCoverSrc(match.dataUrl || match.base64);
-                            } else if (res.images.length > 0) {
-                                // Fallback: try first image
-                                setCoverSrc(res.images[0].dataUrl || res.images[0].base64);
-                            }
-                        }
-                    }
                 }
             });
         }
-    }, [isDataCard, item.id, item.image]);
+    }, [isDataCard, realId]);
 
     const handlePlay = () => {
         if (!audioUrl) return;
@@ -400,11 +364,13 @@ function RepositoryCard({ item }) {
     );
 }
 
-export default function RepositoryView({ decks, onBack }) {
+export default function RepositoryView({ decks, onBack, studyJournal = [] }) {
+    const [viewMode, setViewMode] = useState("repo"); // "repo" | "journal"
     const [items, setItems] = useState([]);
     const [displayCount, setDisplayCount] = useState(10);
     const [hasMore, setHasMore] = useState(false);
 
+    // --- Repo Content Memo ---
     const fullContent = useMemo(() => {
         const rawComments = [];
         const rawDataCards = [];
@@ -462,23 +428,6 @@ export default function RepositoryView({ decks, onBack }) {
         setHasMore(fullContent.length > nextCount);
     };
 
-    if (!items || items.length === 0) {
-        return (
-            <div style={styles.container}>
-                <div style={styles.header}>
-                    <button style={styles.backButton} onClick={onBack}>
-                        <ArrowLeft size={18} /> Volver
-                    </button>
-                    <h1 style={styles.title}>Repositorio</h1>
-                </div>
-                <div style={{ ...styles.feedContainer, alignItems: "center", marginTop: "4rem", color: colors.muted }}>
-                    <p>No hay contenido en el repositorio.</p>
-                    <p style={{ fontSize: "0.9rem" }}>Agrega notas a tus tarjetas o crea Cartas de Dato para verlas aquí.</p>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div style={styles.container}>
             <header style={styles.header}>
@@ -486,19 +435,83 @@ export default function RepositoryView({ decks, onBack }) {
                     <ArrowLeft size={20} />
                 </button>
                 <h1 style={styles.title}>Repositorio</h1>
+                <div style={{ marginLeft: "auto", display: "flex", gap: "0.5rem" }}>
+                    <button
+                        onClick={() => setViewMode("repo")}
+                        style={{
+                            ...buttonStyles.base,
+                            backgroundColor: viewMode === "repo" ? colors.primary : "transparent",
+                            color: viewMode === "repo" ? "#fff" : colors.textLight,
+                            padding: "0.4rem 0.8rem",
+                            fontSize: "0.85rem"
+                        }}
+                    >
+                        Contenido
+                    </button>
+                    <button
+                        onClick={() => setViewMode("journal")}
+                        style={{
+                            ...buttonStyles.base,
+                            backgroundColor: viewMode === "journal" ? colors.primary : "transparent",
+                            color: viewMode === "journal" ? "#fff" : colors.textLight,
+                            padding: "0.4rem 0.8rem",
+                            fontSize: "0.85rem"
+                        }}
+                    >
+                        Diario
+                    </button>
+                </div>
             </header>
 
-            <div style={styles.feedContainer}>
-                {items.map((item) => (
-                    <RepositoryCard key={item.id} item={item} />
-                ))}
+            {viewMode === "repo" ? (
+                <div style={styles.feedContainer}>
+                    {items.length === 0 ? (
+                        <div style={{ ...styles.feedContainer, alignItems: "center", marginTop: "4rem", color: colors.muted }}>
+                            <p>No hay contenido en el repositorio.</p>
+                            <p style={{ fontSize: "0.9rem" }}>Agrega notas a tus tarjetas o crea Cartas de Dato para verlas aquí.</p>
+                        </div>
+                    ) : (
+                        items.map((item) => (
+                            <RepositoryCard key={item.id} item={item} />
+                        ))
+                    )}
 
-                {hasMore && (
-                    <button onClick={handleLoadMore} style={styles.loadMoreBtn}>
-                        Cargar anteriores
-                    </button>
-                )}
-            </div>
+                    {hasMore && (
+                        <button onClick={handleLoadMore} style={styles.loadMoreBtn}>
+                            Cargar anteriores
+                        </button>
+                    )}
+                </div>
+            ) : (
+                <div style={styles.feedContainer}>
+                    {studyJournal.length === 0 ? (
+                        <div style={{ ...styles.feedContainer, alignItems: "center", marginTop: "4rem", color: colors.muted }}>
+                            <p>No hay registros en el diario aún.</p>
+                            <p style={{ fontSize: "0.9rem" }}>Completa tu sesión de hoy para ver tu progreso mañana.</p>
+                        </div>
+                    ) : (
+                        studyJournal.map((entry, idx) => (
+                            <div key={idx} style={styles.card}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <div style={{ fontWeight: 700, fontSize: "1.1rem", color: colors.primaryDark }}>
+                                        {new Date(entry.date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                                    </div>
+                                    <div style={{
+                                        backgroundColor: "#f0f9ff",
+                                        color: "#0369a1",
+                                        padding: "0.3rem 0.8rem",
+                                        borderRadius: "999px",
+                                        fontWeight: 600,
+                                        fontSize: "0.9rem"
+                                    }}>
+                                        {entry.count} repasos
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
         </div>
     );
 }

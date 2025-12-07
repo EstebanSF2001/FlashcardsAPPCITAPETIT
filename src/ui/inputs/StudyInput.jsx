@@ -4,19 +4,43 @@ import { textAreaStyle, buttonStyles } from "../theme";
 
 export default function StudyInput({
     onCheck,
+    onGiveUp,
+    value,
+    onChange,
     placeholder = "Escribe tu respuesta aquí...",
     autoFocus = true
 }) {
-    const [text, setText] = useState("");
+    // Internal state for uncontrolled mode fallback
+    const [internalText, setInternalText] = useState("");
+
+    const isControlled = typeof value !== "undefined";
+    const text = isControlled ? value : internalText;
+
+    const handleChange = (e) => {
+        const newVal = e.target.value;
+        if (isControlled && onChange) {
+            onChange(newVal);
+        } else {
+            setInternalText(newVal);
+        }
+    };
 
     const handleSubmit = (e) => {
         e?.preventDefault();
+
+        // Allow explicit empty check if that is intended, but usually we block empty submit?
+        // App.jsx controls this check too. But here we block empty submit button.
         if (!text.trim()) return;
+
         onCheck(text);
-        setText(""); // Clear after submit if needed, or keep it? Usually standard clears.
-        // For flashcards, usually we want to clear or show feedback. 
-        // If the parent handles clearing by unmounting or changing key, we are good.
-        // But if we reuse, we might need to listen to props to clear.
+
+        if (!isControlled) {
+            setInternalText("");
+        }
+    };
+
+    const handleGiveUp = () => {
+        if (onGiveUp) onGiveUp();
     };
 
     const handleKeyDown = (e) => {
@@ -36,7 +60,7 @@ export default function StudyInput({
                     resize: "vertical",
                 }}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={handleChange}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
                 autoFocus={autoFocus}
@@ -46,11 +70,11 @@ export default function StudyInput({
                     type="button"
                     className="study-btn secondary"
                     style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 1rem" }}
-                    onClick={() => setText("")}
-                    disabled={!text}
+                    onClick={handleGiveUp}
+                    disabled={onGiveUp ? false : !text}
                 >
                     <RotateCcw size={16} />
-                    Borrar
+                    {onGiveUp ? "Me rindo" : "Borrar"}
                 </button>
                 <button
                     type="button"

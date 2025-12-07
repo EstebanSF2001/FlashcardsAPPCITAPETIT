@@ -24,8 +24,7 @@ const DeckSelectorPanel = memo(
         setNewDeckName,
         newDeckIsList,
         setNewDeckIsList,
-        newDeckIsList,
-        setNewDeckIsList,
+
         getButtonStyle,
         handleCreateDeck,
         handleDeleteDeck,
@@ -525,6 +524,7 @@ function QuestionBank({
     // State from App.jsx
     const [newDeckName, setNewDeckName] = useState("");
     const [newDeckIsList, setNewDeckIsList] = useState(false);
+    const [newDeckIsProcess, setNewDeckIsProcess] = useState(false);
     const [deckError, setDeckError] = useState("");
     const [deckMessage, setDeckMessage] = useState("");
 

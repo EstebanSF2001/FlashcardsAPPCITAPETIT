@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Sparkles, Trophy, Crown, Star } from "lucide-react";
 import { getCardRarity, getBinderCardColor } from "../utils/cardUtils";
 import { getLabelConfig } from "../config/cardLabels";
+import { useCardImage } from "../hooks/useCardImage";
 
 function BinderCard({
     card,
@@ -66,6 +67,9 @@ function BinderCard({
         : (isMobile ? "70px" : "80px");
     const isInteractive = typeof onClick === "function";
     const enableHoverAnim = isInteractive && !isMobile && !selectionMode && !bulkTagMode;
+
+    const resolvedCover = useCardImage(card); // Validate/resolve image source
+
 
     const handleKeyDown = (e) => {
         if (!isInteractive) return;
@@ -275,7 +279,7 @@ function BinderCard({
                             boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
                         }}
                     >
-                        {(card.coverImage || fallbackCover) && (
+                        {(resolvedCover || fallbackCover) && (
                             <div
                                 style={{
                                     position: "relative",
@@ -290,7 +294,7 @@ function BinderCard({
                                 onDragStart={(e) => e.preventDefault()}
                             >
                                 <img
-                                    src={card.coverImage || fallbackCover}
+                                    src={resolvedCover || fallbackCover}
                                     alt={card.front || "Caratula"}
                                     style={{
                                         width: "100%",
@@ -302,11 +306,7 @@ function BinderCard({
                                     }}
                                     draggable={false}
                                 />
-                                {labelConfig && (
-                                    <div className="balatro-card-label-sticker" title={labelConfig.label}>
-                                        <img src={labelConfig.icon} alt={labelConfig.label} draggable={false} style={{ pointerEvents: "none" }} />
-                                    </div>
-                                )}
+
                             </div>
                         )}
 
