@@ -3646,6 +3646,10 @@ function App() {
               onBulkLabelCards={handleBulkLabelCards}
               binderPage={binderPage}
               onPageChange={setBinderPage}
+              draggedCardId={draggedCardId}
+              draggedFromDeckId={draggedFromDeckId}
+              setDraggedCardId={setDraggedCardId}
+              setDraggedFromDeckId={setDraggedFromDeckId}
             />
           )}
 
