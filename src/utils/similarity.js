@@ -69,7 +69,7 @@ function tokenize(str) {
   return str.split(/\s+/).filter(Boolean);
 }
 
-function levenshtein(a, b) {
+export function levenshtein(a, b) {
   const lenA = a.length;
   const lenB = b.length;
   if (lenA === 0) return lenB;
@@ -202,8 +202,8 @@ export function compareListResponses(userItems, officialItems, correctThreshold 
   const globalScore =
     matches.length > 0
       ? Math.round(
-          matches.reduce((acc, m) => acc + m.score, 0) / Math.max(matches.length, 1)
-        )
+        matches.reduce((acc, m) => acc + m.score, 0) / Math.max(matches.length, 1)
+      )
       : 0;
 
   return {

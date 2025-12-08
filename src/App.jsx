@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -45,8 +45,13 @@ import {
 
 
   PartyPopper,
-
-
+  Network,
+  Gamepad2,
+  Share2,
+  Swords,
+  ArrowLeft,
+  Construction,
+  Newspaper,
 } from "lucide-react";
 
 
@@ -114,24 +119,134 @@ import {
 
 
   miniBinderContainerStyle,
-
-
   miniBinderGridStyle,
-
-
   miniBinderCardStyle,
-
-
   miniBinderCardInnerStyle,
-
-
+  buttonClassStyles,
 } from "./ui/theme";
 
+import ProcessBoard from "./ui/ProcessBoard";
+import ProcessManager from "./ui/ProcessManager";
+import CorrectionPopup from "./ui/CorrectionPopup";
+import DataCardPopup from "./ui/DataCardPopup";
+import { useDeckManager } from "./hooks/useDeckManager";
+import { useProcessManager } from "./hooks/useProcessManager";
+import { useStudySession } from "./hooks/useStudySession";
+import { useAudioRecorder } from "./hooks/useAudioRecorder";
+import { useCardFilter } from "./hooks/useCardFilter";
+import { useCardImage } from "./hooks/useCardImage";
+import { getInitialStateFromStorage, saveStateToStorage } from "./utils/storage";
+import {
+  MOJIBAKE_REPLACEMENTS,
+  fixMojibakeString,
 
-import { STUDY_MODES, getModeLabel } from "./config/studyModes";
+  removeDiacritics,
+  normalizeWord,
+  normalizeForCompare,
+  normalizeListItem,
+  highlightMatches,
+  tokenizeForSimilarity,
+  computeAnswerSimilarity,
+  computeKeywordScore,
+  stripSuffixForSimilarity,
+  escapeRegExp,
+  splitNoteFromText,
+} from "./utils/textUtils";
+import { updateCardWithQuality, mapScoreToRecommendation } from "./utils/sm2";
+import {
+  computeWordSimilarityForList,
+  compareListAnswers,
+  buildMixedOptionsForCard,
+} from "./utils/listUtils";
+import { levenshtein } from "./utils/similarity";
 import shuffle from "./utils/shuffle";
-import { compareListResponses } from "./utils/similarity";
-import baseDeckText from "./config/baseDeck.txt?raw";
+import {
+  parseCloze,
+  generateAutoClozeTemplate,
+  getClozeTemplateForCard,
+} from "./utils/clozeUtils";
+import {
+  animalGallery,
+  getRandomAnimalId,
+  getCardAnimalImage,
+  getCardBackText,
+  createEmptyCard,
+  buildInitialsHint,
+  buildWordSampleMap,
+  updateWordStatsForCard,
+  summarizeWordStats,
+} from "./utils/cardUtils";
+import { STUDY_MODES } from "./config/studyModes";
+
+
+// --- Hint Modal Component ---
+function HintModal({ hint, onClose }) {
+  if (!hint) return null;
+  return (
+    <div style={{
+      position: "fixed",
+      inset: 0,
+      backgroundColor: "rgba(0,0,0,0.4)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1300,
+      padding: "1rem"
+    }} onClick={onClose}>
+      <div style={{
+        backgroundColor: "#fffbe6",
+        border: "2px solid #fbbf24",
+        borderRadius: "16px",
+        padding: "1.5rem",
+        maxWidth: "400px",
+        width: "100%",
+        boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+        position: "relative"
+      }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.8rem", color: "#d97706", fontWeight: 700, fontSize: "1.1rem" }}>
+          <Sparkles size={20} />
+          <span>Pista</span>
+        </div>
+        <div style={{ fontSize: "1rem", color: "#451a03", lineHeight: 1.6 }}>
+          {hint}
+        </div>
+        <button
+          onClick={onClose}
+          style={{
+            marginTop: "1.2rem",
+            width: "100%",
+            backgroundColor: "#f59e0b",
+            color: "white",
+            border: "none",
+            borderRadius: "10px",
+            padding: "0.6rem",
+            fontWeight: 600,
+            cursor: "pointer",
+            fontSize: "0.95rem"
+          }}
+        >
+          Entendido
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const StudyView = React.lazy(() => import("./ui/StudyView"));
+const QuestionBank = React.lazy(() => import("./ui/QuestionBank"));
+const BinderView = React.lazy(() => import("./ui/BinderView"));
+const ChallengeModeView = React.lazy(() => import("./ui/ChallengeModeView"));
+const NetworksView = React.lazy(() => import("./ui/NetworksView"));
+const NetworkPlayView = React.lazy(() => import("./ui/NetworkPlayView"));
+const RepositoryView = React.lazy(() => import("./ui/RepositoryView"));
+const PlayHub = React.lazy(() => import("./ui/PlayHub"));
+
+import StudyInput from "./ui/inputs/StudyInput";
+import ListInput from "./ui/inputs/ListInput";
+import ClozeInput from "./ui/inputs/ClozeInput";
+
+
+
 
 
 
@@ -144,20 +259,10 @@ import baseDeckText from "./config/baseDeck.txt?raw";
 
 
 const choiceOptionsGridStyle = {
-
-
   display: "grid",
-
-
   gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-
-
-  gap: "0.85rem",
-
-
-  marginTop: "0.75rem",
-
-
+  gap: "1rem",
+  marginTop: "1rem",
 };
 
 
@@ -167,25 +272,37 @@ const choiceOptionsGridStyle = {
 const choiceOptionStyle = {
 
 
-  borderRadius: "16px",
+  borderRadius: "18px",
 
 
-  padding: "0.9rem 1rem",
+  padding: "1rem 1.1rem",
 
 
   border: `1px solid ${colors.border}`,
 
 
-  background: "#fff",
+  background:
 
 
-  boxShadow: "0 10px 18px rgba(15, 23, 42, 0.06)",
+    "linear-gradient(145deg, rgba(255,255,255,0.94), rgba(237,242,255,0.92))",
+
+
+  boxShadow: "0 14px 26px rgba(15, 23, 42, 0.08)",
 
 
   cursor: "pointer",
 
 
-  transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease",
+  transition:
+
+
+    "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.2s ease",
+
+
+  position: "relative",
+
+
+  overflow: "hidden",
 
 
 };
@@ -225,18 +342,6 @@ const REACTION_GIFS = {
   partial: "glep-coffee.gif",
 };
 
-const MOJIBAKE_REPLACEMENTS = [];
-
-const fixMojibakeString = (value) => {
-  if (typeof value !== "string" || value.length === 0) return value;
-  let result = value;
-  for (const [bad, good] of Object.entries(MOJIBAKE_REPLACEMENTS)) {
-    if (result.includes(bad)) {
-      result = result.split(bad).join(good);
-    }
-  }
-  return result;
-};
 
 
 
@@ -297,1541 +402,50 @@ const assetBase =
 
   (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL) || "/";
 
-
-
-
-
-const animalGallery = [
-
-
-  {
-
-
-    id: "arc-de-triomphe",
-
-
-    name: "Arco del Triunfo",
-
-
-    image: `${assetBase}icons/arc-de-triomphe-svgrepo-com.svg`,
-
-
-  },
-
-
-  { id: "beer", name: "Cerveza", image: `${assetBase}icons/beer-svgrepo-com.svg` },
-
-
-  { id: "big-ben", name: "Big Ben", image: `${assetBase}icons/big-ben-svgrepo-com.svg` },
-
-
-  {
-
-
-    id: "burj-al-arab",
-
-
-    name: "Burj Al Arab",
-
-
-    image: `${assetBase}icons/burj-al-arab-svgrepo-com.svg`,
-
-
-  },
-
-
-  { id: "cake", name: "Pastel", image: `${assetBase}icons/cake-svgrepo-com.svg` },
-
-
-  { id: "cheese", name: "Queso", image: `${assetBase}icons/cheese-svgrepo-com.svg` },
-
-
-  {
-
-
-    id: "christ-redeemer",
-
-
-    name: "Cristo Redentor",
-
-
-    image: `${assetBase}icons/christ-the-redeemer-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "colosseum",
-
-
-    name: "Coliseo",
-
-
-    image: `${assetBase}icons/colosseum-svgrepo-com.svg`,
-
-
-  },
-
-
-  { id: "donut", name: "Dónut", image: `${assetBase}icons/donut-svgrepo-com.svg` },
-
-
-  {
-
-
-    id: "easter-island",
-
-
-    name: "Isla de Pascua",
-
-
-    image: `${assetBase}icons/easter-island-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "eiffel",
-
-
-    name: "Torre Eiffel",
-
-
-    image: `${assetBase}icons/eiffel-tower-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "great-wall",
-
-
-    name: "Gran Muralla",
-
-
-    image: `${assetBase}icons/great-wall-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "hamburger",
-
-
-    name: "Hamburguesa",
-
-
-    image: `${assetBase}icons/hamburger-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "hand-pulled-noodle",
-
-
-    name: "Noodles",
-
-
-    image: `${assetBase}icons/hand-pulled-noodle-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "japanese-shrine",
-
-
-    name: "Santuario japonés",
-
-
-    image: `${assetBase}icons/japanese-shrine-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "london-bridge",
-
-
-    name: "Puente de Londres",
-
-
-    image: `${assetBase}icons/london-bridge-svgrepo-com.svg`,
-
-
-  },
-
-
-  { id: "mango", name: "Mango", image: `${assetBase}icons/mango-svgrepo-com.svg` },
-
-
-  {
-
-
-    id: "mount-fuji",
-
-
-    name: "Monte Fuji",
-
-
-    image: `${assetBase}icons/mount-fuji-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "parthenon",
-
-
-    name: "Partenón",
-
-
-    image: `${assetBase}icons/parthenon-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "pizza",
-
-
-    name: "Pizza",
-
-
-    image: `${assetBase}icons/pizza-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "sushi",
-
-
-    name: "Sushi",
-
-
-    image: `${assetBase}icons/sushi-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "taj-mahal",
-
-
-    name: "Taj Mahal",
-
-
-    image: `${assetBase}icons/taj-mahal-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "tower-bridge",
-
-
-    name: "Tower Bridge",
-
-
-    image: `${assetBase}icons/tower-bridge-svgrepo-com.svg`,
-
-
-  },
-
-
-  {
-
-
-    id: "windmill",
-
-
-    name: "Molino",
-
-
-    image: `${assetBase}icons/windmill-svgrepo-com.svg`,
-
-
-  },
-
-
-];
-
-
-
-
-
-const getRandomAnimalId = () => {
-
-
-  if (animalGallery.length === 0) {
-
-
-    return "arc-de-triomphe";
-
-
-  }
-
-
-  const index = Math.floor(Math.random() * animalGallery.length);
-
-
-  return animalGallery[index].id;
-
-
-};
-
-
-
-
-
-const getCardAnimalImage = (card) => {
-
-
-  if (!card || !card.animalId) return null;
-
-
-  const found = animalGallery.find((entry) => entry.id === card.animalId);
-
-
-  return found ?found.image : null;
-
-
-};
-
-
-
-
-
-
-
-
-/* ========= Utilidades de texto y comparación ========= */
-
-
-
-
-
-function removeDiacritics(str) {
-
-
-  try {
-
-
-    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-
-  } catch {
-
-
-    return str;
-
-
-  }
-
-
+// Paleta para submazos (se usa al crear nuevos subdecks desde el Binder).
+const SUBDECK_COLORS = ["#F59E0B", "#60A5FA", "#34D399", "#F472B6", "#A78BFA", "#F97316"];
+
+// FASE 1: helpers de tipo de carta y modo efectivo
+function isListCard(card) {
+  return !!(card && Array.isArray(card.listItems) && card.listItems.length > 0);
 }
 
-
-
-
-
-function normalizeWord(str) {
-
-
-  return removeDiacritics(str.toLowerCase()).replace(/[^a-z0-9]/g, "");
-
-
-}
-
-
-
-
-
-function normalizeForCompare(str) {
-
-
-  return removeDiacritics(str)
-
-
-    .toLowerCase()
-
-
-    .replace(/\s+/g, "")
-
-
-    .trim();
-
-
-}
-
-
-
-
-
-function normalizeListItem(str) {
-
-
-  return removeDiacritics(str)
-
-
-    .toLowerCase()
-
-
-    .replace(/\s+/g, " ")
-
-
-    .trim();
-
-
-}
-
-
-
-
-
-/**
-
-
- * Resalta en la respuesta oficial las palabras que el usuario también escribió.
-
-
- */
-
-
-function highlightMatches(back, userAnswer) {
-
-
-  if (!userAnswer) {
-
-
-    return back;
-
-
-  }
-
-
-
-
-
-  const userWords = new Set(
-
-
-    userAnswer
-
-
-      .split(/\s+/)
-
-
-      .map(normalizeWord)
-
-
-      .filter(Boolean)
-
-
-  );
-
-
-
-
-
-  return back.split(/\s+/).map((word, index) => {
-
-
-    const normalized = normalizeWord(word);
-
-
-    const isMatch = normalized && userWords.has(normalized);
-
-
-
-
-
-    return (
-
-
-      <span key={index}>
-
-
-        {index > 0 ?" " : ""}
-
-
-        {isMatch ?<mark>{word}</mark> : word}
-
-
-      </span>
-
-
-    );
-
-
-  });
-
-
-}
-
-
-
-
-
-function tokenizeForSimilarity(text) {
-
-
-  if (!text) return [];
-
-
-  return text
-
-
-    .toLowerCase()
-
-
-    .split(/\s+/)
-
-
-    .map((word) => normalizeWord(word))
-
-
-    .filter(Boolean);
-
-
-}
-
-
-
-
-
-function computeAnswerSimilarity(correctText, userText) {
-
-
-  const refWords = tokenizeForSimilarity(correctText);
-
-
-  const userWords = tokenizeForSimilarity(userText);
-
-
-
-
-
-  if (refWords.length === 0 || userWords.length === 0) {
-
-
-    return {
-
-
-      score: 0,
-
-
-      presenceRatio: 0,
-
-
-      orderRatio: 0,
-
-
-      matchedCount: 0,
-
-
-      totalRefWords: refWords.length,
-
-
-    };
-
-
-  }
-
-
-
-
-
-  const userPositionsMap = {};
-
-
-  userWords.forEach((word, index) => {
-
-
-    if (!userPositionsMap[word]) {
-
-
-      userPositionsMap[word] = [];
-
-
+function getEffectiveModeForCard(requestedMode, card, options = {}) {
+  const baseMode =
+    requestedMode === "random"
+      ? options.randomResolvedMode || "mental"
+      : requestedMode;
+
+  const list = isListCard(card);
+
+  if (list) {
+    if (baseMode === "written") return "list-written";
+    if (baseMode === "cloze") return "list-slots";
+    if (baseMode === "choice") return "list-mixed";
+    if (!["list-written", "list-slots", "list-mixed"].includes(baseMode)) {
+      return "list-written";
     }
-
-
-    userPositionsMap[word].push(index);
-
-
-  });
-
-
-
-
-
-  let matchedCount = 0;
-
-
-  let orderAccumulator = 0;
-
-
-
-
-
-  refWords.forEach((word, refIndex) => {
-
-
-    const positions = userPositionsMap[word];
-
-
-    if (!positions || positions.length === 0) {
-
-
-      return;
-
-
-    }
-
-
-    let bestIdx = 0;
-
-
-    let bestPos = positions[0];
-
-
-    let bestDistance = Math.abs(refIndex - bestPos);
-
-
-    for (let posIdx = 1; posIdx < positions.length; posIdx++) {
-
-
-      const candidate = positions[posIdx];
-
-
-      const dist = Math.abs(refIndex - candidate);
-
-
-      if (dist < bestDistance) {
-
-
-        bestDistance = dist;
-
-
-        bestIdx = posIdx;
-
-
-        bestPos = candidate;
-
-
-      }
-
-
-    }
-
-
-    positions.splice(bestIdx, 1);
-
-
-    matchedCount += 1;
-
-
-    const localScore = Math.max(0, 1 - bestDistance / refWords.length);
-
-
-    orderAccumulator += localScore;
-
-
-  });
-
-
-
-
-
-  const presenceRatio = matchedCount / refWords.length;
-
-
-  const orderRatio = matchedCount > 0 ?orderAccumulator / matchedCount : 0;
-
-
-  const finalScore = 0.7 * presenceRatio + 0.3 * orderRatio;
-
-
-
-
-
-  return {
-
-
-    score: Math.round(finalScore * 100),
-
-
-    presenceRatio,
-
-
-    orderRatio,
-
-
-    matchedCount,
-
-
-    totalRefWords: refWords.length,
-
-
-  };
-
-
-}
-
-
-
-
-
-function computeKeywordScore(userText, keywords) {
-
-  if (!Array.isArray(keywords) || keywords.length === 0) return null;
-
-  if (!userText) return 0;
-
-  const userTokens = tokenizeForSimilarity(userText);
-
-  if (userTokens.length === 0) return 0;
-
-  let matchedCount = 0;
-
-  for (const keyword of keywords) {
-
-    const normKw = normalizeWord(keyword);
-
-    if (!normKw) continue;
-
-    const hasMatch = userTokens.some(
-
-      (token) =>
-
-        token === normKw ||
-
-        token.startsWith(normKw) ||
-
-        normKw.startsWith(token)
-
-    );
-
-    if (hasMatch) {
-
-      matchedCount += 1;
-
-    }
-
-  }
-
-  if (matchedCount === 0) return 0;
-
-  return matchedCount / keywords.length;
-
-}
-
-function mapScoreToRecommendation(score) {
-
-
-  if (score >= 80) {
-
-
-    return {
-
-
-      label: "Coincidencia alta (recomendado: La clavé)",
-
-
-      quality: 5,
-
-
-    };
-
-
-  }
-
-
-  if (score >= 40) {
-
-
-    return {
-
-
-      label: "Coincidencia media (recomendado: A medias)",
-
-
-      quality: 3,
-
-
-    };
-
-
-  }
-
-
-  return {
-
-
-    label: "Coincidencia baja (recomendado: Nada que ver)",
-
-
-    quality: 1,
-
-
-  };
-
-
-}
-
-
-
-
-
-/**
-
-
- * Parsea un texto cloze con {espacios} y devuelve segmentos + soluciones.
-
-
- */
-
-
-function parseCloze(text) {
-
-
-  const segments = [];
-
-
-  const gaps = [];
-
-
-  const regex = /{([^}]+)}/g;
-
-
-  let lastIndex = 0;
-
-
-  let match;
-
-
-  while ((match = regex.exec(text)) !== null) {
-
-
-    segments.push(text.slice(lastIndex, match.index));
-
-
-    gaps.push(match[1]);
-
-
-    lastIndex = match.index + match[0].length;
-
-
-  }
-
-
-  segments.push(text.slice(lastIndex));
-
-
-  return { segments, gaps };
-
-
-}
-
-
-
-
-
-function escapeRegExp(string) {
-
-
-  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-
-}
-
-
-
-
-
-const AUTO_CLOZE_MAX_GAPS = 3;
-
-
-
-
-
-function generateAutoClozeTemplate(text, maxGaps = AUTO_CLOZE_MAX_GAPS) {
-
-
-  if (!text) return "";
-
-
-  const matches =
-    (text.match(/\p{L}[\p{L}\p{N}]*/gu) || []).map((word) => ({
-      original: word,
-      normalized: normalizeWord(word),
-    }));
-
-
-  if (matches.length === 0) return "";
-
-
-  const prioritized = matches.filter(
-
-
-    (item) => (item.normalized || "").length >= 5
-
-
-  );
-
-
-  const sourceList = prioritized.length > 0 ?prioritized : matches;
-
-
-  const unique = [];
-
-
-  const seen = new Set();
-
-
-  for (const item of sourceList) {
-
-
-    if (!item.normalized) continue;
-
-
-    if (seen.has(item.normalized)) continue;
-
-
-    seen.add(item.normalized);
-
-
-    unique.push(item);
-
-
-  }
-
-
-  if (unique.length === 0) return "";
-
-
-  unique.sort((a, b) => b.normalized.length - a.normalized.length);
-
-
-  const targets = unique.slice(0, Math.min(maxGaps, unique.length));
-
-
-  let result = text;
-
-
-  targets.forEach(({ original }) => {
-
-
-    const regex = new RegExp(`\\b${escapeRegExp(original)}\\b`, "u");
-
-
-    result = result.replace(regex, (match) => `{${match}}`);
-
-
-  });
-
-
-  return result.includes("{") ?result : "";
-
-
-}
-
-
-
-
-
-function compareListAnswers(expectedItems, userItems) {
-
-
-  const expectedEntries = expectedItems
-
-
-    .map((item) => {
-
-
-      const norm = normalizeListItem(item);
-
-
-      return norm ?{ norm, original: item } : null;
-
-
-    })
-
-
-    .filter(Boolean);
-
-
-
-
-
-  const userEntries = userItems
-
-
-    .map((item) => {
-
-
-      const norm = normalizeListItem(item);
-
-
-      return norm ?{ norm, original: item } : null;
-
-
-    })
-
-
-    .filter(Boolean);
-
-
-
-
-
-  const expectedSet = new Set(expectedEntries.map((entry) => entry.norm));
-
-
-  const userSet = new Set(userEntries.map((entry) => entry.norm));
-
-
-
-
-
-  const expectedMap = new Map(
-
-
-    expectedEntries.map((entry) => [entry.norm, entry.original])
-
-
-  );
-
-
-  const userMap = new Map(
-
-
-    userEntries.map((entry) => [entry.norm, entry.original])
-
-
-  );
-
-
-
-
-
-  const correct = [];
-
-
-  const missing = [];
-
-
-  const extra = [];
-
-
-
-
-
-  expectedSet.forEach((item) => {
-
-
-    if (userSet.has(item)) {
-
-
-      correct.push(expectedMap.get(item) ?? item);
-
-
-    } else {
-
-
-      missing.push(expectedMap.get(item) ?? item);
-
-
-    }
-
-
-  });
-
-
-
-
-
-  userSet.forEach((item) => {
-
-
-    if (!expectedSet.has(item)) {
-
-
-      extra.push(userMap.get(item) ?? item);
-
-
-    }
-
-
-  });
-
-
-
-
-
-  const correctCount = correct.length;
-
-
-  const totalExpected = expectedEntries.length;
-
-
-  const scorePercent =
-
-
-    totalExpected > 0 ?Math.round((correctCount / totalExpected) * 100) : 0;
-
-
-
-
-
-  return {
-
-
-    correct,
-
-
-    missing,
-
-
-    extra,
-
-
-    correctCount,
-
-
-    totalExpected,
-
-
-    scorePercent,
-
-
-  };
-
-
-}
-
-
-
-
-
-function buildMixedOptionsForCard(
-  currentCard,
-  allDecks,
-  shuffledCorrectItems = null
-) {
-
-
-  if (!currentCard) {
-
-
-    return [];
-
-
-  }
-
-
-  const correctItemsSource =
-    Array.isArray(shuffledCorrectItems) && shuffledCorrectItems.length > 0
-      ?shuffledCorrectItems
-      : currentCard.listItems;
-
-
-  if (!Array.isArray(correctItemsSource) || correctItemsSource.length === 0) {
-
-
-    return [];
-
-
-  }
-
-
-  const correctItems = correctItemsSource;
-
-
-  const correctNorm = new Set(
-
-
-    correctItems.map((item) => normalizeListItem(item))
-
-
-  );
-
-
-
-
-  const distractorPool = [];
-
-
-  for (const deck of allDecks) {
-
-
-    if (deck.kind !== "list") continue;
-
-
-    for (const card of deck.cards) {
-
-
-      if (!Array.isArray(card.listItems)) continue;
-
-
-      for (const item of card.listItems) {
-
-
-        const norm = normalizeListItem(item);
-
-
-        if (!norm || correctNorm.has(norm)) continue;
-
-
-        distractorPool.push(item);
-
-
-      }
-
-
-    }
-
-
-  }
-
-
-
-
-  const uniqueDistractors = [];
-
-
-  const seen = new Set();
-
-
-  for (const item of distractorPool) {
-
-
-    const norm = normalizeListItem(item);
-
-
-    if (seen.has(norm)) continue;
-
-
-    seen.add(norm);
-
-
-    uniqueDistractors.push(item);
-
-
-  }
-
-
-
-
-  const shuffledDistractors = shuffle(uniqueDistractors);
-
-
-
-
-  const maxDistractors = Math.min(10, shuffledDistractors.length);
-
-
-  const chosenDistractors = shuffledDistractors.slice(0, maxDistractors);
-
-
-
-
-  const options = [...correctItems, ...chosenDistractors];
-
-
-
-
-  const shuffledOptions = shuffle(options);
-
-
-
-
-  return shuffledOptions;
-
-
-}
-
-
-function getClozeTemplateForCard(card) {
-
-
-  if (!card) return "";
-
-
-  const manual = card.clozeBack && card.clozeBack.trim();
-
-
-  if (manual) return manual;
-
-
-  return generateAutoClozeTemplate(card.back);
-
-
-}
-
-
-
-
-
-function getCardBackText(card) {
-
-
-  if (!card) return "";
-
-
-  if (typeof card.back === "string" && card.back.trim()) {
-
-
-    return card.back;
-
-
-  }
-
-
-  if (Array.isArray(card.listItems) && card.listItems.length > 0) {
-
-
-    return card.listItems.join(" / ");
-
-
-  }
-
-
-  return "";
-
-
-}
-
-
-
-
-
-
-/**
-
-
- * Construye pista de iniciales + longitud tipo "C_______ b________ ..."
-
-
- */
-
-
-function buildInitialsHint(text) {
-
-
-  return text
-
-
-    .split(/\s+/)
-
-
-    .map((word) => {
-
-
-      const letters = word.replace(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]/g, "");
-
-
-      if (!letters) {
-
-
-        return word;
-
-
-      }
-
-
-      const first = letters[0];
-
-
-      const rest = letters.length > 1 ?"_".repeat(letters.length - 1) : "";
-
-
-      const punctMatch = word.match(/[^A-Za-zÁï¿½?Íï¿½?ï¿½?áéíóúï¿½?ñ0-9]+$/);
-
-
-      const punct = punctMatch ?punctMatch[0] : "";
-
-
-      return first + rest + punct;
-
-
-    })
-
-
-    .join(" ");
-
-
-}
-
-
-
-
-
-/**
-
-
- * Actualiza los parámetros de repetición espaciada según una calidad (SM-2 simplificado).
-
-
- */
-
-
-function updateCardWithQuality(card, quality) {
-
-
-  // Copia para no mutar el original
-
-
-  let easeFactor = card.easeFactor ?? 2.5;
-  let intervalDays = card.intervalDays ?? 0;
-  let repetitions = card.repetitions ?? 0;
-
-
-
-
-
-  if (quality <= 2) {
-
-
-    // Fallo / casi nada
-
-
-    repetitions = 0;
-
-
-    intervalDays = 1;
-
-
   } else {
-
-
-    // Respuesta aceptable o buena
-
-
-    repetitions += 1;
-
-
-    // Fórmula clásica de SM-2
-
-
-    const q = quality;
-
-
-    easeFactor =
-
-
-      easeFactor + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
-
-
-    if (easeFactor < 1.3) easeFactor = 1.3;
-
-
-
-
-
-    if (repetitions === 1) {
-
-
-      intervalDays = 1;
-
-
-    } else if (repetitions === 2) {
-
-
-      intervalDays = 6;
-
-
-    } else {
-
-
-      intervalDays = Math.round(intervalDays * easeFactor);
-
-
-    }
-
-
+    if (baseMode === "list-written") return "written";
+    if (baseMode === "list-slots") return "cloze";
+    if (baseMode === "list-mixed") return "choice";
   }
 
-
-
-
-
-  const now = new Date();
-
-
-  const nextReviewDate = new Date(
-
-
-    now.getTime() + intervalDays * 24 * 60 * 60 * 1000
-
-
-  );
-
-
-
-
-
-  return {
-
-
-    ...card,
-
-
-    easeFactor,
-
-
-    intervalDays,
-
-
-    repetitions,
-
-
-    nextReview: nextReviewDate.toISOString(),
-
-
-  };
-
-
+  return baseMode;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1883,379 +497,6 @@ function extractKeywordsFromDefinition(rawDefinition) {
 
 
 
-function parseBulkQuestions(text) {
-
-
-  const lines = text.split("\n");
-
-
-  const newCards = [];
-
-
-  let ignoredCount = 0;
-
-
-
-
-
-  for (const rawLine of lines) {
-
-
-    const line = rawLine.trim();
-
-
-    if (!line) continue;
-
-
-
-
-
-    const slashIndex = line.indexOf("/");
-
-
-    if (slashIndex === -1) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const left = line.slice(0, slashIndex).trim();
-
-
-    const right = line.slice(slashIndex + 1).trim();
-
-
-
-
-
-    if (!left || !right) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-
-
-    const answer = right;
-
-
-
-
-
-    if (!question || !answer) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    let cleanDefinition = answer;
-
-
-    let keywords = [];
-
-
-
-    if (answer.includes("[") && answer.includes("]")) {
-
-
-      const extracted = extractKeywordsFromDefinition(answer);
-
-
-      cleanDefinition = extracted.cleanDefinition;
-
-
-      keywords = extracted.keywords;
-
-
-    }
-
-
-
-
-    newCards.push({
-
-
-      id: `bulk-${Date.now()}-${newCards.length}`,
-
-
-      front: question,
-
-
-      back: cleanDefinition,
-
-
-      clozeBack: null,
-
-
-      tags: [],
-
-
-      keywords,
-
-
-      nextReview: new Date().toISOString(),
-
-
-      easeFactor: 2.5,
-
-
-      intervalDays: 0,
-
-
-      repetitions: 0,
-
-
-      totalAttempts: 0,
-
-
-      totalScoreAccum: 0,
-
-
-      bestScore: 0,
-
-
-      perfectDays: [],
-
-
-      animalId: getRandomAnimalId(),
-
-
-      colorProgress: 0,
-
-
-      colorProgressToday: 0,
-
-
-      colorProgressDate: null,
-
-
-    });
-
-
-  }
-
-
-
-
-
-  return { newCards, ignoredCount };
-
-
-}
-
-
-
-
-
-function parseBulkListQuestions(text) {
-
-
-  const lines = text.split("\n");
-
-
-  const newCards = [];
-
-
-  let ignoredCount = 0;
-
-
-
-
-
-  for (const rawLine of lines) {
-
-
-    const line = rawLine.trim();
-
-
-    if (!line) continue;
-
-
-
-
-
-    const colonIndex = line.indexOf(":");
-
-
-    if (colonIndex === -1) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const left = line.slice(0, colonIndex).trim();
-
-
-    const right = line.slice(colonIndex + 1).trim();
-
-
-
-
-
-    if (!left || !right) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-
-
-    const rawItems = right
-
-
-      .split("/")
-
-
-      .map((s) => s.trim())
-
-
-      .filter(Boolean);
-
-
-
-
-
-    if (!concept || rawItems.length === 0) {
-
-
-      ignoredCount++;
-
-
-      continue;
-
-
-    }
-
-
-
-
-
-    const listText = rawItems.join(" / ");
-
-
-
-
-
-    newCards.push({
-
-
-      id: `list-${Date.now()}-${newCards.length}`,
-
-
-      front: concept,
-
-
-      back: listText,
-
-
-      listItems: rawItems,
-
-
-      clozeBack: null,
-
-
-      tags: [],
-
-
-      keywords: [],
-
-
-      nextReview: new Date().toISOString(),
-
-
-      easeFactor: 2.5,
-
-
-      intervalDays: 0,
-
-
-      repetitions: 0,
-
-
-      totalAttempts: 0,
-
-
-      totalScoreAccum: 0,
-
-
-      bestScore: 0,
-
-
-      perfectDays: [],
-
-
-      animalId: getRandomAnimalId(),
-
-
-      colorProgress: 0,
-
-
-      colorProgressToday: 0,
-
-
-      colorProgressDate: null,
-
-
-    });
-
-
-  }
-
-
-
-
-
-  return { newCards, ignoredCount };
-
-
-}
 
 
 
@@ -2292,6 +533,9 @@ const initialCards = [
 
 
       "la una a conceder el goce de una cosa, obra o servicio, y la otra a pagar por este goce, obra o servicio un precio determinado.",
+
+
+    note: "",
 
 
     clozeBack:
@@ -2340,6 +584,9 @@ const initialCards = [
 
 
     colorProgressDate: null,
+
+
+    wordStats: {},
 
 
   },
@@ -2411,6 +658,9 @@ const initialCards = [
     colorProgressDate: null,
 
 
+    wordStats: {},
+
+
   },
 
 
@@ -2427,6 +677,9 @@ const initialCards = [
 
 
       "En las obligaciones recíprocas cada parte es a la vez acreedora y deudora, y el cumplimiento de una está condicionado al cumplimiento de la otra.",
+
+
+    note: "",
 
 
     clozeBack: null,
@@ -2471,6 +724,9 @@ const initialCards = [
     colorProgressDate: null,
 
 
+    wordStats: {},
+
+
   },
 
 
@@ -2481,74 +737,28 @@ const initialCards = [
 
 
 function SuccessGRP({ mode }) {
-
-
   return (
-
-
     <motion.div
-
-
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
-
-
       animate={{ opacity: 1, y: 0, scale: 1 }}
-
-
       exit={{ opacity: 0, y: -10, scale: 0.95 }}
-
-
       transition={{ duration: 0.25, ease: "easeOut" }}
-
-
       style={{
-
-
         position: "absolute",
-
-
         top: "-10px",
-
-
         right: "16px",
-
-
         background: "linear-gradient(135deg, #22c55e, #4ade80)",
-
-
         color: "#022c22",
-
-
         padding: "0.4rem 0.75rem",
-
-
         borderRadius: "999px",
-
-
         boxShadow: "0 12px 25px rgba(22,163,74,0.45)",
-
-
         display: "flex",
-
-
         alignItems: "center",
-
-
         gap: "0.4rem",
-
-
         fontSize: "0.8rem",
-
-
         fontWeight: 700,
-
-
         zIndex: 10,
-
-
       }}
-
-
     >
 
 
@@ -2579,7 +789,7 @@ function SuccessGRP({ mode }) {
       <Sparkles size={14} />
 
 
-    </motion.div>
+    </motion.div >
 
 
   );
@@ -2591,2611 +801,1649 @@ function SuccessGRP({ mode }) {
 
 
 
-function createInitialDecks() {
 
-  const safeText =
 
-    typeof baseDeckText === "string" && baseDeckText.trim().length > 0
 
-      ? baseDeckText
 
-      : "";
+function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
+  if (!card) return null;
 
-  const { newCards } = parseBulkQuestions(safeText);
+  const isDataCard = card.type === "cartadato";
 
-  const cards =
+  const [isEditing, setIsEditing] = useState(false);
+  const [editFront, setEditFront] = useState(card.front || "");
+  const [editBack, setEditBack] = useState(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
+  const [editNote, setEditNote] = useState(card.note || "");
+  const [editCover, setEditCover] = useState(card.coverImage || "");
+  const [editType, setEditType] = useState(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
+  const [editError, setEditError] = useState("");
+  const [editMessage, setEditMessage] = useState("");
+  const [modalAudioUrl, setModalAudioUrl] = useState(null);
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [editPendingAudioFile, setEditPendingAudioFile] = useState(null);
+  const [editPendingImages, setEditPendingImages] = useState([]);
+  const [editPendingSupportImages, setEditPendingSupportImages] = useState([]); // Data URIs
+  const [editImagePreviews, setEditImagePreviews] = useState([]);
+  const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
+  const MAX_COVER_DIMENSION = 1200;
+  const typeSelectId = `binder-edit-type-${card.id}`;
+  const editQuestionId = `binder-edit-front-${card.id}`;
+  const editAnswerId = `binder-edit-back-${card.id}`;
+  const editNoteId = `binder-edit-note-${card.id}`;
 
-    Array.isArray(newCards) && newCards.length > 0
+  useEffect(() => {
+    setIsEditing(false);
+    setEditFront(card.front || "");
+    setEditBack(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
+    setEditNote(card.note || "");
+    setEditCover(card.coverImage || "");
+    setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
+    setEditError("");
+    setEditMessage("");
+    if (modalAudioUrl) {
+      URL.revokeObjectURL(modalAudioUrl);
+    }
+    setModalAudioUrl(null);
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
+  }, [card]);
 
-      ? newCards
+  useEffect(() => {
+    let mounted = true;
+    if (modalAudioUrl) {
+      URL.revokeObjectURL(modalAudioUrl);
+    }
+    setModalAudioUrl(null);
+    if (!isDataCard || !card.id || !window.cartadatoAudio?.getAudioBufferForCard) {
+      return () => {
+        mounted = false;
+      };
+    }
+    setIsLoadingAudio(true);
+    window.cartadatoAudio
+      .getAudioBufferForCard(card.id)
+      .then((result) => {
+        if (!mounted) return;
+        if (result?.ok && result.hasAudio && result.base64) {
+          const binary = atob(result.base64);
+          const len = binary.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: "audio/webm" });
+          const url = URL.createObjectURL(blob);
+          setModalAudioUrl(url);
+        }
+      })
+      .catch((err) => {
+        console.error("Error obteniendo audio de CartaDato (CardBinder):", err);
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingAudio(false);
+      });
+    return () => {
+      mounted = false;
+      if (modalAudioUrl) {
+        URL.revokeObjectURL(modalAudioUrl);
+      }
+    };
+  }, [card.id, card.type]);
 
-      : Array.isArray(initialCards)
+  const resolvedCover = useCardImage(card);
 
-      ? initialCards
+  const bestWords = wordSummary?.best || [];
+  const worstWords = wordSummary?.worst || [];
 
-      : [];
+  const highlightKeywords = (text, keywords) => {
+    if (!text || !Array.isArray(keywords) || keywords.length === 0) return text || "";
+    const safeKeywords = keywords
+      .map((kw) => kw && kw.trim())
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    if (safeKeywords.length === 0) return text;
+    const pattern = safeKeywords.map((kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const regex = new RegExp(`(${pattern})`, "gi");
+    return text.split(regex).map((part, idx) =>
+      regex.test(part) ? (
+        <span key={`${part}-${idx}`} style={{ backgroundColor: "rgba(34,197,94,0.25)", padding: "0 3px", borderRadius: "4px" }}>
+          {part}
+        </span>
+      ) : (
+        <span key={`${part}-${idx}`}>{part}</span>
+      )
+    );
+  };
 
-  return [
+  const formatWords = (entries) =>
+    entries.length === 0
+      ? "Sin datos"
+      : entries
+        .map((entry) => `${entry.label} (${Math.round(entry.accuracy * 100)}%)`)
+        .join(" · ");
 
-    {
+  const handleTypeChange = (nextType) => {
+    if (nextType === editType) return;
+    const normalizedNext = nextType === "list" ? "list" : nextType === "data" ? "data" : "written";
+    if (normalizedNext === "list") {
+      const items = (editBack || "")
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      setEditBack(items.join(" / "));
+    } else {
+      const items = (editBack || "")
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const merged = items.length > 0 ? items.join(" / ") : (editBack || "");
+      setEditBack(merged);
+    }
+    setEditType(normalizedNext);
+    setEditError("");
+  };
 
-      id: "civil-arrendamiento",
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setEditFront(card.front || "");
+    setEditBack(card.type === "cartadato" ? card.dataContent || "" : card.back || getCardBackText(card) || "");
+    setEditNote(card.note || "");
+    setEditCover(card.coverImage || "");
+    setEditType(card.type === "cartadato" ? "data" : isListCard(card) ? "list" : "written");
+    setEditError("");
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
+    setEditPendingSupportImages([]);
+  };
 
-      name: "Mazo Civil Base",
+  const handleSelectEditAudioFile = (event) => {
+    const file = event?.target?.files?.[0];
+    setEditPendingAudioFile(file || null);
+  };
 
-      kind: "normal",
+  const handleSelectEditImages = async (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditPendingImages(files); // Keep for legacy
+    const previews = files.map((file) => URL.createObjectURL(file));
+    setEditImagePreviews(previews);
 
-      cards,
+    // Optimize for Data URI storage
+    try {
+      // Re-use optimizeImage from scope or duplicate if not accessible.
+      // Since BinderCardModal is inside App, it can access 'optimizeImage' IF 'optimizeImage' is defined in App scope.
+      // BUT 'optimizeImage' is defined inside App function body, and BinderCardModal is also inside App function body?
+      // No, BinderCardModal is defined outside or inside?
+      // BinderCardModal is defined at line 806. App is defined at 1632.
+      // So BinderCardModal CANNOT see optimizeImage defined in App.
+      // I must duplicate optimizeImage logic or move it outside.
+      // For safety, I will inline the processing here or move optimizeImage to outer scope.
+      // Moving to outer scope is better, but requires another chunk.
+      // I'll inline a simplified version or rely on the fact I should move optimizeImage to global.
+      // I will MOVE optimizeImage to global scope in a later step. For now, inline it here to be safe.
 
-    },
+      const process = (file) => {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const cvs = document.createElement('canvas');
+              const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+              cvs.width = img.width * scale;
+              cvs.height = img.height * scale;
+              const ctx = cvs.getContext('2d');
+              ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+              // Simple optimization
+              resolve(cvs.toDataURL('image/jpeg', 0.8));
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      };
 
-  ];
+      const optimized = await Promise.all(files.map(f => process(f)));
+      setEditPendingSupportImages(optimized);
 
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleSaveClick = async () => {
+    const frontText = (editFront || "").trim();
+    const backText = (editBack || "").trim();
+    const isListType = editType === "list";
+    const isDataType = editType === "data";
+
+    if (!frontText || !backText) {
+      setEditError("La pregunta y la respuesta no pueden estar vacias.");
+      return;
+    }
+
+    if (isListType) {
+      const items = backText
+        .split("/")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (items.length === 0) {
+        setEditError("Ingresa al menos un elemento separado por / para una carta de lista.");
+        return;
+      }
+    }
+
+    setEditError("");
+
+    const updatedCard = {
+      ...card,
+      front: frontText,
+      back: backText,
+      // If passing to data type, we might want to sync back/dataContent or keep them separate?
+      // Assuming 'back' is the primary field for text content in most modes including 'data' in this refactor.
+      // If legacy 'dataContent' is used, we can update it too.
+      dataContent: isDataType ? backText : (card.dataContent || ""),
+      note: (editNote || "").trim(),
+      coverImage: editCover || "",
+      type: editType,
+    };
+
+    onSave?.(updatedCard);
+    setIsEditing(false);
+    setEditMessage("Carta actualizada en el mazo.");
+
+    if (isDataType && card.id) {
+      if (editPendingAudioFile && window.cartadatoAudio?.saveAudioForCard) {
+        try {
+          const buf = await editPendingAudioFile.arrayBuffer();
+          await window.cartadatoAudio.saveAudioForCard(card.id, buf);
+        } catch (err) {
+          console.error("Error guardando audio subido (edicion CartaDato):", err);
+        }
+      }
+
+      if (editPendingSupportImages.length > 0) {
+        updatedCard.supportImages = editPendingSupportImages;
+      } else if (card.supportImages) {
+        // Preserve existing if not changed?
+        // Logic: if editPendingImages is empty, assume no change?
+        // But if user wants to DELETE?
+        // Current UI only allows "Add new". It doesn't show existing ones to delete individually easily.
+        // If user uploads new files, we replace.
+        // If editPendingSupportImages is empty, keep old ones?
+        // Wait, editImagePreviews is set to empty on init.
+        // If user doesn't touch images, we should keep card.supportImages.
+        updatedCard.supportImages = card.supportImages || [];
+      }
+
+      if (editPendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
+        for (const file of editPendingImages) {
+          try {
+            const buf = await file.arrayBuffer();
+            await window.cartadatoMedia.saveImageForCard(card.id, file.name, buf);
+          } catch (err) {
+            console.error("Error guardando imagen (edicion CartaDato):", err);
+          }
+        }
+      }
+    }
+
+    setEditPendingAudioFile(null);
+    if (editImagePreviews.length > 0) {
+      editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    setEditImagePreviews([]);
+    setEditPendingImages([]);
+  };
+
+  const handleCoverFile = (file) => {
+    setEditError("");
+    if (!file) {
+      setEditCover("");
+      return;
+    }
+    if (!file.type || !file.type.startsWith("image/")) {
+      setEditError("Sube un archivo de imagen (jpg, png, webp).");
+      return;
+    }
+
+    const dataUrlSize = (dataUrl) => {
+      const commaIndex = dataUrl.indexOf(",");
+      const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+      return Math.round((base64.length * 3) / 4);
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) {
+        setEditError("No se pudo leer la imagen.");
+        return;
+      }
+
+      const image = new Image();
+      image.onload = () => {
+        const maxSide = Math.max(image.width, image.height);
+        const scale = maxSide > MAX_COVER_DIMENSION ? MAX_COVER_DIMENSION / maxSide : 1;
+        const targetWidth = Math.max(1, Math.round(image.width * scale));
+        const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setEditError("No se pudo procesar la imagen.");
+          return;
+        }
+        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+
+        let quality = 0.9;
+        let output = canvas.toDataURL("image/jpeg", quality);
+        while (dataUrlSize(output) > MAX_COVER_BYTES && quality > 0.55) {
+          quality -= 0.1;
+          output = canvas.toDataURL("image/jpeg", quality);
+        }
+
+        if (dataUrlSize(output) > MAX_COVER_BYTES) {
+          setEditError("La carátula es muy pesada incluso tras optimizar (límite 1.5MB).");
+          return;
+        }
+
+        setEditCover(output);
+        setEditMessage("Carátula cargada y optimizada.");
+      };
+      image.onerror = () => setEditError("No se pudo procesar la imagen.");
+      image.src = dataUrl;
+    };
+    reader.onerror = () => setEditError("No se pudo leer el archivo de imagen.");
+    reader.readAsDataURL(file);
+  };
+
+  const overlayStyle = {
+    position: "fixed",
+    inset: 0,
+    backgroundColor: "rgba(6, 12, 34, 0.7)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1100,
+    padding: "1.25rem",
+  };
+
+  const modalStyle = {
+    background:
+      "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+    borderRadius: "22px",
+    width: "100%",
+    maxWidth: "760px",
+    maxHeight: "90vh",
+    overflowY: "auto",
+    padding: "1.5rem 1.75rem",
+    boxShadow: "0 30px 70px rgba(15, 23, 42, 0.25)",
+    border: `1px solid ${colors.border}`,
+  };
+
+  const labelStyle = {
+    fontSize: "0.85rem",
+    color: colors.textLight,
+    marginBottom: "0.35rem",
+    fontWeight: 600,
+    letterSpacing: "0.02em",
+  };
+
+  const textBoxStyle = {
+    backgroundColor: "#f8fafc",
+    border: `1px solid ${colors.border}`,
+    borderRadius: "12px",
+    padding: "0.85rem 0.95rem",
+    color: colors.text,
+    lineHeight: 1.5,
+  };
+
+  const noteBoxStyle = {
+    ...textBoxStyle,
+    backgroundColor: "rgba(15, 23, 42, 0.04)",
+    maxHeight: "180px",
+    overflowY: "auto",
+  };
+
+  const statCardStyle = {
+    backgroundColor: "rgba(59,130,246,0.06)",
+    border: `1px solid ${colors.border}`,
+    borderRadius: "12px",
+    padding: "0.9rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.35rem",
+    minHeight: "100px",
+  };
+
+  const statLabelStyle = {
+    fontSize: "0.85rem",
+    color: colors.textLight,
+    letterSpacing: "0.02em",
+  };
+
+  const statValueStyle = {
+    fontSize: "1.1rem",
+    fontWeight: 700,
+    color: colors.text,
+    lineHeight: 1.2,
+  };
+
+  // Helper to ensure we NEVER render a raw local file path
+  const getSafeCoverSrc = (cover, resolved) => {
+    if (!cover) return null;
+    const isLocal =
+      cover.startsWith("file:") ||
+      cover.startsWith("/") ||
+      cover.match(/^[a-zA-Z]:\\/);
+
+    // If it's local, ONLY return resolved (base64). If resolved is null, return null (don't show broken path).
+    if (isLocal) {
+      return resolved || null;
+    }
+    // If not local (http or data:), return it as is
+    return cover;
+  };
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        style={overlayStyle}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      >
+        <motion.div
+          style={modalStyle}
+          initial={{ scale: 0.94, opacity: 0, y: 16 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          exit={{ scale: 0.94, opacity: 0, y: 16 }}
+          transition={{ type: "spring", stiffness: 280, damping: 24 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: "1rem",
+              marginBottom: "1rem",
+            }}
+          >
+            <div style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
+              <div
+                style={{
+                  width: "120px",
+                  height: "200px",
+                  borderRadius: "12px",
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: "rgba(15, 23, 42, 0.02)",
+                  overflow: "hidden",
+                  boxShadow: "0 10px 24px rgba(15,23,42,0.12)",
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {getSafeCoverSrc(card.coverImage, resolvedCover) ? (
+                  <img
+                    src={getSafeCoverSrc(card.coverImage, resolvedCover)}
+                    alt="Carátula de la carta"
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <span style={{ color: colors.textLight, fontSize: "0.8rem", padding: "0.35rem", textAlign: "center" }}>
+                    Sin carátula
+                  </span>
+                )}
+              </div>
+              <div>
+                <div style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", color: colors.textLight }}>
+                  Card Binder
+                </div>
+                <div style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.text }}>
+                  Detalle de la carta
+                </div>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.65rem 0.95rem" }}
+                onClick={() => {
+                  if (isEditing) {
+                    handleCancelEdit();
+                  } else {
+                    setIsEditing(true);
+                    setEditError("");
+                    setEditMessage("");
+                  }
+                }}
+              >
+                {isEditing ? "Cancelar edición" : "Editar"}
+              </button>
+              <button
+                type="button"
+                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
+                onClick={onClose}
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+
+          {isEditing && (
+            <div
+              style={{
+                marginBottom: "1rem",
+                padding: "0.9rem 1rem",
+                borderRadius: "14px",
+                border: `1px solid ${colors.border}`,
+                backgroundColor: "rgba(59,130,246,0.06)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.7rem",
+              }}
+            >
+              <div style={{ fontSize: "0.95rem", fontWeight: 800, color: colors.text }}>
+                Editar contenido
+              </div>
+              <div style={{ fontSize: "0.85rem", color: colors.textLight, lineHeight: 1.4 }}>
+                Usa corchetes [ ] en la respuesta para marcar palabras clave. Si agregas #nota al final también se guardará como nota (o escribe la nota en el campo dedicado).
+              </div>
+              <div>
+                <label htmlFor={typeSelectId} style={labelStyle}>Tipo de carta</label>
+                <select
+                  id={typeSelectId}
+                  name={typeSelectId}
+                  value={editType}
+                  onChange={(e) => handleTypeChange(e.target.value)}
+                  style={{ ...selectStyle, width: "100%" }}
+                >
+                  <option value="written">Escrita</option>
+                  <option value="list">Lista</option>
+                  <option value="data">CartaDato</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={editQuestionId} style={labelStyle}>Pregunta</label>
+                <input
+                  id={editQuestionId}
+                  name={editQuestionId}
+                  value={editFront}
+                  onChange={(e) => setEditFront(e.target.value)}
+                  style={{ ...textInputStyle, width: "100%" }}
+                  placeholder="Pregunta de la carta"
+                />
+              </div>
+              <div>
+                <label htmlFor={editAnswerId} style={labelStyle}>Respuesta</label>
+                <textarea
+                  id={editAnswerId}
+                  name={editAnswerId}
+                  value={editBack}
+                  onChange={(e) => setEditBack(e.target.value)}
+                  rows={4}
+                  style={{ ...textAreaStyle, width: "100%" }}
+                  placeholder={
+                    editType === "list"
+                      ? "Lista separada por / (ej: Item 1 / Item 2 / Item 3)"
+                      : editType === "data"
+                        ? "Contenido de la CartaDato (se mostrara en el popup)"
+                        : "Respuesta; marca palabras clave con [corchetes]"
+                  }
+                />
+              </div>
+              <div>
+                <label htmlFor={editNoteId} style={labelStyle}>Nota (opcional)</label>
+                <textarea
+                  id={editNoteId}
+                  name={editNoteId}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  rows={2}
+                  style={{ ...textAreaStyle, width: "100%" }}
+                  placeholder="Notas o contexto adicional"
+                />
+              </div>
+              <div>
+                <div style={labelStyle}>Carátula (opcional)</div>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "0.75rem",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "140px",
+                      height: "96px",
+                      borderRadius: "10px",
+                      border: `1px dashed ${colors.border}`,
+                      backgroundColor: "rgba(15,23,42,0.04)",
+                      overflow: "hidden",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      position: "relative",
+                    }}
+                  >
+                    {getSafeCoverSrc(editCover, resolvedCover) ? (
+                      <img
+                        src={getSafeCoverSrc(editCover, resolvedCover)}
+                        alt="Carátula seleccionada"
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
+                        Sin carátula
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleCoverFile(e.target.files?.[0] || null)}
+                    />
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
+                      Se optimiza hasta 1200px y 1.5MB para un render fluido.
+                    </div>
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                        onClick={() => setEditCover("")}
+                      >
+                        Quitar carátula
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {editType === "data" && (
+                <div
+                  style={{
+                    marginTop: "0.75rem",
+                    paddingTop: "0.75rem",
+                    borderTop: `1px solid ${colors.border}`,
+                    display: "grid",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <div style={{ fontSize: "0.9rem", fontWeight: 700, color: colors.text }}>Multimedia</div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight, marginBottom: "0.25rem" }}>
+                      Subir archivo de audio
+                    </div>
+                    <input type="file" accept="audio/*" onChange={handleSelectEditAudioFile} style={{ fontSize: "0.8rem" }} />
+                    {editPendingAudioFile && (
+                      <div style={{ fontSize: "0.75rem", marginTop: "0.25rem", color: colors.textLight }}>
+                        Audio seleccionado: {editPendingAudioFile.name}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight, marginBottom: "0.25rem" }}>
+                      Imágenes de apoyo
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleSelectEditImages}
+                      style={{ fontSize: "0.8rem" }}
+                    />
+                    {editImagePreviews.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: "0.45rem",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        {editImagePreviews.map((src, idx) => (
+                          <div
+                            key={src}
+                            style={{
+                              width: 64,
+                              height: 64,
+                              borderRadius: "8px",
+                              overflow: "hidden",
+                              border: `1px solid ${colors.border}`,
+                            }}
+                          >
+                            <img
+                              src={src}
+                              alt={`Img ${idx + 1}`}
+                              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {editError && (
+                <div style={{ color: "#b91c1c", fontWeight: 700, fontSize: "0.9rem" }}>{editError}</div>
+              )}
+              {editMessage && !editError && (
+                <div style={{ color: "#15803d", fontWeight: 700, fontSize: "0.9rem" }}>{editMessage}</div>
+              )}
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.primary }}
+                  onClick={handleSaveClick}
+                >
+                  Guardar cambios
+                </button>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                  onClick={handleCancelEdit}
+                >
+                  Descartar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginBottom: "0.85rem" }}>
+            <div style={labelStyle}>Pregunta</div>
+            <div style={textBoxStyle}>{card.front || "Sin pregunta"}</div>
+          </div>
+
+          {/* Hint System */}
+          {/* Hint System (Refactored: Button in Sidebar) */}
+          {card.hint && showHint && (
+            <div style={{ marginBottom: "0.85rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              <motion.div
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                style={{
+                  ...textBoxStyle,
+                  backgroundColor: "rgba(255, 249, 196, 0.4)",
+                  border: `1px solid ${colors.warning}40`,
+                  color: colors.textStart,
+                  fontStyle: "italic",
+                  fontSize: "0.95rem"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.2rem", fontWeight: 600, fontSize: "0.8rem", color: colors.warning }}>
+                  <Sparkles size={12} /> PISTA
+                </div>
+                {card.hint}
+              </motion.div>
+            </div>
+          )}
+
+          <div style={{ marginBottom: "0.85rem" }}>
+            <div style={labelStyle}>{card.type === "cartadato" ? "Contenido" : "Respuesta"}</div>
+            <div style={{ ...textBoxStyle, display: "flex", flexWrap: "wrap", gap: "0.1rem" }}>
+              {card.type === "cartadato"
+                ? (card.dataContent || "Sin contenido")
+                : highlightKeywords(getCardBackText(card) || "Sin respuesta", card.keywords || [])}
+            </div>
+          </div>
+
+
+          {card.note && card.note.trim() && (
+            <div style={{ marginBottom: "1rem" }}>
+              <div style={labelStyle}>Nota</div>
+              <div style={{ ...noteBoxStyle, whiteSpace: "pre-wrap" }}>{card.note}</div>
+            </div>
+          )}
+
+          {card.type === "cartadato" ? (
+            <div style={{ ...statCardStyle, marginTop: "0.75rem" }}>
+              <div style={statLabelStyle}>Audio guardado</div>
+              {modalAudioUrl ? (
+                <audio controls src={modalAudioUrl} style={{ width: "100%" }} />
+              ) : (
+                <div style={{ color: colors.textLight, fontSize: "0.9rem" }}>
+                  {isLoadingAudio ? "Cargando audio..." : "No hay audio guardado para esta CartaDato."}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "0.8rem",
+              }}
+            >
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Cantidad de veces jugada</div>
+                <div style={statValueStyle}>{card.totalAttempts ?? 0}</div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Precisión promedio</div>
+                <div style={statValueStyle}>{Math.round(averageScore || 0)}%</div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Palabras más recordadas</div>
+                <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                  {formatWords(bestWords)}
+                </div>
+              </div>
+              <div style={statCardStyle}>
+                <div style={statLabelStyle}>Palabras menos recordadas</div>
+                <div style={{ ...statValueStyle, fontSize: "0.95rem", fontWeight: 600 }}>
+                  {formatWords(worstWords)}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Section: Notas Personales */}
+          <div style={{ marginTop: "1rem", borderTop: `1px solid ${colors.border}`, paddingTop: "0.75rem" }}>
+            <div style={{ ...labelStyle, marginBottom: "0.5rem" }}>
+              Notas Personales
+            </div>
+            {card.comments && card.comments.length > 0 ? (
+              <div style={{ maxHeight: "150px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                {card.comments.slice().reverse().map((c) => (
+                  <div key={c.id} style={{
+                    backgroundColor: "rgba(241, 245, 249, 0.5)",
+                    padding: "0.5rem",
+                    borderRadius: "6px",
+                    fontSize: "0.85rem"
+                  }}>
+                    <div style={{ fontSize: "0.75rem", color: colors.textLight, marginBottom: "0.2rem" }}>
+                      {new Date(c.date).toLocaleString()}
+                    </div>
+                    <div style={{ whiteSpace: "pre-wrap", color: colors.text }}>{c.text}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ color: colors.muted, fontSize: "0.9rem", fontStyle: "italic", textAlign: "center", paddingBottom: "0.5rem" }}>
+                No hay notas personales registradas
+              </div>
+            )}
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
 }
-
-
-
 /* ========= Componente principal ========= */
 
-
-
-
-
-export default function App() {
-
-
-  const [decks, setDecks] = useState(() => createInitialDecks());
-
-
-  const [activeDeckId, setActiveDeckId] = useState("civil-arrendamiento");
-
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-
-
-
-
-  // "written" | "cloze" | "initials" | "mental" | "choice" | "random" | "reorder"
-
-
-  /** @type {[StudyModeId, React.Dispatch<React.SetStateAction<StudyModeId>>]} */
-
-
-  const [mode, setMode] = useState("written");
-
-
-  const [currentRandomMode, setCurrentRandomMode] = useState(null);
-
-
-
-
-
-  const [studiedToday, setStudiedToday] = useState(0);
-
-
-  const [view, setView] = useState("study");
-  const prevViewRef = useRef("study");
-  const [isMobile, setIsMobile] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(true);
-  const [tabsOpen, setTabsOpen] = useState(true);
-
-
-
-  // Estado de interacción por modo
-
-
-  const [writtenAnswer, setWrittenAnswer] = useState("");
-
-
-  const [showOfficialBack, setShowOfficialBack] = useState(false);
-
-
-
-
-
-  const [showCloze, setShowCloze] = useState(false);
-
-
-  const [clozeInputs, setClozeInputs] = useState([]);
-
-
-  const [clozeChecked, setClozeChecked] = useState(false);
-
-
-
-
-
-  const [showHint, setShowHint] = useState(false);
-
-
-  const [initialsAnswer, setInitialsAnswer] = useState("");
-
-
-  const [choiceOptions, setChoiceOptions] = useState([]);
-
-
-  const [choiceSelectedId, setChoiceSelectedId] = useState(null);
-
-
-  const [choiceAnswered, setChoiceAnswered] = useState(false);
-
-
-  const [reorderChunks, setReorderChunks] = useState([]);
-
-
-  const [reorderAnswer, setReorderAnswer] = useState([]);
-
-
-  const [reorderUserOrder, setReorderUserOrder] = useState([]);
-
-
-  const [reorderChecked, setReorderChecked] = useState(false);
-
-
-  const [answerMood, setAnswerMood] = useState("neutral");
-
-
-
-
-
-  const [hasGradedCurrent, setHasGradedCurrent] = useState(false);
-
-
-  const [autoScore, setAutoScore] = useState(null);
-
-
-  const [autoScoreDetail, setAutoScoreDetail] = useState(null);
-
-
-  const [autoRecommendation, setAutoRecommendation] = useState(null);
-
-  // Estados para MAZO LISTA
-
-
-  const [listWrittenAnswer, setListWrittenAnswer] = useState("");
-
-  const [shuffledListItems, setShuffledListItems] = useState([]);
-
-  const [listSlotsInputs, setListSlotsInputs] = useState([]);
-
-
-  const [listSlotsChecked, setListSlotsChecked] = useState(false);
-
-
-  const [mixedOptions, setMixedOptions] = useState([]);
-
-
-  const [mixedSelected, setMixedSelected] = useState(new Set());
-
-
-  const [mixedChecked, setMixedChecked] = useState(false);
-
-
-  const [listFeedback, setListFeedback] = useState(null);
-
-
-
-
-
-  // Estado del formulario de base de preguntas
-
-
-  const [bulkQuestionsText, setBulkQuestionsText] = useState("");
-
-
-  const [bulkTargetDeckId, setBulkTargetDeckId] = useState("civil-arrendamiento");
-
-
-  const [bulkMessage, setBulkMessage] = useState("");
-
-
-  const [bulkError, setBulkError] = useState("");
-
-
-  const [bulkMergeMode, setBulkMergeMode] = useState("append");
-
-
-  const [newDeckIsList, setNewDeckIsList] = useState(false);
-
-
-  const [newDeckName, setNewDeckName] = useState("");
-
-
-  const [deckMessage, setDeckMessage] = useState("");
-
-
-  const [deckError, setDeckError] = useState("");
-
-
-  const [cardQualities, setCardQualities] = useState({});
-
-
-  const [seenCardIds, setSeenCardIds] = useState(() => new Set());
-
-
-  const [binderPage, setBinderPage] = useState(0);
-
-  const [defectiveQueue, setDefectiveQueue] = useState([]);
-
-
-  const [isDefectiveRound, setIsDefectiveRound] = useState(false);
-
-
-  const [defectiveMessage, setDefectiveMessage] = useState("");
-
-
-  const [showSuccessGRP, setShowSuccessGRP] = useState(false);
-
-
-  /** @type {[StudyModeId | null, React.Dispatch<React.SetStateAction<StudyModeId | null>>]} */
-
-
-  const [lastSuccessMode, setLastSuccessMode] = useState(null);
-
-
-
-
-
-  const activeDeck = useMemo(
-    () => decks.find((deck) => deck.id === activeDeckId) || decks[0],
-    [activeDeckId, decks]
+function App() {
+
+  const [savedState] = useState(() => getInitialStateFromStorage());
+
+  // --- HOOKS ---
+  const {
+    decks,
+    setDecks,
+    activeDeckId,
+    setActiveDeckId,
+    activeDeck,
+    handleDeleteDeck,
+    handleCreateDeckFromBinder,
+    updateCardInDeck
+  } = useDeckManager(savedState.decks, savedState.activeDeckId);
+
+
+
+  const {
+    labelFilters,
+    setLabelFilters,
+    activeTagFilter,
+    setActiveTagFilter,
+    defectiveQueue,
+
+    setDefectiveQueue,
+    isDefectiveRound,
+    setIsDefectiveRound,
+    defectiveMessage,
+    setDefectiveMessage,
+    studyCards: filteredStudyCards,
+    availableTags
+  } = useCardFilter(activeDeck ? activeDeck.cards : [], activeDeck ? activeDeck.id : null);
+
+  const {
+    currentIndex,
+    setCurrentIndex,
+    studiedToday,
+    hasGradedCurrent,
+    setHasGradedCurrent,
+    answerMood,
+    setAnswerMood,
+    currentCard,
+    studyCards,
+    handleGrade: handleGradeSession,
+    goToNextCard,
+    lastStudyDate,
+    studyJournal
+  } = useStudySession(
+    decks,
+    activeDeckId,
+    updateCardInDeck,
+    savedState.currentIndex,
+    savedState.studiedToday,
+    filteredStudyCards,
+    savedState.lastStudyDate,
+    savedState.studyJournal
   );
-
-
-  const cards = useMemo(() => activeDeck ?activeDeck.cards : [], [activeDeck]);
-
-
-  const isListDeck = activeDeck?.kind === "list";
-
-
-  const studyCards = useMemo(() => {
-    if (
-      isDefectiveRound &&
-      Array.isArray(defectiveQueue) &&
-      defectiveQueue.length > 0
-    ) {
-      return defectiveQueue;
-    }
-    return cards;
-  }, [cards, defectiveQueue, isDefectiveRound]);
 
   const studyCardsLength = studyCards.length;
 
+  const {
+    processes,
+    processProgress,
+    handleSaveProcess,
+    handleDeleteProcess,
+    handleProcessComplete,
+    handleProcessReset
+  } = useProcessManager();
 
-  const currentCard = useMemo(
-    () => studyCards[currentIndex],
-    [currentIndex, studyCards]
-  );
+  const {
+    isRecording,
+    toggleRecording,
+    previewAudioUrl,
+    pendingAudioFile,
+    pendingAudioBlob,
+    handleSelectAudioFile,
+    resetAudioState
+  } = useAudioRecorder();
 
-  const currentCardId = currentCard?.id;
+  // --- LOCAL UI STATE ---
 
-  const currentListItems = useMemo(
-    () => currentCard?.listItems,
-    [currentCard]
-  );
+  const [answerFeedback, setAnswerFeedback] = useState(null);
+  const [showCorrectionPopup, setShowCorrectionPopup] = useState(false);
+  const [popupSelectedGrade, setPopupSelectedGrade] = useState(null);
+  const [popupCorrectAnswer, setPopupCorrectAnswer] = useState("");
+  const [popupUserAnswer, setPopupUserAnswer] = useState("");
+  const [popupKeywords, setPopupKeywords] = useState([]);
+  const [popupFeedbackDetails, setPopupFeedbackDetails] = useState(null);
+  const [popupNote, setPopupNote] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(() => savedState.autoCloseCorrectionPopup ?? true);
 
-  const hasKeywordDetail =
-    autoScoreDetail &&
-    typeof autoScoreDetail.keywordScoreRatio === "number" &&
-    Array.isArray(currentCard?.keywords) &&
-    currentCard.keywords.length > 0;
+  // --- CARD INTERACTION STATE ---
+  const [writtenAnswer, setWrittenAnswer] = useState("");
+  const [listWrittenAnswer, setListWrittenAnswer] = useState("");
+  const [clozeAnswers, setClozeAnswers] = useState({});
+  const [initialsAnswer, setInitialsAnswer] = useState("");
+  const [showHint, setShowHint] = useState(false);
+  const [showOfficialBack, setShowOfficialBack] = useState(false);
 
-  const keywordTotal = hasKeywordDetail ? currentCard.keywords.length : 0;
+  // List Modes
+  const [shuffledListItems, setShuffledListItems] = useState([]);
+  const [listSlotsInputs, setListSlotsInputs] = useState([]);
+  const [listSlotsChecked, setListSlotsChecked] = useState(false);
+  const [mixedSelected, setMixedSelected] = useState(new Set());
+  const [mixedChecked, setMixedChecked] = useState(false);
+  const [mixedOptions, setMixedOptions] = useState([]);
+  const [listFeedback, setListFeedback] = useState(null);
 
-  const keywordMatched = hasKeywordDetail
-    ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * keywordTotal)
-    : 0;
+  // Choice Mode
+  const [choiceOptions, setChoiceOptions] = useState([]);
+  const [choiceSelectedId, setChoiceSelectedId] = useState(null);
+  const [choiceAnswered, setChoiceAnswered] = useState(false);
 
-  const keywordDisplayMatched = hasKeywordDetail
-    ? keywordMatched
-    : autoScoreDetail?.matchedCount ?? 0;
+  // Reorder Mode
+  const [reorderChunks, setReorderChunks] = useState([]);
+  const [reorderAnswer, setReorderAnswer] = useState([]);
+  const [reorderUserOrder, setReorderUserOrder] = useState([]);
+  const [reorderChecked, setReorderChecked] = useState(false);
 
-  const keywordDisplayTotal = hasKeywordDetail
-    ? keywordTotal
-    : autoScoreDetail?.totalRefWords ?? 0;
-
-  const keywordPercent = autoScoreDetail
-    ? hasKeywordDetail
-      ? Math.round((autoScoreDetail.keywordScoreRatio ?? 0) * 100)
-      : Math.round((autoScoreDetail.presenceRatio ?? 0) * 100)
-    : 0;
-
-  const orderPercent = autoScoreDetail
-    ? Math.round((autoScoreDetail.orderRatio ?? 0) * 100)
-    : 0;
-
-
-  const effectiveMode =
-
-
-    mode === "random" ?currentRandomMode || "mental" : mode;
-
-
-  const targetDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
-
-
-  const isListTarget = targetDeck?.kind === "list";
-
-
-  const modeOptions = useMemo(
-    () => (isListDeck ?LIST_STUDY_MODES : STUDY_MODES),
-    [isListDeck]
-  );
+  // Helper State
+  const [showDataCardPopup, setShowDataCardPopup] = useState(false);
+  const [currentIsListCard, setCurrentIsListCard] = useState(false);
 
 
+
+
+
+  const [view, setView] = useState(() => savedState.view || "play");
+  const [playMode, setPlayMode] = useState(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [tabsOpen, setTabsOpen] = useState(true);
+  const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
+  const [nachoAutoGradeResult, setNachoAutoGradeResult] = useState(null);
+  const [nachoTimeoutFired, setNachoTimeoutFired] = useState(false);
+  const [playingNetwork, setPlayingNetwork] = useState(null);
+  const [playingProcess, setPlayingProcess] = useState(null);
+  const processNodes = useMemo(() => playingProcess?.nodes || [], [playingProcess]);
+  const [networks, setNetworks] = useState(() => savedState.networks || []);
+  const [mode, setMode] = useState("written");
+  /* FASE FIX: Permitir cambio de modo */
+  // Inicializar modo según config del mazo al cambiar de mazo
   useEffect(() => {
+    if (activeDeck && activeDeck.studyConfig && activeDeck.studyConfig.mode) {
+      setMode(activeDeck.studyConfig.mode);
+    } else {
+      setMode("written"); // Default
+    }
+  }, [activeDeck?.id]);
 
+  // EFFECT: Persistence
+  // --- PERSISTENCIA (OPTIMIZADA) ---
+  // Ref para tener siempre el estado más reciente disponible para el evento 'beforeunload'
+  const latestStateRef = useRef({
+    decks,
+    activeDeckId,
+    currentIndex,
+    studiedToday,
+    view,
+    autoCloseCorrectionPopup,
+    lastStudyDate,
+    studyJournal
+  });
 
-    const updateIsMobile = () => {
+  // Actualizar la ref cada vez que cambia algo relevante
+  useEffect(() => {
+    latestStateRef.current = {
+      decks,
+      activeDeckId,
+      currentIndex,
+      studiedToday,
+      view,
+      autoCloseCorrectionPopup,
+      lastStudyDate,
+      studyJournal
+    };
+  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup, lastStudyDate, studyJournal]);
 
-
-      if (typeof window === "undefined") return;
-
-
-      const mobile = window.innerWidth <= 768;
-
-
-      setIsMobile(mobile);
-
-
-      setControlsOpen(!mobile);
-
-
-      setTabsOpen(!mobile);
-
-
+  // Efecto de guardado con Debounce + Safety Net
+  useEffect(() => {
+    const saveData = () => {
+      saveStateToStorage(latestStateRef.current);
     };
 
+    // 1. Debounce save
+    const timerId = setTimeout(saveData, 1500);
 
-    updateIsMobile();
-
-
-    if (typeof window !== "undefined") {
-
-
-      window.addEventListener("resize", updateIsMobile);
-
-
-    }
-
+    // 2. Safety Net for closing tab
+    const handleBeforeUnload = () => {
+      saveData();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
 
     return () => {
-
-
-      if (typeof window !== "undefined") {
-
-
-        window.removeEventListener("resize", updateIsMobile);
-
-
-      }
-
-
+      clearTimeout(timerId);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-
-
-  }, []);
-
-
-  const hasCompletedRound =
-    view === "study" && cards.length > 0 && seenCardIds.size >= cards.length;
-
-
-  const defectiveCards = cards.filter(
-
-
-    (card) => (cardQualities[card.id] ?? null) !== 5
-
-
-  );
-
-
-  const hasDefectiveCards = defectiveCards.length > 0;
-
-
-  const inDefectiveRound = isDefectiveRound && defectiveQueue.length > 0;
-
-
-  const reshuffleDeck = useCallback(
-    (deckId) => {
-
-
-      if (!deckId) return;
-
-
-      setDecks((prev) => {
-
-
-        const deck = prev.find((item) => item.id === deckId);
-
-
-        if (!deck) return prev;
-
-
-        const cardsToShuffle = Array.isArray(deck.cards) ?deck.cards : [];
-
-
-        const shuffledCards = shuffle(cardsToShuffle);
-
-
-        return prev.map((item) =>
-
-
-          item.id === deckId ?{ ...item, cards: shuffledCards } : item
-
-
-        );
-
-
-      });
-
-
-      if (deckId === activeDeckId) {
-
-
-        setCurrentIndex(0);
-
-
-      }
-
-
-    },
-
-
-    [activeDeckId]
-
-
-  );
-
-
-
-  useEffect(() => {
-
-
-    if (!activeDeckId) return;
-
-
-    reshuffleDeck(activeDeckId);
-
-
-  }, [activeDeckId, reshuffleDeck]);
-
-
-
-
-  useEffect(() => {
-
-
-    const previousView = prevViewRef.current;
-
-
-    if (previousView !== "study" && view === "study" && activeDeckId) {
-
-
-      reshuffleDeck(activeDeckId);
-
-
-    }
-
-
-    prevViewRef.current = view;
-
-
-  }, [view, activeDeckId, reshuffleDeck]);
-
-
-  useEffect(() => {
-
-
-    if (
-      !isListDeck ||
-      !currentCardId ||
-      !Array.isArray(currentListItems)
-    ) {
-
-
-      setShuffledListItems([]);
-
-
-      return;
-
-
-    }
-
-
-    setShuffledListItems(shuffle(currentListItems));
-
-
-  }, [
-    isListDeck,
-    currentCardId,
-    currentListItems,
-    activeDeckId,
-    view,
-    currentIndex,
-  ]);
-
-
-
-
-  useEffect(() => {
-
-
-    const isCurrentListMode = LIST_MODE_IDS.includes(mode);
-
-
-    if (isListDeck) {
-
-
-      if (!isCurrentListMode) {
-
-
-        setMode("list-written");
-
-
-      }
-
-
-    } else if (isCurrentListMode) {
-
-
-      setMode("written");
-
-
-    }
-
-
-  }, [isListDeck, mode]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (typeof window === "undefined") return;
-
-
-    try {
-
-
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-
-
-      if (!raw) return;
-
-
-      const parsed = JSON.parse(raw);
-
-
-      if (parsed.decks && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
-
-
-        const normalizedDecks = parsed.decks
-          .filter(Boolean)
-          .map((deck) => {
-            const kind = deck.kind === "list" ?"list" : "normal";
-            const cardsArray = Array.isArray(deck.cards) ?deck.cards : [];
-            const normalizedCards = cardsArray.map((card) => {
-              if (!card) {
-                return card;
-              }
-
-              const baseCard = {
-                ...card,
-                front: fixMojibakeString(card.front),
-                back: fixMojibakeString(card.back),
-                clozeBack: fixMojibakeString(card.clozeBack),
-                tags: Array.isArray(card.tags)
-                  ?card.tags.map((tag) => fixMojibakeString(tag))
-                  : card.tags,
-              };
-
-              if (kind !== "list") {
-                return baseCard;
-              }
-
-              const listItemsArray = Array.isArray(card.listItems)
-                ?card.listItems
-                : typeof card.listItems === "string"
-                ?card.listItems
-                    .split("/")
-                    .map((item) => item.trim())
-                    .filter(Boolean)
-                : [];
-
-              return {
-                ...baseCard,
-                listItems: listItemsArray.map((item) =>
-                  fixMojibakeString(item)
-                ),
-              };
-            });
-
-            return {
-              ...deck,
-              kind,
-              name: fixMojibakeString(deck.name),
-              cards: normalizedCards,
-            };
-          });
-
-
-        setDecks(normalizedDecks);
-
-
-      }
-
-
-      if (typeof parsed.activeDeckId === "string") {
-
-
-        setActiveDeckId(parsed.activeDeckId);
-
-
-      }
-
-
-      if (typeof parsed.currentIndex === "number") {
-
-
-        setCurrentIndex(parsed.currentIndex);
-
-
-      }
-
-
-      if (typeof parsed.studiedToday === "number") {
-
-
-        setStudiedToday(parsed.studiedToday);
-
-
-      }
-
-
-      if (typeof parsed.view === "string") {
-
-
-        setView(parsed.view);
-
-
-      }
-
-
-    } catch (error) {
-
-
-      console.error("Error loading saved progress:", error);
-
-
-    }
-
-
-  }, []);
-
-
-
-
-
-  const getAverageScore = (card) => {
-
-
-    const attempts = card.totalAttempts ?? 0;
-
-
-    const accum = card.totalScoreAccum ?? 0;
-
-
-    if (attempts === 0) return 0;
-
-
-    return accum / attempts;
-
-
-  };
-
-
-
-
-
-  const getCardRarity = (card) => {
-
-
-    const perfectDays = card.perfectDays ?? [];
-
-
-    if (perfectDays.length >= 100) return "legendary";
-
-
-    if (perfectDays.length >= 50) return "epic";
-
-
-    return "normal";
-
-
-  };
-
-
-
-
-
-  const getBinderCardColor = (card) => {
-
-
-    const rarity = getCardRarity(card);
-
-
-    if (rarity === "legendary") {
-
-
-      return "linear-gradient(135deg, #facc15, #f97316)";
-
-
-    }
-
-
-    if (rarity === "epic") {
-
-
-      return "linear-gradient(135deg, #e5e7eb, #9ca3af)";
-
-
-    }
-
-
-    const progress = Math.min(100, Math.max(0, card.colorProgress ?? 0));
-
-
-    if (progress <= 10) return "linear-gradient(135deg, #f3f4f6, #e5e7eb)";
-
-
-    if (progress <= 30) return "linear-gradient(135deg, #e0f2fe, #c7d2fe)";
-
-
-    if (progress <= 50) return "linear-gradient(135deg, #bae6fd, #7dd3fc)";
-
-
-    if (progress <= 70) return "linear-gradient(135deg, #bbf7d0, #86efac)";
-
-
-    if (progress <= 90) return "linear-gradient(135deg, #86efac, #4ade80)";
-
-
-    return "linear-gradient(135deg, #4ade80, #16a34a)";
-
-
-  };
-
-
-
-
-
-  const chunkCards = (cardList, pageSize = 12) => {
-
-
-    const pages = [];
-
-
-    for (let i = 0; i < cardList.length; i += pageSize) {
-
-
-      pages.push(cardList.slice(i, i + pageSize));
-
-
-    }
-
-
-    return pages;
-
-
-  };
-
-
-
-
-
-  useEffect(() => {
-
-
-    setCurrentIndex((prev) => {
-
-
-      if (studyCardsLength === 0) {
-
-
-        return 0;
-
-
-      }
-
-
-      return Math.min(prev, studyCardsLength - 1);
-
-
-    });
-
-
-  }, [activeDeckId, studyCardsLength, isDefectiveRound]);
-
-
-
-
-
-  // Elegir modo aleatorio adecuado para la tarjeta actual
-
-
-  useEffect(() => {
-
-
-    if (mode !== "random") {
-
-
-      setCurrentRandomMode(null);
-
-
-      return;
-
-
-    }
-
-
-    const card = currentCard;
-
-
-    if (!card) return;
-
-
-
-
-
-    const available = ["written", "initials", "mental", "reorder"];
-
-
-    if (getClozeTemplateForCard(card)) {
-
-
-      available.push("cloze");
-
-
-    }
-
-
-    if (cards.length >= 3) {
-
-
-      available.push("choice");
-
-
-    }
-
-
-    const randomIndex = Math.floor(Math.random() * available.length);
-
-
-    setCurrentRandomMode(available[randomIndex]);
-
-
-  }, [mode, currentIndex, currentCard, studyCardsLength]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (
-      !isListDeck ||
-      !currentCard ||
-      !Array.isArray(currentCard.listItems) ||
-      shuffledListItems.length === 0
-    ) {
-
-
-      setListSlotsInputs((prev) => (prev.length === 0 ?prev : []));
-
-
-      return;
-
-
-    }
-
-
-    setListSlotsInputs(new Array(shuffledListItems.length).fill(""));
-
-
-  }, [isListDeck, currentCard, shuffledListItems]);
-
-
-
-
-
-  // Reset de estados cuando cambia tarjeta o modo efectivo
-
-
-  useEffect(() => {
-
-
-    const card = currentCard;
-
-
-
-
-
-    setWrittenAnswer("");
-
-
-    setShowOfficialBack(false);
-
-
-
-
-
-    setShowCloze(false);
-
-
-    setClozeChecked(false);
-
-
-    setShowHint(false);
-
-
-    setInitialsAnswer("");
-
-
-    setChoiceOptions([]);
-
-
-    setChoiceSelectedId(null);
-
-
-    setChoiceAnswered(false);
-
-
-    setHasGradedCurrent(false);
-
-
-    setAutoScore(null);
-
-
-    setAutoScoreDetail(null);
-
-
-    setAutoRecommendation(null);
-
-
-    setReorderChunks([]);
-
-
-    setReorderAnswer([]);
-
-
-    setReorderUserOrder([]);
-
-
-    setReorderChecked(false);
-
-
-    setAnswerMood("neutral");
-
-
-
-
-
-    setListWrittenAnswer("");
-
-
-    setListSlotsInputs([]);
-
-
-    setListSlotsChecked(false);
-
-
-    setMixedOptions([]);
-
-
-    setMixedSelected(new Set());
-
-
-    setMixedChecked(false);
-
-
-    setListFeedback(null);
-
-
-
-
-
-    if (!card) {
-
-
-      setClozeInputs([]);
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const clozeTemplate = getClozeTemplateForCard(card);
-
-
-    if (clozeTemplate) {
-
-
-      const details = parseCloze(clozeTemplate);
-
-
-      setClozeInputs(new Array(details.gaps.length).fill(""));
-
-
-    } else {
-
-
-      setClozeInputs([]);
-
-
-    }
-
-
-
-
-
-    if (effectiveMode === "choice" && view === "study") {
-
-
-      if (studyCardsLength >= 3 && card) {
-
-
-        const correctText = getCardBackText(card);
-
-
-        if (!correctText) {
-
-
-          setChoiceOptions([]);
-
-
-        } else {
-
-
-          const distractorPool = studyCards
-
-
-            .filter((c) => c && c.id !== card.id)
-
-
-            .map((c) => ({
-
-
-              card: c,
-
-
-              text: getCardBackText(c),
-
-
-            }))
-
-
-            .filter((entry) => !!entry.text);
-
-
-          if (distractorPool.length >= 2) {
-
-
-            const selectedDistractors = shuffle(distractorPool).slice(0, 2);
-
-
-            const options = [
-
-
-              { id: card.id, text: correctText, isCorrect: true },
-
-
-              ...selectedDistractors.map((entry) => ({
-
-
-                id: entry.card.id,
-
-
-                text: entry.text,
-
-
-                isCorrect: false,
-
-
-              })),
-
-
-            ];
-
-
-            setChoiceOptions(shuffle(options));
-
-
-          } else {
-
-
-            setChoiceOptions([]);
-
-
-          }
-
-
-        }
-
-
-      } else {
-
-
-        setChoiceOptions([]);
-
-
-      }
-
-
-    }
-
-
-
-
-
-    if (card && effectiveMode === "reorder") {
-
-
-      const words = card.back.split(/\s+/).filter(Boolean);
-
-
-      const chunkSize = Math.max(3, Math.floor(words.length / 6) || 1);
-
-
-      const chunks = [];
-
-
-      for (let i = 0; i < words.length; i += chunkSize) {
-
-
-        chunks.push(words.slice(i, i + chunkSize).join(" "));
-
-
-      }
-
-
-      const chunkObjects = chunks.map((text, index) => ({
-
-
-        id: `reorder-${card.id}-${index}`,
-
-
-        text,
-
-
-      }));
-
-
-      const shuffled = shuffle(chunkObjects);
-
-
-      setReorderChunks(shuffled);
-
-
-      setReorderAnswer(chunkObjects);
-
-
-      setReorderUserOrder([]);
-
-
-      setReorderChecked(false);
-
-
-    }
-
-
-
-
-
-    if (card && isListDeck && effectiveMode === "list-mixed") {
-
-
-      setMixedOptions(buildMixedOptionsForCard(card, decks, shuffledListItems));
-
-
-    }
-
-
-
-
-
-    if (card && view === "study") {
-
-
-      setSeenCardIds((prev) => {
-
-
-        if (prev.has(card.id)) return prev;
-
-
-        const next = new Set(prev);
-
-
-        next.add(card.id);
-
-
-        return next;
-
-
-      });
-
-
-    }
-
-
-  }, [
-    currentCardId,
-    effectiveMode,
-    view,
-    isListDeck,
-    shuffledListItems,
-    isDefectiveRound,
-  ]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (view !== "study") {
-
-
-      setSeenCardIds(new Set());
-
-
-      setCardQualities({});
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      setDefectiveMessage("");
-
-
-      setCurrentIndex(0);
-
-
-    }
-
-
-  }, [view]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    setSeenCardIds(new Set());
-
-
-    setCardQualities({});
-
-
-    setIsDefectiveRound(false);
-
-
-    setDefectiveQueue([]);
-
-
-    setDefectiveMessage("");
-
-
-    setCurrentIndex(0);
-
-
-  }, [activeDeckId]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    setBinderPage(0);
-
-
-  }, [activeDeckId, view]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (!showSuccessGRP) return;
-
-
-    const timeout = setTimeout(() => {
-
-
-      setShowSuccessGRP(false);
-
-
-    }, 2000);
-
-
-    return () => clearTimeout(timeout);
-
-
-  }, [showSuccessGRP]);
-
-
-
-
-
-  useEffect(() => {
-
-
-    if (typeof window === "undefined") return;
-
-
-    try {
-
-
-      const payload = {
-
-
-        decks,
-
-
-        activeDeckId,
-
-
-        currentIndex,
-
-
-        studiedToday,
-
-
-        view,
-
-
-      };
-
-
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-
-
-    } catch (error) {
-
-
-      console.error("Error saving progress:", error);
-
-
-    }
-
-
-  }, [decks, activeDeckId, currentIndex, studiedToday, view]);
-
-
-
+  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup, lastStudyDate, studyJournal]);
+
+  const effectiveMode = useMemo(() => {
+    return getEffectiveModeForCard(mode, currentCard);
+  }, [mode, currentCard]);
 
 
   const dueCount = useMemo(() => {
-    if (!Array.isArray(cards)) return 0;
-    const today = new Date();
-    return cards.filter((c) => new Date(c.nextReview) <= today).length;
-  }, [cards]);
-
-
-
-
-
-  const progressRatio = useMemo(() => {
-    if (dueCount === 0) {
-      return studiedToday > 0 ?1 : 0;
-    }
-    return Math.min(studiedToday / dueCount, 1);
-  }, [dueCount, studiedToday]);
-
-
-
-
-
-  const buttonClassStyles = `
-
-
-    .study-btn:not(:disabled):hover {
-
-
-      transform: translateY(-1px);
-
-
-      box-shadow: 0 18px 28px rgba(99, 102, 241, 0.25);
-
-
-    }
-
-
-    .study-btn:not(:disabled):active {
-
-
-      transform: translateY(0);
-
-
-      filter: brightness(0.97);
-
-
-    }
-
-
-    .study-btn:disabled {
-
-
-      cursor: not-allowed;
-
-
-      filter: grayscale(0.2);
-
-
-    }
-
-
-  `;
-
-
-
-
-
-  const primaryButtonStyle = {
-
-
-    ...buttonStyles.base,
-
-
-    ...buttonStyles.primary,
-
-
-  };
-
-
-
-
-
-  const secondaryButtonStyle = {
-
-
-    ...buttonStyles.base,
-
-
-    ...buttonStyles.secondary,
-
-
-  };
-
-
-
-
-
-  const getButtonStyle = (variant = "secondary", disabled = false) => {
-
-
-    const baseStyle =
-
-
-      variant === "primary" ?primaryButtonStyle : secondaryButtonStyle;
-
-
-    return disabled ?{ ...baseStyle, ...disabledButtonStyle } : baseStyle;
-
-
-  };
-
-
-
-
-
-  const triggerSuccessGRP = (mode = null) => {
-
-
-    setShowSuccessGRP(true);
-
-
-    setLastSuccessMode(mode);
-
-
-  };
-
-
-
-
-
-  const handleGrade = (quality) => {
-
-
-    if (!currentCard || hasGradedCurrent) return;
-
-
-    setCardQualities((prev) => ({
-
-
-      ...prev,
-
-
-      [currentCard.id]: quality,
-
-
-    }));
-
-
-    if (quality === 5) {
-
-
-      const celebrableModes = ["written", "cloze", "initials", "mental"];
-
-
-      triggerSuccessGRP(
-
-
-        celebrableModes.includes(effectiveMode) ?effectiveMode : null
-
-
-      );
-
-
-    }
-
-
-    if (quality >= 4) {
-
-
-      setAnswerMood("success");
-
-
-    } else if (quality <= 2) {
-
-
-      setAnswerMood("failure");
-
-
-    } else {
-
-
-      setAnswerMood("partial");
-
-
-    }
-
-
-
-
-
-    const todayKey = new Date().toISOString().slice(0, 10);
-
-
-    setDecks((prev) =>
-
-
-      prev.map((deck) => {
-
-
-        if (deck.id !== activeDeckId) return deck;
-
-
-        const updatedCards = deck.cards.map((card, index) =>
-
-
-          index === currentIndex
-
-
-            ?(() => {
-
-
-                const spacedCard = updateCardWithQuality(card, quality);
-
-
-                const autoScoreForCard =
-
-
-                  autoScore != null &&
-
-
-                  currentCard &&
-
-
-                  card.id === currentCard.id
-
-
-                    ?autoScore
-
-
-                    : null;
-
-
-                const scoreNum =
-
-
-                  autoScoreForCard != null
-
-
-                    ?autoScoreForCard
-
-
-                    : quality === 5
-
-
-                    ?100
-
-
-                    : quality === 3
-
-
-                    ?60
-
-
-                    : 20;
-
-
-                const attempts = card.totalAttempts ?? 0;
-
-
-                const accum = card.totalScoreAccum ?? 0;
-
-
-                const best = card.bestScore ?? 0;
-
-
-                const perfectDays = card.perfectDays ?? [];
-
-
-                const newAttempts = attempts + 1;
-
-
-                const newAccum = accum + scoreNum;
-
-
-                const newBest = Math.max(best, scoreNum);
-
-
-                let updatedPerfectDays = perfectDays;
-
-
-                if (scoreNum >= 95 && !perfectDays.includes(todayKey)) {
-
-
-                  updatedPerfectDays = [...perfectDays, todayKey];
-
-
-                }
-
-
-                let colorProgress = card.colorProgress ?? 0;
-
-
-                let colorProgressToday = card.colorProgressToday ?? 0;
-
-
-                let colorProgressDate = card.colorProgressDate ?? null;
-
-
-                if (colorProgressDate !== todayKey) {
-
-
-                  colorProgressToday = 0;
-
-
-                  colorProgressDate = todayKey;
-
-
-                }
-
-
-                const contribution = getColorContributionForMode(effectiveMode);
-
-
-                const remainingToday = Math.max(
-
-
-                  0,
-
-
-                  COLOR_PROGRESS_DAILY_MAX - colorProgressToday
-
-
-                );
-
-
-                const appliedContribution = Math.min(
-
-
-                  remainingToday,
-
-
-                  contribution
-
-
-                );
-
-
-                colorProgress = Math.min(
-
-
-                  100,
-
-
-                  colorProgress + appliedContribution
-
-
-                );
-
-
-                colorProgressToday += appliedContribution;
-
-
-
-
-
-                return {
-
-
-                  ...spacedCard,
-
-
-                  totalAttempts: newAttempts,
-
-
-                  totalScoreAccum: newAccum,
-
-
-                  bestScore: newBest,
-
-
-                  perfectDays: updatedPerfectDays,
-
-
-                  colorProgress,
-
-
-                  colorProgressToday,
-
-
-                  colorProgressDate,
-
-
-                };
-
-
-              })()
-
-
-            : card
-
-
-        );
-
-
-        return { ...deck, cards: updatedCards };
-
-
-      })
-
-
-    );
-
-
-    setStudiedToday((prev) => prev + 1);
-
-
-    setHasGradedCurrent(true);
-
-
-  };
-
-
-
-
-
-  const goToNextCard = () => {
-
-
-    if (studyCardsLength === 0) return;
-
-
-    setCurrentIndex((prev) => {
-
-
-      if (studyCardsLength === 1) return 0;
-
-
-      let next = prev;
-
-
-      while (next === prev) {
-
-
-        next = Math.floor(Math.random() * studyCardsLength);
-
-
-      }
-
-
-      return next;
-
-
+    if (!activeDeck || !activeDeck.cards) return 0;
+    const now = new Date();
+    return activeDeck.cards.filter(c => {
+      if (!c.nextReview) return true;
+      return new Date(c.nextReview) <= now;
+    }).length;
+  }, [activeDeck]);
+
+
+  // Binder UI State
+  const [showBinderCreateDeck, setShowBinderCreateDeck] = useState(false);
+  const [binderDeckName, setBinderDeckName] = useState("");
+  const [binderDeckIsList, setBinderDeckIsList] = useState(false);
+  const [binderDeckError, setBinderDeckError] = useState("");
+  const [binderDeckMessage, setBinderDeckMessage] = useState("");
+  const [showBinderCreateCard, setShowBinderCreateCard] = useState(false);
+  const [binderCardDeckId, setBinderCardDeckId] = useState("");
+  const [binderCardFront, setBinderCardFront] = useState("");
+  const [binderCardBack, setBinderCardBack] = useState("");
+  const [binderCardCover, setBinderCardCover] = useState("");
+  const [binderCardNote, setBinderCardNote] = useState("");
+  const [binderCardType, setBinderCardType] = useState("written");
+  const [binderCardError, setBinderCardError] = useState("");
+  const [pendingImages, setPendingImages] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
+  const [binderPage, setBinderPage] = useState(0);
+  const [binderPreviewCard, setBinderPreviewCard] = useState(null);
+
+  const closeBinderCreateCardModal = useCallback(() => {
+    setShowBinderCreateCard(false);
+  }, []);
+
+  const openBinderPreview = useCallback((card) => {
+    setBinderPreviewCard(card);
+  }, []);
+
+  const closeBinderPreview = useCallback(() => {
+    setBinderPreviewCard(null);
+  }, []);
+
+  const handleBinderEditSave = useCallback((updatedCard) => {
+    setDecks((prevDecks) => {
+      return prevDecks.map((deck) => {
+        const cardIndex = deck.cards.findIndex((c) => c.id === updatedCard.id);
+        if (cardIndex === -1) return deck;
+        const newCards = [...deck.cards];
+        newCards[cardIndex] = updatedCard;
+        return { ...deck, cards: newCards };
+      });
     });
+    setBinderPreviewCard(null);
+    setBinderDeckMessage("Carta actualizada correctamente.");
+    setTimeout(() => setBinderDeckMessage(""), 3000);
+  }, []);
+
+  const binderAverageScore = useMemo(() => {
+    if (!binderPreviewCard) return 0;
+    if (binderPreviewCard.stats && typeof binderPreviewCard.stats.averageScore === 'number') {
+      return binderPreviewCard.stats.averageScore;
+    }
+    return 0;
+  }, [binderPreviewCard]);
+
+  const binderWordSummary = useMemo(() => {
+    if (!binderPreviewCard) return null;
+    return summarizeWordStats(binderPreviewCard);
+  }, [binderPreviewCard]);
 
 
+  // Drag State
+  const [draggedCardId, setDraggedCardId] = useState(null);
+  const [draggedFromDeckId, setDraggedFromDeckId] = useState(null);
+
+  // Other State
+  const allCardsGlobal = useMemo(() => decks.flatMap(d => d.cards || []), [decks]);
+  const dataCardIdsViewedThisSession = useRef(new Set());
+  const [dataCardsViewed, setDataCardsViewed] = useState(0);
+  const [showSuccessGRP, setShowSuccessGRP] = useState(false);
+  const [lastSuccessMode, setLastSuccessMode] = useState(null);
+
+  // Refs
+  const prevViewRef = useRef("study");
+  const prevPlayModeRef = useRef(null);
+  const nachoControlsRef = useRef(null);
+  const lastAnswerRef = useRef({ cardId: null, text: "" });
+
+  // --- STYLE HELPERS ---
+  const getButtonStyle = (variant, disabled) => {
+    const style = { ...buttonStyles.base };
+    if (variant === "primary") Object.assign(style, buttonStyles.primary);
+    if (variant === "secondary") Object.assign(style, buttonStyles.secondary);
+    if (disabled) Object.assign(style, disabledButtonStyle);
+    return style;
   };
 
+  // --- MEMOS ---
 
-  useEffect(() => {
+  const clozeStructure = useMemo(() => {
+    // Only compute if needed
+    if (effectiveMode !== "cloze" || !currentCard) return [];
+    const template = getClozeTemplateForCard(currentCard);
+    if (!template) return [];
+
+    const parts = [];
+    const regex = /{([^}]+)}/g;
+    let lastIndex = 0;
+    let match;
+    let idCounter = 0;
+
+    while ((match = regex.exec(template)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push({ type: "text", content: template.slice(lastIndex, match.index) });
+      }
+      parts.push({ type: "cloze", id: idCounter++, answer: match[1] });
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < template.length) {
+      parts.push({ type: "text", content: template.slice(lastIndex) });
+    }
+    return parts;
+  }, [currentCard, effectiveMode]);
+
+  // --- WRAPPERS ---
+
+  const openCorrection = useCallback(({ correctAnswer, userAnswer, note, keywords, feedbackDetails }) => {
+    setPopupCorrectAnswer(correctAnswer);
+    setPopupUserAnswer(userAnswer);
+    setPopupNote(note);
+    setPopupKeywords(keywords || []);
+    setPopupFeedbackDetails(feedbackDetails || null);
+    setShowCorrectionPopup(true);
+    setControlsOpen(false); // Hide main controls to focus
+  }, []);
+
+  const rememberUserAnswerForStats = useCallback((card, answer) => {
+    if (!card) return;
+    lastAnswerRef.current = { cardId: card.id, text: answer };
+    // Future stats update logic could go here
+  }, []);
 
 
-    if (!inDefectiveRound) return;
+  const handleWrittenCheck = useCallback((providedAnswer) => {
+    // Check if providedAnswer is a specialized string (explicit call) or an Event object (onClick)
+    const isExplicitString = typeof providedAnswer === "string";
 
+    // If it's not a string (e.g. event), fallback to state
+    const textToCheck = isExplicitString ? providedAnswer : writtenAnswer;
 
-    const remaining = defectiveQueue.filter(
+    // Validation: If no explicit string provided, AND state is empty, ignore
+    if (!isExplicitString && !textToCheck.trim()) return;
 
+    rememberUserAnswerForStats(currentCard, textToCheck);
 
-      (card) => (cardQualities[card.id] ?? null) !== 5
+    // Compute similarity
+    const correctAnswer = getCardBackText(currentCard);
+    const similarityResult = computeAnswerSimilarity(correctAnswer, textToCheck);
 
+    // Fix: extract score (0-100) and normalize to 0-1 for internal logic consistency
+    // computeAnswerSimilarity returns object { score: number, ... }
+    const rawScore = (similarityResult && typeof similarityResult.score === "number") ? similarityResult.score : 0;
 
-    );
+    // Keyword Boost Logic
+    const { keywords } = extractKeywordsFromDefinition(correctAnswer);
+    const keywordScore = computeKeywordScore(textToCheck, keywords);
 
-
-    if (remaining.length === 0 && defectiveQueue.length > 0) {
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      setCurrentIndex(0);
-
-
-      setDefectiveMessage("Has terminado la ronda de defectuosas de este mazo.");
-
-
-      return;
-
-
+    let finalScore = rawScore;
+    if (keywords.length > 0 && keywordScore !== null) {
+      // 25% similarity, 75% keywords (scaled 0-100)
+      finalScore = Math.round(rawScore * 0.25 + (keywordScore * 100) * 0.75);
     }
 
-
-    if (remaining.length !== defectiveQueue.length) {
-
-
-      setDefectiveQueue(remaining);
-
-
-      setCurrentIndex((prev) =>
-
-
-        remaining.length === 0 ?0 : Math.min(prev, remaining.length - 1)
-
-
-      );
-
-
-    }
-
-
-  }, [cardQualities, defectiveQueue, inDefectiveRound]);
-
-
-
-
-
-  const handleRepeatDefective = () => {
-
-
-    if (!hasDefectiveCards) {
-
-
-      setDefectiveMessage(
-
-
-        "No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!"
-
-
-      );
-
-
-      setIsDefectiveRound(false);
-
-
-      setDefectiveQueue([]);
-
-
-      return;
-
-
-    }
-
-
-    setDefectiveQueue(defectiveCards);
-
-
-    setIsDefectiveRound(true);
-
-
-    setCurrentIndex(0);
-
-
-    setDefectiveMessage("");
-
-
-  };
-
-
-
-  const handleBulkImport = () => {
-
-
-    const activeBulkDeck = decks.find((deck) => deck.id === bulkTargetDeckId);
-
-
-    if (!activeBulkDeck) {
-
-
-      setBulkError("Debes seleccionar un mazo de destino válido.");
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const trimmed = bulkQuestionsText.trim();
-
-
-    const isListDeck = activeBulkDeck.kind === "list";
-
-
-
-
-
-    if (!trimmed) {
-
-
-      setBulkError(
-
-
-        isListDeck
-
-
-          ?"Debes pegar al menos una línea con el formato 'Concepto: elemento 1 / elemento 2 / elemento 3'."
-
-
-          : "Debes pegar al menos una línea con el formato 1.- Pregunta / Respuesta."
-
-
-      );
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const { newCards, ignoredCount } = isListDeck
-
-
-      ?parseBulkListQuestions(trimmed)
-
-
-      : parseBulkQuestions(trimmed);
-
-
-
-
-
-    if (newCards.length === 0) {
-
-
-      setBulkError(
-
-
-        isListDeck
-
-
-          ?"No se pudo importar ninguna tarjeta. Revisa el formato (usa ':' para separar el concepto de la lista y '/' para separar los elementos)."
-
-
-          : "No se pudo importar ninguna tarjeta. Revisa el formato (usa una barra / para separar pregunta y respuesta)."
-
-
-      );
-
-
-      setBulkMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    setDecks((prev) =>
-
-
-      prev.map((deck) => {
-
-
-        if (deck.id !== bulkTargetDeckId) return deck;
-
-
-        const existingCards = Array.isArray(deck.cards) ?deck.cards : [];
-
-
-        const updatedCards =
-
-
-          bulkMergeMode === "replace"
-
-
-            ?newCards
-
-
-            : [...existingCards, ...newCards];
-
-
-        const shuffledCards = shuffle(updatedCards);
-
-
-        return {
-
-
-          ...deck,
-
-
-          cards: shuffledCards,
-
-
-        };
-
-
-      })
-
-
-    );
-
-
-
-
-
-    if (bulkTargetDeckId === activeDeckId) {
-
-
-      setCurrentIndex(0);
-
-
-    }
-
-
-
-
-
-    setBulkQuestionsText("");
-
-
-    setBulkError("");
-
-
-    setBulkMessage(
-
-
-      `Se importaron ${newCards.length} tarjetas correctamente.` +
-
-
-        (ignoredCount > 0
-
-
-          ?` Se ignoraron ${ignoredCount} línea(s) por no cumplir el formato.`
-
-
-          : "")
-
-
-    );
-
-
-    if (bulkMergeMode === "replace") {
-
-
-      setBulkMessage((prevMsg) =>
-
-
-        prevMsg + " El mazo seleccionado fue sobrescrito con estas tarjetas."
-
-
-      );
-
-
-    }
-
-
-  };
-
-
-
-
-
-  const handleCreateDeck = () => {
-
-
-    const trimmedName = newDeckName.trim();
-
-
-
-
-
-    if (!trimmedName) {
-
-
-      setDeckError("Debes ingresar un nombre para el mazo.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const exists = decks.some(
-
-
-      (deck) => deck.name.toLowerCase() === trimmedName.toLowerCase()
-
-
-    );
-
-
-    if (exists) {
-
-
-      setDeckError("Ya existe un mazo con ese nombre.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-
-
-
-    const slug = trimmedName
-
-
-      .toLowerCase()
-
-
-      .normalize("NFD")
-
-
-      .replace(/[\u0300-\u036f]/g, "")
-
-
-      .replace(/[^a-z0-9]+/g, "-")
-
-
-      .replace(/^-+|-+$/g, "");
-
-
-    const newId = `deck-${slug || "sin-nombre"}-${Date.now()}`;
-
-
-
-
-
-    const newDeck = {
-
-
-      id: newId,
-
-
-      name: trimmedName,
-
-
-      kind: newDeckIsList ?"list" : "normal",
-
-
-      cards: [],
-
-
+    const similarity = finalScore / 100;
+
+    // Feedback
+    let feedback = "failure"; // default
+    if (similarity >= 0.95) feedback = "success";
+    else if (similarity >= 0.7) feedback = "partial";
+
+    setAnswerFeedback(feedback);
+
+    // Keyword analysis for popup
+    // const { keywords } = extractKeywordsFromDefinition(correctAnswer); // Removed duplicate
+    const feedbackDetails = {
+      score: finalScore,
+      keywordStats: null, // Could compute
+      recommendation: mapScoreToRecommendation(finalScore)
     };
 
+    openCorrection({
+      correctAnswer,
+      userAnswer: textToCheck,
+      note: currentCard?.note || "",
+      keywords: currentCard?.keywords || keywords,
+      feedbackDetails
+    });
 
-
-
-
-    setDecks((prev) => [...prev, newDeck]);
-
-
-    setActiveDeckId(newId);
-
-
-    setBulkTargetDeckId(newId);
-
-
-    setCurrentIndex(0);
-
-
-
-
-
-    setNewDeckName("");
-
-
-    setNewDeckIsList(false);
-
-
-    setDeckError("");
-
-
-    setDeckMessage(`Mazo "${trimmedName}" creado correctamente.`);
-
-
-  };
-
-
-
-
-
-  const handleDeleteDeck = () => {
-
-
-    const deckToDelete = decks.find((deck) => deck.id === bulkTargetDeckId);
-
-
-    if (!deckToDelete) {
-
-
-      setDeckError("Selecciona un mazo válido para eliminar.");
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
+    if (similarity === 1) {
+      // handleGrade(5); // Optional
     }
 
-
-    if (decks.length <= 1) {
-
-
-      setDeckError(
-
-
-        "Debe existir al menos un mazo. Crea otro antes de borrar este."
-
-
-      );
-
-
-      setDeckMessage("");
-
-
-      return;
-
-
-    }
-
-
-    const confirmed =
-
-
-      typeof window === "undefined"
-
-
-        ?true
-
-
-        : window.confirm(
-
-
-            `¿Seguro que deseas eliminar el mazo "${deckToDelete.name}" y todas sus tarjetas?`
-
-
-          );
-
-
-    if (!confirmed) return;
-
-
-
-
-
-    const remainingDecks = decks.filter((deck) => deck.id !== deckToDelete.id);
-
-
-    const fallbackDeckId = remainingDecks[0]?.id || "";
-
-
-
-
-
-    setDecks(remainingDecks);
-
-
-    setActiveDeckId((prev) =>
-
-
-      prev === deckToDelete.id ?fallbackDeckId : prev
-
-
-    );
-
-
-    setBulkTargetDeckId((prev) =>
-
-
-      prev === deckToDelete.id ?fallbackDeckId : prev
-
-
-    );
-
-
-    if (activeDeckId === deckToDelete.id) {
-
-
-      setCurrentIndex(0);
-
-
-    }
-
-
-
-
-
-    setDeckError("");
-
-
-    setDeckMessage(`Mazo "${deckToDelete.name}" eliminado correctamente.`);
-
-
-  };
-
-
-
-
-
-  const handleWrittenCheck = () => {
-
+  }, [writtenAnswer, currentCard, openCorrection]);
+
+  const handleClozeCheck = useCallback((providedInputs) => {
+    // Reconstruct
+    let userAnswer = "";
+    let correctAnswer = "";
+    let userGapsOnly = [];
+    let correctGapsOnly = [];
+
+    // Determine inputs source
+    // If called from button: likely explicit object.
+    // If called from wrapper/click: might be event or undefined.
+    const inputsToUse = (providedInputs && typeof providedInputs === "object" && !providedInputs.nativeEvent && !providedInputs.preventDefault)
+      ? providedInputs
+      : clozeAnswers;
+
+    clozeStructure.forEach(part => {
+      if (part.type === "text") {
+        userAnswer += part.content;
+        correctAnswer += part.content;
+      } else {
+        const uVal = (inputsToUse[part.id] || "").trim();
+        userAnswer += uVal;
+        correctAnswer += part.answer;
+
+        userGapsOnly.push(uVal);
+        correctGapsOnly.push(part.answer);
+      }
+    });
+
+    rememberUserAnswerForStats(currentCard, userAnswer);
+
+    // Scoring based ONLY on gaps content to avoid inflating score with static text
+    const scoringUser = userGapsOnly.join(" | ");
+    const scoringCorrect = correctGapsOnly.join(" | ");
+
+    const similarityResult = computeAnswerSimilarity(scoringCorrect, scoringUser);
+
+    // Fix: extract score (0-100)
+    const rawScore = (similarityResult && typeof similarityResult.score === "number") ? similarityResult.score : 0;
+    const similarity = rawScore / 100;
+
+    // Feedback
+    let feedback = "failure";
+    if (similarity >= 0.95) feedback = "success";
+    else if (similarity >= 0.7) feedback = "partial";
+
+    setAnswerFeedback(feedback);
+
+    const feedbackDetails = {
+      score: rawScore,
+      keywordStats: null,
+      recommendation: mapScoreToRecommendation(rawScore)
+    };
+
+    openCorrection({
+      correctAnswer,
+      userAnswer,
+      note: currentCard?.note || "",
+      keywords: [],
+      feedbackDetails
+    });
+
+  }, [clozeStructure, currentCard, openCorrection, clozeAnswers]);
+
+
+  // EFFECT: Reset interaction state when card changes
+  useEffect(() => {
+    // Reset all
+    setWrittenAnswer("");
+    setListWrittenAnswer("");
+    setClozeAnswers({});
+    setInitialsAnswer("");
+    setShowHint(false);
+    setShowOfficialBack(false);
+    setListSlotsInputs([]);
+    setListSlotsChecked(false);
+    setMixedSelected(new Set());
+    setMixedChecked(false);
+    setMixedOptions([]);
+    setListFeedback(null);
+    setChoiceOptions([]);
+    setChoiceSelectedId(null);
+    setChoiceAnswered(false);
+    setReorderAnswer([]);
+    setReorderUserOrder([]);
+    setReorderChunks([]);
+    setReorderChecked(false);
+    setShuffledListItems([]);
 
     if (!currentCard) return;
 
-
-    setShowOfficialBack(true);
-
-
-    const trimmedAnswer = (writtenAnswer || "").trim();
-
-
-    if (!trimmedAnswer) {
-
-
-      setAnswerMood("neutral");
-
-
-      setAutoScore(null);
-
-
-      setAutoScoreDetail(null);
-
-
-      setAutoRecommendation(null);
-
-
-      return;
-
-
-    }
-
-
-    const result = computeAnswerSimilarity(
-
-
-      currentCard.back,
-
-
-      trimmedAnswer.length > 0 ?trimmedAnswer : ""
-
-
-    );
-
-
-    const BASE_WEIGHT = 0.3;
-
-
-    const KEYWORD_WEIGHT = 0.7;
-
-
-    let finalScore = result.score;
-
-
-    let finalDetail = { ...result };
-
-
-    if (
-
-
-      !isListDeck &&
-
-
-      Array.isArray(currentCard.keywords) &&
-
-
-      currentCard.keywords.length > 0
-
-
-    ) {
-
-
-      const keywordScoreRatio = computeKeywordScore(
-
-
-        trimmedAnswer,
-
-
-        currentCard.keywords
-
-
-      );
-
-
-      if (keywordScoreRatio != null) {
-
-
-        const keywordScore = Math.round(keywordScoreRatio * 100);
-
-
-        const combinedScore = Math.round(
-
-
-          KEYWORD_WEIGHT * keywordScore + BASE_WEIGHT * result.score
-
-
-        );
-
-
-        finalScore = combinedScore;
-
-
-        finalDetail = {
-
-
-          ...result,
-
-
-          baseScore: result.score,
-
-
-          keywordScore,
-
-
-          keywordScoreRatio,
-
-
-          combinedScore,
-
-
-        };
-
-
+    // Determine effective mode
+    const computedMode = getEffectiveModeForCard(mode, currentCard);
+    // setEffectiveMode(computedMode); // Removed derived state setter
+
+    // Setup specific modes
+    const isList = isListCard(currentCard);
+    setCurrentIsListCard(isList);
+
+    if (isList) {
+      const items = [...(currentCard.listItems || [])];
+      // Shuffle for display if needed
+      if (["list-mixed", "list-order"].includes(computedMode)) {
+        setShuffledListItems(shuffle([...items]));
       }
 
+      if (computedMode === "list-slots") {
+        setListSlotsInputs(new Array(items.length).fill(""));
+      }
 
-    }
-
-
-    setAutoScore(finalScore);
-
-
-    setAutoScoreDetail(finalDetail);
-
-
-    const recommendation = mapScoreToRecommendation(finalScore);
-
-
-    setAutoRecommendation(recommendation);
-
-
-    if (finalScore >= 80) {
-
-
-      setAnswerMood("success");
-
-
-    } else if (finalScore < 40) {
-
-
-      setAnswerMood("failure");
-
-
+      if (computedMode === "list-mixed") {
+        // Fix: Use correct distractor logic
+        const mixedWithDistractors = buildMixedOptionsForCard(currentCard, decks);
+        // Smart sizing is now handled inside buildMixedOptionsForCard (1:1 ratio, capped at 20)
+        setMixedOptions(mixedWithDistractors);
+      }
     } else {
+      // Non-list specific setups
+      if (computedMode === "choice") {
+        const correctAnswer = getCardBackText(currentCard);
+        const distractors = activeDeck ? activeDeck.cards
+          .filter(c => c.id !== currentCard.id)
+          .map(c => ({ id: c.id, text: getCardBackText(c), isCorrect: false })) : [];
 
-
-      setAnswerMood("neutral");
-
-
-    }
-
-
-    if (finalScore >= 80 || (recommendation && recommendation.quality === 5)) {
-
-
-      triggerSuccessGRP("written");
-
-
-    }
-
-
-    if (finalScore >= 95) {
-
-
-      if (!hasGradedCurrent) {
-
-
-        handleGrade(5);
-
-
+        // Pick 3 random distractors
+        const picked = shuffle(distractors).slice(0, 3);
+        const options = shuffle([...picked, { id: currentCard.id, text: correctAnswer, isCorrect: true }]);
+        setChoiceOptions(options);
       }
 
+      if (computedMode === "reorder") {
+        const text = getCardBackText(currentCard);
+
+        // Smart Chunking (3-6 words per chunk)
+        const words = text.split(/\s+/);
+        const chunks = [];
+        let index = 0;
+        while (index < words.length) {
+          const size = Math.floor(Math.random() * 4) + 3; // Random 3 to 6
+          const slice = words.slice(index, index + size).join(" ");
+          chunks.push({
+            id: `chunk-${index}-${Date.now()}`,
+            text: slice
+          });
+          index += size;
+        }
+
+        setReorderChunks(shuffle(chunks));
+        setReorderUserOrder([]);
+        setReorderAnswer(chunks); // Correct order reference not strictly used by equality check but useful
+        setReorderChecked(false);
+      }
 
     }
 
+    setShowHint(false);
+  }, [currentCard, mode, activeDeck]);
 
+
+
+  const handleGrade = useCallback((quality) => {
+    handleGradeSession(quality);
+    if (quality === 5) {
+      const celebrableModes = ["written", "cloze", "initials", "mental"];
+      if (celebrableModes.includes(mode)) {
+        setShowSuccessGRP(true);
+        setLastSuccessMode(mode);
+      }
+    }
+    if (quality >= 4) setAnswerFeedback("correct");
+    else if (quality <= 2) setAnswerFeedback("wrong");
+    else setAnswerFeedback(null);
+  }, [handleGradeSession, mode]);
+
+  const handleAddComment = useCallback((text) => {
+    if (!currentCard) return;
+    const newComment = { id: Date.now(), date: new Date().toISOString(), text: text };
+    updateCardInDeck(activeDeckId, currentCard.id, (card) => ({
+      ...card,
+      comments: [...(card.comments || []), newComment]
+    }));
+  }, [currentCard, activeDeckId, updateCardInDeck]);
+
+  const handleCreateDeckFromBinderWrapper = useCallback(() => {
+    const name = (binderDeckName || "").trim();
+    const isList = !!binderDeckIsList;
+    const error = handleCreateDeckFromBinder(name, isList, () => {
+      setBinderDeckError("");
+      setBinderDeckMessage("Mazo creado correctamente.");
+      setBinderDeckName("");
+      setBinderDeckIsList(false);
+      setShowBinderCreateDeck(false);
+    });
+    if (error) {
+      setBinderDeckError(error);
+      setBinderDeckMessage("");
+    }
+  }, [binderDeckName, binderDeckIsList, handleCreateDeckFromBinder]);
+
+  // --- LOGIC: Defective Mode & Helpers ---
+
+  const cards = activeDeck ? activeDeck.cards : [];
+
+  const defectiveCards = useMemo(() => {
+    return cards.filter(card => {
+      const quality = studiedToday[card.id];
+      return quality !== undefined && quality < 5;
+    });
+  }, [cards, studiedToday]);
+
+  const hasDefectiveCards = defectiveCards.length > 0;
+  const inDefectiveRound = isDefectiveRound && defectiveQueue.length > 0;
+
+  const reshuffleDeck = useCallback((deckId) => {
+    if (!deckId) return;
+    setDecks((prev) => {
+      const deck = prev.find((item) => item.id === deckId);
+      if (!deck) return prev;
+      const cardsToShuffle = Array.isArray(deck.cards) ? deck.cards : [];
+      const shuffledCards = shuffle(cardsToShuffle);
+      return prev.map((item) =>
+        item.id === deckId ? { ...item, cards: shuffledCards } : item
+      );
+    });
+    if (deckId === activeDeckId) {
+      setCurrentIndex(0);
+    }
+  }, [activeDeckId, setDecks, setCurrentIndex]);
+
+  useEffect(() => {
+    if (!inDefectiveRound) return;
+    const remaining = defectiveQueue.filter((card) => {
+      const quality = studiedToday[card.id];
+      return quality !== 5;
+    });
+
+    if (remaining.length === 0 && defectiveQueue.length > 0) {
+      setIsDefectiveRound(false);
+      setDefectiveQueue([]);
+      setCurrentIndex(0);
+      setDefectiveMessage("Has terminado la ronda de defectuosas de este mazo.");
+      return;
+    }
+
+    if (remaining.length !== defectiveQueue.length) {
+      setDefectiveQueue(remaining);
+      setCurrentIndex((prev) =>
+        remaining.length === 0 ? 0 : Math.min(prev, remaining.length - 1)
+      );
+    }
+  }, [studiedToday, defectiveQueue, inDefectiveRound, setIsDefectiveRound, setDefectiveQueue, setCurrentIndex, setDefectiveMessage]);
+
+  const handleRepeatDefective = () => {
+    if (!hasDefectiveCards) {
+      setDefectiveMessage("No hay cartas defectuosas que repetir. ¡Todas están \"La clavé\"!");
+      setIsDefectiveRound(false);
+      setDefectiveQueue([]);
+      return;
+    }
+    setDefectiveQueue(defectiveCards);
+    setIsDefectiveRound(true);
+    setCurrentIndex(0);
+    setDefectiveMessage("");
   };
 
+  const handleNachoTimeout = useCallback(() => {
+    setNachoTimeoutFired(true);
+    if (currentCard) {
+      const correctAnswer = getCardBackText(currentCard);
+      openCorrection({
+        correctAnswer,
+        userAnswer: "(Tiempo agotado)",
+        note: currentCard.note || "",
+        keywords: [],
+        feedbackDetails: { score: 0, recommendation: { label: "Tiempo agotado", color: "#ef4444" } }
+      });
+    }
+  }, [currentCard, openCorrection]);
 
+  const handlePopupGrade = (grade) => {
+    setPopupSelectedGrade(grade);
+    if (!currentCard) return;
 
+    let quality = 0;
+    if (grade === "success") quality = 5;
+    else if (grade === "partial") quality = 3;
+    else quality = 1;
+
+    handleGrade(quality);
+
+    // Check defective logic
+    if (quality < 5) {
+      if (!defectiveQueue.some(c => c.id === currentCard.id)) {
+        setDefectiveQueue(prev => [...prev, currentCard]);
+      }
+    } else if (isDefectiveRound) {
+      // Remove from queue if successful in defective round
+      setDefectiveQueue(prev => prev.filter(c => c.id !== currentCard.id));
+    }
+  };
+
+  const handlePopupNext = () => {
+    setPopupUserAnswer("");
+    setPopupKeywords([]);
+    setPopupFeedbackDetails(null);
+    goToNextCard();
+  };
+
+  // --- Process Mode Helpers ---
+  const [studyingNode, setStudyingNode] = useState(null);
+  const [showProcessStudyModal, setShowProcessStudyModal] = useState(false);
+  const [processStudyRevealed, setProcessStudyRevealed] = useState(false);
+
+  const handleProcessNodeClick = useCallback((node) => {
+    setStudyingNode(node);
+    setProcessStudyRevealed(false);
+    setShowProcessStudyModal(true);
+  }, []);
+
+  const handleProcessGrade = useCallback((quality) => {
+    if (!studyingNode) return;
+    if (quality >= 3 && handleProcessComplete) {
+      handleProcessComplete(activeDeckId, studyingNode.id);
+    }
+    setShowProcessStudyModal(false);
+    setStudyingNode(null);
+  }, [studyingNode, activeDeckId, handleProcessComplete]);
+
+  // --- REORDER LOGIC ---
+  const handleToggleReorderChunk = useCallback((chunk) => {
+    if (reorderChecked) return; // Freeze if already checked
+
+    // Check if it's in userOrder
+    const isInUserOrder = reorderUserOrder.some(c => c.id === chunk.id);
+
+    if (isInUserOrder) {
+      // Remove from User Order -> Back to Pool (implicitly, since we only track User Order)
+      setReorderUserOrder(prev => prev.filter(c => c.id !== chunk.id));
+      // Add back to chunks options? Use state filtering in render or move real objects?
+      // Better approach: Maintain two lists distinct to avoid complex filtering.
+      setReorderChunks(prev => [...prev, chunk]);
+    } else {
+      // Move from Pool -> User Order
+      setReorderChunks(prev => prev.filter(c => c.id !== chunk.id));
+      setReorderUserOrder(prev => [...prev, chunk]);
+    }
+  }, [reorderUserOrder, reorderChecked]);
 
 
   const handleChoiceClick = (option) => {
@@ -5208,15 +2456,21 @@ export default function App() {
 
 
     setChoiceAnswered(true);
-
-
-    setShowOfficialBack(true);
+    const gradeId = option.isCorrect ? "success" : "failure";
+    openCorrection({
+      correctAnswer: getCardBackText(currentCard),
+      userAnswer: option.text || "",
+      note: currentCard?.note || "",
+      keywords: currentCard?.keywords || [],
+      feedbackDetails: null,
+    });
+    setPopupSelectedGrade(gradeId);
 
 
     if (!hasGradedCurrent) {
 
 
-      handleGrade(option.isCorrect ?5 : 1);
+      handleGrade(option.isCorrect ? 5 : 1);
 
 
     }
@@ -5228,3897 +2482,1195 @@ export default function App() {
 
 
 
-  const renderEvaluationButtonsStandard = () => (
 
 
-    <div style={{ marginTop: "1rem" }}>
 
 
-      <div
-
-
-        style={{
-
-
-          marginBottom: "0.5rem",
-
-
-          fontWeight: 600,
-
-
-          color: colors.text,
-
-
-        }}
-
-
-      >
-
-
-        ¿Cómo te fue?
-
-
-      </div>
-
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(5)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <CheckCircle2 size={16} />
-
-
-          La clavé
-
-
-        </button>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(3)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <CircleHelp size={16} />
-
-
-          A medias
-
-
-        </button>
-
-
-        <button
-
-
-          className="study-btn secondary"
-
-
-          style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-          onClick={() => handleGrade(1)}
-
-
-          disabled={hasGradedCurrent}
-
-
-        >
-
-
-          <XCircle size={16} />
-
-
-          Nada que ver
-
-
-        </button>
-
-
-      </div>
-
-
-      {hasGradedCurrent && (
-
-
-        <div
-
-
+  // Helper helper per save comment
+  const handleSaveCommentClick = () => {
+    if (!commentText.trim()) return;
+    handleAddComment(commentText);
+    setCommentText("");
+  };
+
+  const renderCommentsSection = () => {
+    const comments = currentCard?.comments || [];
+    return (
+      <div style={{ marginTop: "1.5rem", paddingTop: "1rem", borderTop: `1px solid ${colors.border}` }}>
+        <h5 style={{ margin: "0 0 0.5rem 0", color: colors.text, fontSize: "0.95rem" }}>
+          Bitácora / Comentarios
+        </h5>
+
+        {/* List existing comments */}
+        {comments.length > 0 && (
+          <div style={{ marginBottom: "1rem", maxHeight: "150px", overflowY: "auto" }}>
+            {comments.map((c) => (
+              <div key={c.id} style={{
+                background: "rgba(241, 245, 249, 0.5)",
+                padding: "0.5rem",
+                borderRadius: "6px",
+                marginBottom: "0.5rem",
+                fontSize: "0.85rem"
+              }}>
+                <div style={{ fontSize: "0.75rem", color: colors.textLight, marginBottom: "0.2rem" }}>
+                  {new Date(c.date).toLocaleString()}
+                </div>
+                <div style={{ whiteSpace: "pre-wrap" }}>{c.text}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Add new comment */}
+        <textarea
+          value={commentText}
+          onChange={(e) => setCommentText(e.target.value)}
+          placeholder="Escribe una nota o reflexión..."
+          rows={2}
           style={{
-
-
-            marginTop: "0.35rem",
-
-
-            fontSize: "0.85rem",
-
-
-            color: colors.muted,
-
-
+            ...textAreaStyle,
+            width: "100%",
+            fontSize: "0.9rem",
+            marginBottom: "0.5rem"
           }}
-
-
+        />
+        <button
+          onClick={handleSaveCommentClick}
+          style={{
+            ...buttonStyles.base,
+            ...buttonStyles.secondary,
+            padding: "0.4rem 0.8rem",
+            fontSize: "0.85rem"
+          }}
         >
+          Guardar nota
+        </button>
+      </div>
+    );
+  };
 
-
+  const renderEvaluationButtonsStandard = () => (
+    <div style={{ marginTop: "1rem" }}>
+      <div
+        style={{
+          marginBottom: "0.5rem",
+          fontWeight: 600,
+          color: colors.text,
+        }}
+      >
+        ¿Cómo te fue?
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(5)}
+          disabled={hasGradedCurrent}
+        >
+          <CheckCircle2 size={16} />
+          La clavé
+        </button>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(3)}
+          disabled={hasGradedCurrent}
+        >
+          <CircleHelp size={16} />
+          A medias
+        </button>
+        <button
+          className="study-btn secondary"
+          style={getButtonStyle("secondary", hasGradedCurrent)}
+          onClick={() => handleGrade(1)}
+          disabled={hasGradedCurrent}
+        >
+          <XCircle size={16} />
+          Nada que ver
+        </button>
+      </div>
+      {hasGradedCurrent && (
+        <div
+          style={{
+            marginTop: "0.35rem",
+            fontSize: "0.85rem",
+            color: colors.muted,
+          }}
+        >
           Autoevaluación registrada para esta tarjeta.
-
-
         </div>
-
-
       )}
 
-
+      {/* Comments Section */}
+      {renderCommentsSection()}
     </div>
-
-
   );
 
 
 
+
+  const handleDeleteNetwork = useCallback((networkId) => {
+    setNetworks(prev => {
+      const next = prev.filter(n => n.id !== networkId);
+      // Persist logic usually handled by effect, but let's be safe
+      // saveStateToStorage({ ...savedState, networks: next }); // simplistic
+      return next;
+    });
+  }, []);
+
+  const handleSaveNetwork = useCallback((network) => {
+    setNetworks(prev => {
+      const index = prev.findIndex(n => n.id === network.id);
+      if (index >= 0) {
+        const next = [...prev];
+        next[index] = network;
+        return next;
+      }
+      return [...prev, network];
+    });
+  }, []);
+
+  const handleSelectBinderDeck = useCallback((deckId) => {
+    setActiveDeckId(deckId);
+    setBinderPage(0);
+  }, [setActiveDeckId]);
+
+  const registerNachoControls = useCallback((controls) => {
+    nachoControlsRef.current = controls;
+  }, []);
+
+
+  const handleCreateSubdeck = useCallback((deckId, name, color) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      const subdecks = deck.subdecks || [];
+      const newSub = {
+        id: `sub-${Date.now()}`,
+        name: name || "Nuevo Submazo",
+        color: color || "#60a5fa"
+      };
+      return { ...deck, subdecks: [...subdecks, newSub] };
+    }));
+  }, [setDecks]);
+
+  const handleToggleCardSubdeck = useCallback((cardId, subdeckId) => {
+    setDecks(prev => {
+      let cardToMove = null;
+      let sourceDeckIndex = -1;
+
+      // Find and remove card from its current location
+      for (let i = 0; i < prev.length; i++) {
+        const cards = prev[i].cards || [];
+        const idx = cards.findIndex(c => c.id === cardId);
+        if (idx !== -1) {
+          cardToMove = cards[idx];
+          sourceDeckIndex = i;
+          break;
+        }
+      }
+
+      if (!cardToMove || sourceDeckIndex === -1) return prev; // Not found
+
+      const next = [...prev];
+      const sourceDeck = { ...next[sourceDeckIndex] };
+      const sourceCards = [...sourceDeck.cards];
+
+      // Update the card's subdeckId
+      const cardIndex = sourceCards.findIndex(c => c.id === cardId);
+      if (cardIndex !== -1) {
+        // Toggle logic: if already in subdeck, remove it (set to undefined/null). If different, set it.
+        const currentSub = sourceCards[cardIndex].subdeckId;
+        const newSubId = currentSub === subdeckId ? undefined : subdeckId;
+
+        sourceCards[cardIndex] = { ...sourceCards[cardIndex], subdeckId: newSubId };
+        sourceDeck.cards = sourceCards;
+        next[sourceDeckIndex] = sourceDeck;
+      }
+
+      return next;
+    });
+  }, [setDecks]);
+
+  const handleBulkLabelCards = useCallback((deckId, cardIds, labelType) => {
+    setDecks((prev) =>
+      prev.map((deck) => {
+        if (deck.id !== deckId) return deck;
+        return {
+          ...deck,
+          cards: deck.cards.map((card) => {
+            if (cardIds.includes(card.id)) {
+              return { ...card, labelType };
+            }
+            return card;
+          }),
+        };
+      })
+    );
+  }, [setDecks]);
+
+
+  const handleDeleteSubdeck = useCallback((deckId, subdeckId) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      const subdecks = (deck.subdecks || []).filter(sd => sd.id !== subdeckId);
+      // Also remove subdeck assignment from cards
+      const cards = (deck.cards || []).map(card =>
+        card.subdeckId === subdeckId ? { ...card, subdeckId: undefined } : card
+      );
+      return { ...deck, subdecks, cards };
+    }));
+  }, [setDecks]);
+
+  const handleMoveCardToDeck = useCallback((cardId, fromDeckId, toDeckId) => {
+    setDecks(prev => {
+      const fromDeckIdx = prev.findIndex(d => d.id === fromDeckId);
+      const toDeckIdx = prev.findIndex(d => d.id === toDeckId);
+      if (fromDeckIdx === -1 || toDeckIdx === -1) return prev;
+
+      const next = [...prev];
+      const fromDeck = { ...next[fromDeckIdx] };
+      const fromCards = [...fromDeck.cards];
+
+      const cardIdx = fromCards.findIndex(c => c.id === cardId);
+      if (cardIdx === -1) return prev;
+
+      const [card] = fromCards.splice(cardIdx, 1);
+      fromDeck.cards = fromCards;
+      next[fromDeckIdx] = fromDeck;
+
+      const toDeck = { ...next[toDeckIdx] };
+      // Remove subdeck association when moving decks likely
+      const movedCard = { ...card, subdeckId: undefined };
+      toDeck.cards = [...(toDeck.cards || []), movedCard];
+      next[toDeckIdx] = toDeck;
+
+      return next;
+    });
+  }, [setDecks]);
+
+  const handleMergeDecks = useCallback((sourceDeckId, targetDeckId) => {
+    setDecks(prev => {
+      const sourceIdx = prev.findIndex(d => d.id === sourceDeckId);
+      const targetIdx = prev.findIndex(d => d.id === targetDeckId);
+      if (sourceIdx === -1 || targetIdx === -1) return prev;
+
+      const next = [...prev];
+      const sourceDeck = next[sourceIdx];
+      const targetDeck = { ...next[targetIdx] }; // Clone target
+
+      // Transfer cards
+      // Option: keep subdeck IDs? Might collide if subdecks don't exist in target.
+      // Safer to stripping subdeck IDs for now or migrated subdecks too.
+      // Simplest: correct move cards, strip subdeck.
+      const movedCards = (sourceDeck.cards || []).map(c => ({ ...c, subdeckId: undefined }));
+
+      targetDeck.cards = [...(targetDeck.cards || []), ...movedCards];
+      next[targetIdx] = targetDeck;
+
+      // Remove source deck
+      next.splice(sourceIdx, 1);
+
+      return next;
+    });
+  }, [setDecks]);
+
+
+  const handleDeleteCardFromDeck = useCallback((cardId, deckId) => {
+    setDecks(prev => prev.map(deck => {
+      if (deck.id !== deckId) return deck;
+      return {
+        ...deck,
+        cards: deck.cards.filter(c => c.id !== cardId)
+      };
+    }));
+  }, [setDecks]);
+
+  const handleCreateCardFromBinder = async () => {
+    const targetDeckId = binderCardDeckId || activeDeckId;
+    console.log("Create Card Debug:", { targetDeckId, binderCardDeckId, activeDeckId, decksCount: decks.length });
+    const targetDeck = decks.find(d => d.id === targetDeckId);
+
+    if (!targetDeck) {
+      setBinderCardError("Selecciona un mazo válido.");
+      return;
+    }
+
+    const front = (binderCardFront || "").trim();
+    const back = (binderCardBack || "").trim();
+
+    // Validation:
+    // If we have images or audio (pendingAudioFile OR pendingAudioBlob),
+    // AND type is 'data', we can allow empty back (dataContent).
+    const hasMedia = pendingImages.length > 0 || pendingAudioFile || pendingAudioBlob;
+    const isData = binderCardType === "data";
+
+    if (!front) {
+      setBinderCardError("La pregunta es requerida.");
+      return;
+    }
+
+    // If NOT data, OR if data but NO media, then back is required.
+    if (!back && (!isData || !hasMedia)) {
+      setBinderCardError(isData ? "Añade texto o multimedia." : "La respuesta es requerida.");
+      return;
+    }
+
+    const newCard = createEmptyCard();
+    newCard.front = front;
+    if (binderCardType === "list") {
+      const items = back.split("/").map(s => s.trim()).filter(Boolean);
+      newCard.listItems = items;
+      newCard.back = items.join(" / ");
+    } else if (binderCardType === "data") {
+      newCard.type = "cartadato";
+      newCard.dataContent = back;
+      newCard.back = back; // Fallback
+    } else {
+      newCard.back = back;
+    }
+
+    newCard.note = (binderCardNote || "").trim();
+    newCard.coverImage = binderCardCover || "";
+
+    // -- GUARDAR IMÁGENES (Data URI + File fallback) --
+    // We save Data URIs to the card JSON for reliability (Client request)
+    // We also attempt to save via IPC for backward compat if needed, but supportImages will take precedence.
+    if (pendingSupportImages.length > 0) {
+      newCard.supportImages = pendingSupportImages;
+    }
+
+    if (pendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
+      // Keep legacy save attempt but don't block
+      for (const file of pendingImages) {
+        try {
+          const buf = await file.arrayBuffer();
+          await window.cartadatoMedia.saveImageForCard(newCard.id, file.name, buf);
+        } catch (err) {
+          console.error("Error guardando imagen (Legacy IPC):", err);
+        }
+      }
+    }
+
+    // -- GUARDAR AUDIO (FILE) --
+    if (pendingAudioFile && window.cartadatoAudio?.saveAudio) {
+      try {
+        await window.cartadatoAudio.saveAudio(newCard.id, pendingAudioFile);
+        newCard.audio = true;
+      } catch (err) {
+        console.error("Error guardando audio (file):", err);
+      }
+    }
+
+    // -- GUARDAR AUDIO (RECORDED) --
+    if (pendingAudioBlob && window.cartadatoAudio?.saveAudio) {
+      try {
+        const filename = `recording-${Date.now()}.webm`;
+        const buf = await pendingAudioBlob.arrayBuffer();
+        await window.cartadatoAudio.saveAudio(newCard.id, filename, buf);
+        newCard.audio = true;
+      } catch (err) {
+        console.error("Error guardando audio (grabado):", err);
+      }
+    }
+
+
+    setDecks(prev => prev.map(d => {
+      if (d.id === targetDeckId) {
+        return { ...d, cards: [...d.cards, newCard] };
+      }
+      return d;
+    }));
+
+    setBinderCardFront("");
+    setBinderCardBack("");
+    setBinderCardNote("");
+    setBinderCardCover("");
+    setBinderCardType("written");
+    setBinderCardError("");
+    setBinderDeckMessage("Carta creada correctamente.");
+
+    // Clear media state
+    setPendingImages([]);
+    setImagePreviews([]);
+    if (resetAudioState) resetAudioState();
+
+    setShowBinderCreateCard(false);
+    setTimeout(() => setBinderDeckMessage(""), 3000);
+  };
+
+
+
+  // Helper for image optimization (reused for cover and support images)
+  const optimizeImage = (file) => {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith("image/")) {
+        reject("Not an image");
+        return;
+      }
+      const MAX_DIM = 1200;
+      const MAX_BYTES = 1.5 * 1024 * 1024;
+      const dataUrlSize = (dataUrl) => {
+        const commaIndex = dataUrl.indexOf(",");
+        const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+        return Math.round((base64.length * 3) / 4);
+      };
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        if (!dataUrl) {
+          reject("Read error");
+          return;
+        }
+        const image = new Image();
+        image.onload = () => {
+          const maxSide = Math.max(image.width, image.height);
+          const scale = maxSide > MAX_DIM ? MAX_DIM / maxSide : 1;
+          const targetWidth = Math.max(1, Math.round(image.width * scale));
+          const targetHeight = Math.max(1, Math.round(image.height * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = targetWidth;
+          canvas.height = targetHeight;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject("Canvas error");
+            return;
+          }
+          ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+          let quality = 0.9;
+          let output = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrlSize(output) > MAX_BYTES && quality > 0.55) {
+            quality -= 0.1;
+            output = canvas.toDataURL("image/jpeg", quality);
+          }
+          resolve(output);
+        };
+        image.onerror = () => reject("Image load error");
+        image.src = dataUrl;
+      };
+      reader.onerror = () => reject("File read error");
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const [pendingSupportImages, setPendingSupportImages] = useState([]); // Array of Data URIs (strings)
+
+  const handleSelectImages = async (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (files.length === 0) return;
+
+    // Show loading state if needed, or just process
+    // Existing previews logic (Blob URLs) is good for immediate feedback
+    if (imagePreviews.length > 0) {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    }
+    const previews = files.map((file) => URL.createObjectURL(file));
+    setImagePreviews(previews);
+
+    // Process for storage
+    try {
+      const optimized = await Promise.all(files.map(file => optimizeImage(file)));
+      setPendingSupportImages(optimized);
+    } catch (err) {
+      console.error("Error optimizando imágenes:", err);
+      setBinderCardError("Error al procesar algunas imágenes.");
+    }
+  };
+
+  const handleBinderCoverFile = (file) => {
+    setBinderCardError("");
+    if (!file) {
+      setBinderCardCover("");
+      return;
+    }
+    if (!file.type || !file.type.startsWith("image/")) {
+      setBinderCardError("Sube un archivo de imagen (jpg, png, webp).");
+      return;
+    }
+
+    // Local constants for this handler if not global
+    const MAX_DIM = 1200;
+    const MAX_BYTES = 1.5 * 1024 * 1024;
+
+    const dataUrlSize = (dataUrl) => {
+      const commaIndex = dataUrl.indexOf(",");
+      const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+      return Math.round((base64.length * 3) / 4);
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) {
+        setBinderCardError("No se pudo leer la imagen.");
+        return;
+      }
+
+      const image = new Image();
+      image.onload = () => {
+        const maxSide = Math.max(image.width, image.height);
+        const scale = maxSide > MAX_DIM ? MAX_DIM / maxSide : 1;
+        const targetWidth = Math.max(1, Math.round(image.width * scale));
+        const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setBinderCardError("No se pudo procesar la imagen.");
+          return;
+        }
+        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+
+        let quality = 0.9;
+        let output = canvas.toDataURL("image/jpeg", quality);
+        while (dataUrlSize(output) > MAX_BYTES && quality > 0.55) {
+          quality -= 0.1;
+          output = canvas.toDataURL("image/jpeg", quality);
+        }
+
+        if (dataUrlSize(output) > MAX_BYTES) {
+          setBinderCardError("La carátula es muy pesada incluso tras optimizar (límite 1.5MB).");
+          return;
+        }
+
+        setBinderCardCover(output);
+      };
+      image.onerror = () => setBinderCardError("No se pudo procesar la imagen.");
+      image.src = dataUrl;
+    };
+    reader.onerror = () => setBinderCardError("No se pudo leer el archivo de imagen.");
+    reader.readAsDataURL(file);
+  };
+
+  const handleOpenCreateCardForDeck = useCallback((deckId) => {
+    console.log("Opening Create Card Modal for deck:", deckId);
+    setBinderCardDeckId(deckId || "");
+    setBinderCardFront("");
+    setBinderCardBack("");
+    setBinderCardNote("");
+    setBinderCardCover("");
+    setBinderCardType("written");
+    setBinderCardError("");
+    setPendingImages([]);
+    setPendingSupportImages([]);
+    setImagePreviews([]);
+    if (resetAudioState) resetAudioState();
+    setShowBinderCreateCard(true);
+  }, [resetAudioState]);
 
 
   const renderEvaluationButtonsMental = () => (
-
-
     <div style={{ marginTop: "1rem" }}>
-
-
       <div
-
-
         style={{
-
-
           marginBottom: "0.5rem",
-
-
           fontWeight: 600,
-
-
           color: colors.text,
-
-
         }}
-
-
       >
-
-
         ¿Cómo te fue?
-
-
       </div>
-
-
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(1)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <XCircle size={16} />
-
-
           No la sabía
-
-
         </button>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(3)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <CircleHelp size={16} />
-
-
           La sabía a medias
-
-
         </button>
-
-
         <button
-
-
           className="study-btn secondary"
-
-
           style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
           onClick={() => handleGrade(5)}
-
-
           disabled={hasGradedCurrent}
-
-
         >
-
-
           <CheckCircle2 size={16} />
-
-
           La sabía perfecto
-
-
         </button>
-
-
       </div>
-
-
-      {hasGradedCurrent && (
-
-
-        <div
-
-
-          style={{
-
-
-            marginTop: "0.35rem",
-
-
-            fontSize: "0.85rem",
-
-
-            color: colors.muted,
-
-
-          }}
-
-
-        >
-
-
-          Autoevaluación registrada para esta tarjeta.
-
-
-        </div>
-
-
-      )}
-
-
     </div>
-
-
   );
-
-
-
-
 
   /* ========= Renderizado específico por modo ========= */
 
-
-
-
-
   const reactionGifSrc = REACTION_GIFS[answerMood] ?? REACTION_GIFS.neutral;
 
-
   const reactionMessage =
-
-
     answerMood === "success"
+      ? "¡Respuesta correcta!"
+      : answerMood === "failure"
+        ? "¡Sigue intentando!"
+        : answerMood === "partial"
+          ? "Buen intento, repásala una vez más"
+          : "Concentra tu energía";
 
-
-      ?"¡Respuesta correcta!"
-
-
-    : answerMood === "failure"
-
-
-      ?"¡Sigue intentando!"
-
-
-      : answerMood === "partial"
-
-
-      ? "Buen intento, repásala una vez más"
-
-
-      : "Concentra tu energía";
-
-
-
-
-
-  let modeContent = null;
-
-
-
-
+  let modeContent = null; // Legacy support
+  let questionNode = null;
+  let interactionNode = null;
+  let checkHandlerForCard = null;
 
   if (currentCard) {
-
-
-    const rawListItems = Array.isArray(currentCard.listItems)
-
-
-      ?currentCard.listItems
-
-
-      : [];
-
-
-    const listItems =
-
-
-      shuffledListItems.length > 0 ?shuffledListItems : rawListItems;
+    const rawListItems = Array.isArray(currentCard.listItems) ? currentCard.listItems : [];
+    const listItems = shuffledListItems.length > 0 ? shuffledListItems : rawListItems;
 
 
 
+    // --- LOGICA DE RENDERIZADO POR TIPO ---
 
+    if (currentCard.type === "cartadato") {
+      // Data Cards: No grading, just content viewing.
+      checkHandlerForCard = goToNextCard; // Or create a specific wrapper if we want to log "viewed"
 
-    if (isListDeck) {
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Ficha de Datos</p>
+        </div>
+      );
 
-
-      if (listItems.length === 0) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-                        <p
-            style={{
-              marginTop: "0.3rem",
-              color: colors.muted,
-              fontSize: "0.9rem",
-              lineHeight: 1.3,
-              textAlign: "center",
-            }}
-          ></p>
-
-
-            </div>
-
-
+      interactionNode = (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <div style={{ fontSize: "0.9rem", color: colors.muted, textAlign: "center" }}>
+            Esta carta contiene información para tu estudio.
           </div>
+          <button
+            className="study-btn primary"
+            style={getButtonStyle("primary")}
+            onClick={() => setShowDataCardPopup(true)}
+          >
+            <BookOpen size={18} />
+            Ver Contenido
+          </button>
+          <button
+            className="study-btn secondary"
+            style={getButtonStyle("secondary")}
+            onClick={goToNextCard}
+          >
+            Siguiente
+          </button>
+        </div>
+      );
 
+    } else if (currentIsListCard) {
+      if (listItems.length === 0) {
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          </div>
+        );
+        interactionNode = null;
+      } else if (effectiveMode === "list-written") {
+        const expectedItems = listItems;
+        const handleCheckListWritten = (answerText) => {
+          // If argument is event or undefined, fallback to state
+          const raw = (typeof answerText === "string") ? answerText : listWrittenAnswer;
 
+          if (typeof answerText !== "string" && !listWrittenAnswer.trim()) return;
+
+          const parts = raw.split(/\n|\/+/).map((s) => s.trim()).filter(Boolean);
+          rememberUserAnswerForStats(currentCard, parts.join(" | "));
+          const result = compareListAnswers(expectedItems, parts);
+          setListFeedback(result);
+          const feedbackDetails = {
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: parts.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
+          });
+        };
+        checkHandlerForCard = handleCheckListWritten;
+
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>
+              Escribe todos los elementos de la lista. Puedes separarlos por saltos de línea o con "/".
+            </p>
+          </div>
         );
 
-
-      } else if (effectiveMode === "list-written") {
-
-
-        const expectedItems = listItems;
-
-
-        const handleCheckListWritten = () => {
-
-
-          const raw = listWrittenAnswer || "";
-
-
-          const parts = raw
-
-
-            .split(/\n|\/+/)
-
-
-            .map((s) => s.trim())
-
-
-            .filter(Boolean);
-
-
-          const result = compareListResponses(parts, expectedItems);
-
-
-          setListFeedback(result);
-
-
-        };
-
-
-        modeContent = (
-
-
+        interactionNode = (
           <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Escribe todos los elementos de la lista. Puedes separarlos por saltos de línea o con "/".
-
-
-              </p>
-
-
-            </div>
-
-
-            <textarea
-
-
+            <ListInput
               value={listWrittenAnswer}
-
-
-              onChange={(e) => setListWrittenAnswer(e.target.value)}
-
-
-              rows={5}
-
-
-              style={{ ...textAreaStyle, minHeight: "160px" }}
-
-
-              placeholder={"Ejemplo:\nOcupación\nTradición\nPrescripción\nAccesión\nLey"}
-
-
+              onChange={setListWrittenAnswer}
+              onCheck={handleCheckListWritten}
+              countItems={expectedItems.length}
             />
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckListWritten}
-
-
-              >
-
-
-                Corregir lista
-
-
-              </button>
-
-
-              <button
-
-
                 className="study-btn secondary"
-
-
                 style={getButtonStyle("secondary")}
-
-
                 onClick={() => setShowOfficialBack(true)}
-
-
               >
-
-
                 Ver lista oficial
-
-
               </button>
-
-
             </div>
-
-
-
-
-
             {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
+              <div style={feedbackCardStyle}>
                 <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
                 <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
                   {expectedItems.map((item, idx) => (
-
-
                     <li key={idx}>
                       {highlightMatches(item, listSlotsInputs[idx] || "")}
                     </li>
-
-
                   ))}
-
-
                 </ul>
-
-
               </div>
-
-
             )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
+            {listFeedback && !showCorrectionPopup && (
+              <div style={feedbackCardStyle}>
                 <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
                 <p>
-
-
                   Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
                   <strong>{listFeedback.totalExpected}</strong> (
-
-
                   <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
                 </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Te faltó mencionar:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos que no corresponden:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score)}%
-                              {match.correct ? " · aceptable" : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
                 {renderEvaluationButtonsStandard()}
-
-
               </div>
-
-
             )}
-
-
           </div>
-
-
         );
-
 
       } else if (effectiveMode === "list-slots") {
-
-
         const expectedItems = listItems;
-
-
         const handleChangeSlot = (index, value) => {
-
-
           setListSlotsInputs((prev) => {
-
-
             const copy = [...prev];
-
-
             copy[index] = value;
-
-
             return copy;
-
-
           });
-
-
         };
-
-
         const handleCheckSlots = () => {
-
-
-          const officialEntries = expectedItems.map((text, officialIndex) => ({
-
-
-            officialIndex,
-
-
-            official: text,
-
-
-          }));
-
-
-          const userEntries = listSlotsInputs
-
-
-            .map((text, userIndex) => ({
-
-
-              userIndex,
-
-
-              user: text || "",
-
-
-            }))
-
-
-            .filter((entry) => entry.user.trim().length > 0);
-
-
-          const pairs = [];
-
-
-          for (const o of officialEntries) {
-
-
-            for (const u of userEntries) {
-
-
-              const similarity = computeAnswerSimilarity(o.official, u.user);
-
-
-              const score = similarity?.score ?? 0;
-
-
-              pairs.push({
-
-
-                officialIndex: o.officialIndex,
-
-
-                official: o.official,
-
-
-                userIndex: u.userIndex,
-
-
-                user: u.user,
-
-
-                score,
-
-
-              });
-
-
-            }
-
-
-          }
-
-
-          pairs.sort((a, b) => (b.score || 0) - (a.score || 0));
-
-
-          const usedOfficial = new Set();
-
-
-          const usedUser = new Set();
-
-
-          const matches = [];
-
-
-          for (const pair of pairs) {
-
-
-            if (usedOfficial.has(pair.officialIndex)) continue;
-
-
-            if (usedUser.has(pair.userIndex)) continue;
-
-
-            matches.push({
-
-
-              ...pair,
-
-
-              correct: (pair.score ?? 0) >= 80,
-
-
-            });
-
-
-            usedOfficial.add(pair.officialIndex);
-
-
-            usedUser.add(pair.userIndex);
-
-
-          }
-
-
-          const correctCount = matches.filter((m) => m.correct).length;
-
-
-          const totalExpected = expectedItems.length;
-
-
-          const scorePercent =
-
-
-            totalExpected > 0
-
-
-              ?Math.round((correctCount / totalExpected) * 100)
-
-
-              : 0;
-
-
-          const globalScore =
-
-
-            matches.length > 0
-
-
-              ?Math.round(
-
-
-                  matches.reduce((acc, m) => acc + (m.score || 0), 0) /
-
-
-                    Math.max(matches.length, 1)
-
-
-                )
-
-
-              : 0;
-
-
-          const missing = officialEntries
-
-
-            .filter(
-
-
-              (entry) =>
-
-
-                !matches.some(
-
-
-                  (m) =>
-
-
-                    m.officialIndex === entry.officialIndex && (m.score ?? 0) >= 80
-
-
-                )
-
-
-            )
-
-
-            .map((entry) => entry.official);
-
-
-          const extra = userEntries
-
-
-            .filter(
-
-
-              (entry) =>
-
-
-                !matches.some(
-
-
-                  (m) =>
-
-
-                    m.userIndex === entry.userIndex && (m.score ?? 0) >= 80
-
-
-                )
-
-
-            )
-
-
-            .map((entry) => entry.user);
-
-
-          const result = {
-
-
-            matches,
-
-
-            correctCount,
-
-
-            totalExpected,
-
-
-            scorePercent,
-
-
-            globalScore,
-
-
-            missing,
-
-
-            extra,
-
-
-          };
-
-
+          const userEntries = listSlotsInputs.map((text) => text || "").filter((text) => text.trim().length > 0);
+          rememberUserAnswerForStats(currentCard, userEntries.join(", "));
+          const result = compareListAnswers(expectedItems, userEntries);
           setListFeedback(result);
-
-
           setListSlotsChecked(true);
-
-
+          const feedbackDetails = {
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: userEntries.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
+          });
         };
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Completa cada casilla con los elementos correctos. El orden no importa; la aplicación se encarga de emparejar tus respuestas con la lista oficial.
-
-
-              </p>
-
-
-            </div>
-
-
-            <div style={{ marginBottom: "0.75rem" }}>
-
-
-              {expectedItems.map((item, index) => {
-
-
-                const userValue = listSlotsInputs[index] || "";
-
-
-                let slotStyle = { ...textInputStyle, marginBottom: "0.4rem" };
-
-
-                if (listSlotsChecked) {
-
-
-                  const matchInfo = listFeedback?.matches?.find(
-                    (m) => m.userIndex === index
-                  );
-                  const score = matchInfo?.score ?? 0;
-                  const isAcceptable = matchInfo?.correct;
-                  const isAlmost = !isAcceptable && score >= 40;
-                  const hasUser = userValue.trim().length > 0;
-
-
-                  if (hasUser) {
-                    slotStyle = {
-                      ...slotStyle,
-                      borderColor: isAcceptable
-                        ?"#16a34a"
-                        : isAlmost
-                        ?"#f59e0b"
-                        : "#dc2626",
-                      backgroundColor: isAcceptable
-                        ?"#ecfdf3"
-                        : isAlmost
-                        ?"#fffbeb"
-                        : "#fef2f2",
-                    };
-                  }
-
-
-                }
-
-
-                return (
-
-
-                  <div key={index} style={{ marginBottom: "0.35rem" }}>
-
-
-                    <label
-
-
-                      style={{
-
-
-                        fontSize: "0.85rem",
-
-
-                        color: colors.muted,
-
-
-                        display: "block",
-
-
-                        marginBottom: "0.15rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      Elemento {index + 1}
-
-
-                    </label>
-
-
-                    <input
-
-
-                      type="text"
-
-
-                      value={userValue}
-
-
-                      onChange={(e) => handleChangeSlot(index, e.target.value)}
-
-
-                      style={slotStyle}
-
-
-                      placeholder="Escribe aquí..."
-
-
-                    />
-
-
-                  </div>
-
-
-                );
-
-
-              })}
-
-
-            </div>
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
-              <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckSlots}
-
-
-              >
-
-
-                Corregir casillas
-
-
-              </button>
-
-
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
-
-
-            </div>
-
-
-
-
-
-            {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, officialIndex) => {
-                    const match = listFeedback?.matches?.find(
-                      (m) => m.officialIndex === officialIndex
-                    );
-                    const userText = match?.user || "";
-                    return (
-                      <li key={officialIndex}>
-                        {highlightMatches(item, userText)}
-                      </li>
-                    );
-                  })}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                  {typeof listFeedback.globalScore === "number" && (
-
-
-                    <>
-
-
-                      {" · "}Similitud global:{" "}
-
-
-                      <strong>{listFeedback.globalScore}%</strong>
-
-
-                    </>
-
-
-                  )}
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Elementos correctos no ingresados o mal escritos:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Respuestas incorrectas o sobrantes:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {Array.isArray(listFeedback.matches) &&
-                  listFeedback.matches.length > 0 && (
-                    <div style={{ marginTop: "0.5rem" }}>
-                      <h5 style={{ margin: "0 0 0.35rem 0" }}>
-                        Detalle de similitud
-                      </h5>
-                      <ul style={{ paddingLeft: "1.1rem", margin: 0, lineHeight: 1.5 }}>
-                        {listFeedback.matches.map((match, idx) => (
-                          <li key={idx}>
-                            <strong>{match.user || "(vacío)"}</strong>
-                            {" → "}
-                            {match.official || "Sin coincidencia"}{" "}
-                            <span style={{ color: colors.muted }}>
-                              (Similitud: {Math.round(match.score ?? 0)}%
-                              {match.correct
-                                ? " · aceptable"
-                                : match.score >= 40
-                                ? " · casi"
-                                : " · bajo"})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
-
-
+        checkHandlerForCard = handleCheckSlots;
+
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>
+              Completa cada casilla con los elementos correctos.
+            </p>
           </div>
-
-
         );
 
+        interactionNode = (
+          <div>
+            <div style={{ marginBottom: "0.75rem" }}>
+              {expectedItems.map((item, index) => {
+                const userValue = listSlotsInputs[index] || "";
+                return (
+                  <div key={index} style={{ marginBottom: "0.35rem" }}>
+                    <label style={{ fontSize: "0.85rem", color: colors.muted }}>Elemento {index + 1}</label>
+                    <input
+                      type="text"
+                      value={userValue}
+                      onChange={(e) => handleChangeSlot(index, e.target.value)}
+                      style={textInputStyle}
+                      placeholder="Escribe aquí..."
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button className="study-btn primary" style={getButtonStyle("primary")} onClick={handleCheckSlots}>Corregir</button>
+              <button className="study-btn secondary" style={getButtonStyle("secondary")} onClick={() => setShowOfficialBack(true)}>Ver oficial</button>
+            </div>
+            {showOfficialBack && (
+              <div style={feedbackCardStyle}>
+                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
+                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
+                  {expectedItems.map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            {listFeedback && (
+              <div style={feedbackCardStyle}>
+                <h4 style={{ marginTop: 0 }}>Resultados: {listFeedback.scorePercent}%</h4>
+                {renderEvaluationButtonsStandard()}
+              </div>
+            )}
+          </div>
+        );
 
       } else if (effectiveMode === "list-mixed") {
-
-
         const expectedItems = listItems;
-
-
-        const optionsToShow =
-
-
-          mixedOptions.length > 0 ?mixedOptions : expectedItems;
-
-
-        const normalizedExpectedSet = new Set(
-
-
-          expectedItems.map((item) => normalizeListItem(item)).filter(Boolean)
-
-
-        );
-
-
+        const optionsToShow = mixedOptions.length > 0 ? mixedOptions : expectedItems;
+        const normalizedExpectedSet = new Set(expectedItems.map((item) => normalizeListItem(item)).filter(Boolean));
         const toggleOption = (option) => {
-
-
           setMixedSelected((prev) => {
-
-
             const next = new Set(prev);
-
-
-            if (next.has(option)) {
-
-
-              next.delete(option);
-
-
-            } else {
-
-
-              next.add(option);
-
-
-            }
-
-
+            if (next.has(option)) next.delete(option); else next.add(option);
             return next;
-
-
           });
-
-
         };
-
-
         const handleCheckMixed = () => {
-
-
           const selectedArray = Array.from(mixedSelected);
-
-
+          rememberUserAnswerForStats(currentCard, selectedArray.join(", "));
           const result = compareListAnswers(expectedItems, selectedArray);
-
-
           setListFeedback(result);
-
-
           setMixedChecked(true);
-
-
+          const feedbackDetails = {
+            score: result.scorePercent,
+            keywordStats: null,
+            recommendation: mapScoreToRecommendation(result.scorePercent),
+          };
+          openCorrection({
+            correctAnswer: expectedItems.join(" / "),
+            userAnswer: selectedArray.join(" / "),
+            note: currentCard?.note || "",
+            keywords: [],
+            feedbackDetails,
+          });
         };
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Selecciona todos los elementos que realmente pertenecen a esta lista y luego presiona "Verificar selección".
-
-
-              </p>
-
-
-            </div>
-
-
-            <div style={{ marginBottom: "0.75rem" }}>
-
-
-              {optionsToShow.length === 0 ?(
-
-
-                <p style={{ color: colors.muted }}>
-
-
-                  No hay opciones disponibles para esta lista.
-
-
-                </p>
-
-
-              ) : (
-
-
-                optionsToShow.map((option, idx) => {
-
-
-                  const isSelected = mixedSelected.has(option);
-
-
-                  const normOption = normalizeListItem(option);
-
-
-                  const isActuallyCorrect = normalizedExpectedSet.has(normOption);
-
-
-                  let rowStyle = {
-
-
-                    padding: "0.4rem 0.6rem",
-
-
-                    borderRadius: "10px",
-
-
-                    marginBottom: "0.35rem",
-
-
-                    border: `1px solid ${colors.border}`,
-
-
-                    backgroundColor: "#fff",
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.5rem",
-
-
-                  };
-
-
-                  if (mixedChecked) {
-
-
-                    if (isActuallyCorrect && isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#16a34a",
-
-
-                        backgroundColor: "#ecfdf3",
-
-
-                      };
-
-
-                    } else if (!isActuallyCorrect && isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#dc2626",
-
-
-                        backgroundColor: "#fef2f2",
-
-
-                      };
-
-
-                    } else if (isActuallyCorrect && !isSelected) {
-
-
-                      rowStyle = {
-
-
-                        ...rowStyle,
-
-
-                        borderColor: "#facc15",
-
-
-                        backgroundColor: "#fef9c3",
-
-
-                      };
-
-
-                    }
-
-
-                  }
-
-
-                  return (
-
-
-                    <label key={`${option}-${idx}`} style={rowStyle}>
-
-
-                      <input
-
-
-                        type="checkbox"
-
-
-                        checked={isSelected}
-
-
-                        onChange={() => toggleOption(option)}
-
-
-                      />
-
-
-                      <span>{option}</span>
-
-
-                    </label>
-
-
-                  );
-
-
-                })
-
-
-              )}
-
-
-            </div>
-
-
-            <div
-
-
-              style={{
-
-
-                marginTop: "0.75rem",
-
-
-                display: "flex",
-
-
-                gap: "0.5rem",
-
-
-                flexWrap: "wrap",
-
-
-              }}
-
-
-            >
-
-
-              <button
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleCheckMixed}
-
-
-              >
-
-
-                Verificar selección
-
-
-              </button>
-
-
-              <button
-
-
-                className="study-btn secondary"
-
-
-                style={getButtonStyle("secondary")}
-
-
-                onClick={() => setShowOfficialBack(true)}
-
-
-              >
-
-
-                Ver lista oficial
-
-
-              </button>
-
-
-            </div>
-
-
-
-
-
-            {showOfficialBack && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Lista oficial</h4>
-
-
-                <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                  {expectedItems.map((item, idx) => (
-
-
-                    <li key={idx}>{item}</li>
-
-
-                  ))}
-
-
-                </ul>
-
-
-              </div>
-
-
-            )}
-
-
-
-
-
-            {listFeedback && (
-
-
-              <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-                <h4 style={{ marginTop: 0 }}>Resultados</h4>
-
-
-                <p>
-
-
-                  Aciertos: <strong>{listFeedback.correctCount}</strong> de{" "}
-
-
-                  <strong>{listFeedback.totalExpected}</strong> (
-
-
-                  <strong>{listFeedback.scorePercent}%</strong>)
-
-
-                </p>
-
-
-                {listFeedback.missing.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Correctos que no seleccionaste:</strong>{" "}
-
-
-                    {listFeedback.missing.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {listFeedback.extra.length > 0 && (
-
-
-                  <p>
-
-
-                    <strong>Seleccionaste elementos que no pertenecen:</strong>{" "}
-
-
-                    {listFeedback.extra.join(" · ")}
-
-
-                  </p>
-
-
-                )}
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            )}
-
-
+        checkHandlerForCard = handleCheckMixed;
+
+        questionNode = (
+          <div style={questionBoxStyle}>
+            <div style={layoutStyles.questionText}>{currentCard.front}</div>
+            <p style={layoutStyles.helperText}>Selecciona los elementos correctos.</p>
           </div>
-
-
         );
-
+        interactionNode = (
+          <div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
+              {optionsToShow.map((option, idx) => {
+                const isSelected = mixedSelected.has(option);
+                const normOption = normalizeListItem(option);
+                const isActuallyCorrect = normalizedExpectedSet.has(normOption);
+                let borderColor = colors.border;
+                let bgColor = "#fff";
+                if (mixedChecked) {
+                  if (isActuallyCorrect && isSelected) { borderColor = "#16a34a"; bgColor = "#ecfdf3"; }
+                  else if (!isActuallyCorrect && isSelected) { borderColor = "#dc2626"; bgColor = "#fef2f2"; }
+                  else if (isActuallyCorrect) { borderColor = "#facc15"; bgColor = "#fef9c3"; }
+                } else if (isSelected) {
+                  borderColor = colors.primary; bgColor = "rgba(37,99,235,0.04)";
+                }
+                return (
+                  <label key={idx} style={{ padding: "0.6rem", borderRadius: "10px", border: `1px solid ${borderColor}`, backgroundColor: bgColor, display: "flex", gap: "0.5rem", cursor: "pointer" }}>
+                    <input type="checkbox" checked={isSelected} onChange={() => toggleOption(option)} disabled={mixedChecked} style={{ accentColor: colors.primary }} />
+                    <span style={{ fontSize: "0.9rem" }}>{option}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+              <button className="study-btn primary" style={getButtonStyle("primary")} onClick={handleCheckMixed} disabled={mixedChecked}>Verificar</button>
+            </div>
+            {listFeedback && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
+          </div>
+        );
 
       } else {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-              <p style={layoutStyles.helperText}>
-
-
-                Este mazo es de tipo lista. Selecciona uno de los modos especializados para continuar.
-
-
-              </p>
-
-
-            </div>
-
-
-          </div>
-
-
-        );
-
-
-      }
-
-
-    } else if (effectiveMode === "written") {
-
-
-      modeContent = (
-
-
-        <div>
-
-
+        // Fallback list
+        questionNode = (
           <div style={questionBoxStyle}>
-
-
             <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Escribe la respuesta completa y luego compárala con la oficial.
-
-
-            </p>
-
-
+            <p style={layoutStyles.helperText}>Modo lista genérico.</p>
           </div>
-
-
-          <textarea
-
-
-            value={writtenAnswer}
-
-
-            onChange={(e) => setWrittenAnswer(e.target.value)}
-
-
-            rows={5}
-
-
-            style={textAreaStyle}
-
-
-            placeholder="Escribe aquí tu respuesta completa..."
-
-
-          />
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "0.75rem",
-
-
-              display: "flex",
-
-
-              gap: "0.5rem",
-
-
-              flexWrap: "wrap",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary")}
-
-
-              onClick={handleWrittenCheck}
-
-
-            >
-
-
-              Comprobar
-
-
-            </button>
-
-
-          </div>
-
-
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Tu respuesta</h4>
-
-
-              <p>
-
-
-                {writtenAnswer && writtenAnswer.trim().length > 0 ?(
-
-
-                  writtenAnswer
-
-
-                ) : (
-
-
-                  <em>(No escribiste ninguna respuesta.)</em>
-
-
-                )}
-
-
-              </p>
-
-
-              <h4>Respuesta oficial (palabras coincidentes marcadas)</h4>
-
-
-              <p>{highlightMatches(currentCard.back, writtenAnswer)}</p>
-
-
-              {autoScore != null && autoScoreDetail && (
-
-
-                <div
-
-
-                  style={{
-
-
-                    marginTop: "0.75rem",
-
-
-                    padding: "0.75rem 0.9rem",
-
-
-                    borderRadius: "14px",
-
-
-                    border: `1px solid ${colors.border}`,
-
-
-                    backgroundColor: "#eef2ff",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
-
-
-                    Evaluación automática de tu respuesta
-
-
-                  </div>
-
-
-                  <div>
-
-
-                    Coincidencia global: <strong>{autoScore}%</strong>
-
-
-                    {autoRecommendation && (
-
-
-                      <>
-
-
-                        {" "}
-
-
-                        · <em>{autoRecommendation.label}</em>
-
-
-                      </>
-
-
-                    )}
-
-
-                  </div>
-
-
-                  <div style={{ marginTop: "0.25rem", color: colors.muted }}>
-
-                    {hasKeywordDetail
-                      ? "Palabras clave recuperadas:"
-                      : "Palabras coincidentes:"}{" "}
-                    <strong>
-                      {keywordDisplayMatched} / {keywordDisplayTotal}
-                    </strong>{" "}
-                    ({keywordPercent}%) - Orden aproximado:{" "}
-                    <strong>{orderPercent}%</strong>
-                  </div>
-
-                  {autoRecommendation && (
-
-
-                    <div style={{ marginTop: "0.4rem" }}>
-
-
-                      <button
-
-
-                        type="button"
-
-
-                        className="study-btn secondary"
-
-
-                        style={getButtonStyle("secondary", hasGradedCurrent)}
-
-
-                        onClick={() => {
-
-
-                          if (!hasGradedCurrent) {
-
-
-                            handleGrade(autoRecommendation.quality);
-
-
-                          }
-
-
-                        }}
-
-
-                        disabled={hasGradedCurrent}
-
-
-                      >
-
-
-                        Aplicar recomendación automática
-
-
-                      </button>
-
-
-                    </div>
-
-
-                  )}
-
-
-                </div>
-
-
-              )}
-
-
-              {renderEvaluationButtonsStandard()}
-
-
-            </div>
-
-
-          )}
-
-
-        </div>
-
-
-      );
-
-
-    } else if (effectiveMode === "cloze") {
-
-
-      const clozeTemplate = getClozeTemplateForCard(currentCard);
-
-
-      if (!clozeTemplate) {
-
-
-        modeContent = (
-
-
-          <div>
-
-
-            <div style={questionBoxStyle}>
-
-
-              <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            </div>
-
-
-            <div style={warningCardStyle}>
-
-
-              Esta tarjeta no tiene versión cloze configurada. Elige otra tarjeta
-
-
-              o usa otro modo.
-
-
-            </div>
-
-
-          </div>
-
-
         );
+        interactionNode = null;
+      }
+    } else if (effectiveMode === "written") {
+      checkHandlerForCard = handleWrittenCheck;
 
-
-    } else {
-
-
-        const { segments, gaps } = parseCloze(clozeTemplate);
-
-
-      const handleClozeCorrection = () => {
-
-
-        setClozeChecked(true);
-
-
-        const allCorrect = gaps.every((gap, index) => {
-
-
-          const user = clozeInputs[index] || "";
-
-
-          return normalizeForCompare(user) === normalizeForCompare(gap);
-
-
-        });
-
-
-        if (allCorrect) {
-
-
-          triggerSuccessGRP("cloze");
-
-
-        }
-
-
+      // Define local styles for this block since main App scope doesn't have them
+      const labelStyle = {
+        fontSize: "0.85rem",
+        color: colors.textLight,
+        marginBottom: "0.35rem",
+        fontWeight: 600,
+        letterSpacing: "0.02em",
+      };
+      const textBoxStyle = {
+        backgroundColor: "#f8fafc",
+        border: `1px solid ${colors.border}`,
+        borderRadius: "12px",
+        padding: "0.85rem 0.95rem",
+        color: colors.text,
+        lineHeight: 1.5,
+      };
+      const noteBoxStyle = {
+        ...textBoxStyle,
+        backgroundColor: "rgba(15, 23, 42, 0.04)",
+        maxHeight: "180px",
+        overflowY: "auto",
       };
 
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Escribe la respuesta completa.</p>
 
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Rellena cada espacio y pulsa en "Corregir" para autoevaluarte.
-
-
-            </p>
-
-
+          {/* Note Display (Main Study View) */}
+          {currentCard.note && currentCard.note.trim() && (
+            <div style={{ marginTop: "1rem" }}>
+              <div style={labelStyle}>Nota (Contexto)</div>
+              <div style={{ ...noteBoxStyle, whiteSpace: "pre-wrap" }}>{currentCard.note}</div>
             </div>
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary", showCloze)}
-
-
-              onClick={() => setShowCloze(true)}
-
-
-              disabled={showCloze}
-
-
-            >
-
-
-              Mostrar cloze
-
-
-            </button>
-
-
-            {showCloze && (
-
-
-              <div style={{ marginTop: "1rem" }}>
-
-
-                <p style={{ fontWeight: 600, marginBottom: "0.75rem" }}>
-
-
-                  Completa los espacios:
-
-
-                </p>
-
-
-                <p style={{ lineHeight: 2, color: colors.text }}>
-
-
-                  {segments.map((segment, index) => {
-
-
-                    const hasGap = index < gaps.length;
-
-
-                    let inputStyle = { ...clozeInputStyle };
-
-
-                    if (clozeChecked && hasGap) {
-
-
-                      const user = clozeInputs[index] || "";
-
-
-                      const solution = gaps[index];
-
-
-                      const correct =
-
-
-                        normalizeForCompare(user) ===
-
-
-                        normalizeForCompare(solution);
-
-
-                      inputStyle = {
-
-
-                        ...inputStyle,
-
-
-                        borderColor: correct ?"#16a34a" : "#dc2626",
-
-
-                        backgroundColor: correct ?"#ecfdf3" : "#fef2f2",
-
-
-                      };
-
-
-                    }
-
-
-
-
-
-                    return (
-
-
-                      <React.Fragment key={index}>
-
-
-                        {segment}
-
-
-                        {hasGap && (
-
-
-                          <input
-
-
-                            type="text"
-
-
-                            value={clozeInputs[index] || ""}
-
-
-                            onChange={(e) => {
-
-
-                              const value = e.target.value;
-
-
-                              setClozeInputs((prev) => {
-
-
-                                const copy = [...prev];
-
-
-                                copy[index] = value;
-
-
-                                return copy;
-
-
-                              });
-
-
-                            }}
-
-
-                            style={inputStyle}
-
-
-                            placeholder="[...]"
-
-
-                          />
-
-
-                        )}
-
-
-                      </React.Fragment>
-
-
-                    );
-
-
-                  })}
-
-
-                </p>
-
-
-                <button
-
-
-                  className="study-btn primary"
-
-
-                  style={getButtonStyle("primary")}
-
-
-                  onClick={handleClozeCorrection}
-
-
-                >
-
-
-                  Corregir espacios
-
-
-                </button>
-
-
-                {clozeChecked && (
-
-
-                  <div style={feedbackCardStyle}>
-
-
-                    <h4 style={{ marginTop: 0 }}>Soluciones</h4>
-
-
-                    <ul style={{ paddingLeft: "1.1rem", margin: 0 }}>
-
-
-                      {gaps.map((gap, index) => {
-
-
-                        const user = clozeInputs[index] || "";
-
-
-                        const correct =
-
-
-                          normalizeForCompare(user) ===
-
-
-                          normalizeForCompare(gap);
-
-
-                        return (
-
-
-                          <li key={index}>
-
-
-                            <strong>Espacio {index + 1}:</strong>{" "}
-
-
-                            <span
-
-
-                              style={{
-
-
-                                color: correct ?"#0f9d58" : "#dc2626",
-
-
-                                fontWeight: 600,
-
-
-                              }}
-
-
-                            >
-
-
-                              {correct ?"Correcto" : "Incorrecto"}
-
-
-                            </span>{" "}
-
-
-                            {user && (
-
-
-                              <>
-
-
-                                | Tu respuesta: <code>{user}</code>{" "}
-
-
-                              </>
-
-
-                            )}
-
-
-                            | Solución: <code>{gap}</code>
-
-
-                          </li>
-
-
-                        );
-
-
-                      })}
-
-
-                    </ul>
-
-
-                    {renderEvaluationButtonsStandard()}
-
-
-                  </div>
-
-
-                )}
-
-
-              </div>
-
-
-            )}
-
-
-          </div>
-
-
+          )}
+        </div>
+      );
+      interactionNode = (
+        <div>
+          <StudyInput
+            value={writtenAnswer}
+            onChange={setWrittenAnswer}
+            onCheck={(t) => handleWrittenCheck(t)}
+            onGiveUp={() => handleWrittenCheck("")}
+            placeholder="Respuesta..."
+          />
+          {showOfficialBack && (
+            <div style={feedbackCardStyle}>
+              <h4 style={{ marginTop: 0 }}>Oficial</h4>
+              <p>{getCardBackText(currentCard)}</p>
+              {renderEvaluationButtonsStandard()}
+            </div>
+          )}
+        </div>
+      );
+    } else if (effectiveMode === "cloze") {
+      const clozeTemplate = getClozeTemplateForCard(currentCard);
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+        </div>
+      );
+      if (!clozeTemplate) {
+        interactionNode = <div style={warningCardStyle}>Tarjeta sin cloze.</div>;
+      } else {
+        interactionNode = (
+          <ClozeInput
+            clozeParts={clozeStructure}
+            value={clozeAnswers}
+            onChange={setClozeAnswers}
+            onCheck={handleClozeCheck}
+          />
         );
-
-
       }
 
 
-  } else if (effectiveMode === "choice") {
-
-
-    if (cards.length < 3) {
-
-
-      modeContent = (
-
-
-        <div>
-
-
+    } else if (effectiveMode === "choice") {
+      if (choiceOptions.length < 3) {
+        questionNode = (
+          <div style={questionBoxStyle}><div style={layoutStyles.questionText}>{currentCard.front}</div></div>
+        );
+        interactionNode = <div style={warningCardStyle}>Opciones insuficientes.</div>;
+      } else {
+        questionNode = (
           <div style={questionBoxStyle}>
-
-
             <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
+            <p style={layoutStyles.helperText}>Elige la opción correcta.</p>
           </div>
-
-
-          <div style={warningCardStyle}>
-
-
-            Necesitas al menos 3 tarjetas en el mazo para usar el modo de selección múltiple.
-
-
-          </div>
-
-
-        </div>
-
-
-      );
-
-
-    } else if (choiceOptions.length < 3) {
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-          </div>
-
-
-          <div style={warningCardStyle}>
-
-
-            No se pudieron generar opciones por ahora. Revisa tu mazo e inténtalo nuevamente.
-
-
-          </div>
-
-
-        </div>
-
-
-      );
-
-
-    } else {
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Elige la respuesta correcta entre las 3 opciones.
-
-
-            </p>
-
-
-          </div>
-
-
+        );
+        interactionNode = (
           <div style={choiceOptionsGridStyle}>
-
-
-            {choiceOptions.map((opt, index) => {
-
-
-              const isSelected = choiceSelectedId === opt.id;
-
-
-              const isCorrect = opt.isCorrect;
-
-
-              const hasAnswered = choiceAnswered;
-
-
-              let borderColor = colors.border;
-
-
-              let background = "#fff";
-
-
-              let boxShadow = "0 10px 18px rgba(15, 23, 42, 0.06)";
-
-
-
-
-
-              if (isSelected && !hasAnswered) {
-
-
-                borderColor = colors.primary;
-
-
-                boxShadow = "0 12px 20px rgba(99, 102, 241, 0.3)";
-
-
-              }
-
-
-
-
-
-              if (hasAnswered) {
-
-
-                if (isCorrect && isSelected) {
-
-
-                  borderColor = "#16a34a";
-
-
-                  background = "#ecfdf3";
-
-
-                  boxShadow = "0 12px 20px rgba(22, 163, 74, 0.35)";
-
-
-                } else if (!isCorrect && isSelected) {
-
-
-                  borderColor = "#dc2626";
-
-
-                  background = "#fef2f2";
-
-
-                  boxShadow = "0 12px 20px rgba(220, 38, 38, 0.25)";
-
-
-                } else if (isCorrect) {
-
-
-                  borderColor = "#16a34a";
-
-
-                  background = "#f0fdf4";
-
-
-                }
-
-
-              }
-
-
-
-
-
-              return (
-
-
-                <div
-
-
-                  key={`${opt.id}-${index}`}
-
-
-                  style={{
-
-
-                    ...choiceOptionStyle,
-
-
-                    border: `1px solid ${borderColor}`,
-
-
-                    background,
-
-
-                    boxShadow,
-
-
-                    cursor: hasAnswered ?"default" : "pointer",
-
-
-                    transform:
-
-
-                      isSelected && !hasAnswered ?"translateY(-2px)" : "translateY(0)",
-
-
-                    pointerEvents: hasAnswered ?"none" : "auto",
-
-
-                  }}
-
-
-                  onClick={() => {
-
-
-                    if (!hasAnswered) {
-
-
-                      handleChoiceClick(opt);
-
-
-                    }
-
-
-                  }}
-
-
-                >
-
-
-                  <div
-
-
-                    style={{
-
-
-                      fontSize: "0.8rem",
-
-
-                      color: colors.muted,
-
-
-                      marginBottom: "0.35rem",
-
-
-                    }}
-
-
-                  >
-
-
-                    Opción {index + 1}
-
-
-                  </div>
-
-
-                  <div style={{ fontSize: "0.95rem", color: colors.text }}>
-
-
-                    {opt.text}
-
-
-                  </div>
-
-
-                  {choiceAnswered && isSelected && isCorrect && (
-
-
-                    <div
-
-
-                      style={{
-
-
-                        marginTop: "0.4rem",
-
-
-                        fontSize: "0.8rem",
-
-
-                        color: "#16a34a",
-
-
-                        fontWeight: 600,
-
-
-                        display: "flex",
-
-
-                        alignItems: "center",
-
-
-                        gap: "0.35rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      <span
-
-
-                        style={{
-
-
-                          width: "18px",
-
-
-                          height: "18px",
-
-
-                          borderRadius: "50%",
-
-
-                          backgroundColor: "#16a34a",
-
-
-                          color: "#fff",
-
-
-                          display: "inline-flex",
-
-
-                          alignItems: "center",
-
-
-                          justifyContent: "center",
-
-
-                          fontSize: "0.7rem",
-
-
-                        }}
-
-
-                      >
-
-
-                        ?
-
-
-                      </span>
-
-
-                      ¡Correcto!
-
-
-                    </div>
-
-
-                  )}
-
-
-                </div>
-
-
-              );
-
-
-            })}
-
-
+            {choiceOptions.map((opt, idx) => (
+              <div key={idx} style={choiceOptionStyle} onClick={() => !choiceAnswered && handleChoiceClick(opt)}>
+                <div>{opt.text}</div>
+                {choiceAnswered && choiceSelectedId === opt.id && (opt.isCorrect ? "Correcto" : "Incorrecto")}
+              </div>
+            ))}
+            {choiceAnswered && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
           </div>
-
-
-          {choiceAnswered && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              {choiceOptions.find((opt) => opt.id === choiceSelectedId)?.isCorrect ?(
-
-
-                <>
-
-
-                  <h4 style={{ marginTop: 0 }}>?¡Correcto!</h4>
-
-
-                  <p>Esta es la definición oficial:</p>
-
-
-                </>
-
-
-              ) : (
-
-
-                <>
-
-
-                  <h4 style={{ marginTop: 0 }}>?No es la correcta.</h4>
-
-
-                  <p>Revisa la definición oficial:</p>
-
-
-                </>
-
-
-              )}
-
-
-              <p>{getCardBackText(currentCard) || "Sin respuesta disponible."}</p>
-
-
-            </div>
-
-
-          )}
-
-
+        );
+      }
+    } else if (effectiveMode === "initials") {
+      const hint = buildInitialsHint(getCardBackText(currentCard));
+      const handleInitialsReveal = () => {
+        rememberUserAnswerForStats(currentCard, initialsAnswer);
+        openCorrection({ correctAnswer: getCardBackText(currentCard), userAnswer: initialsAnswer, note: currentCard?.note || "", keywords: [], feedbackDetails: null });
+      };
+      checkHandlerForCard = handleInitialsReveal;
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <button className="study-btn secondary" onClick={() => setShowHint(true)} disabled={showHint}>Pista</button>
+          {showHint && <p style={{ fontFamily: "monospace" }}>{hint}</p>}
         </div>
-
-
       );
-
-
-    }
-
-
-  } else if (effectiveMode === "initials") {
-
-
-      const hint = buildInitialsHint(currentCard.back);
-
-
-      modeContent = (
-
-
+      interactionNode = (
         <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reconstruye la respuesta apoyándote en las iniciales si lo necesitas.
-
-
-            </p>
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary", showHint)}
-
-
-              onClick={() => setShowHint(true)}
-
-
-              disabled={showHint}
-
-
-            >
-
-
-              Mostrar pista de iniciales
-
-
-            </button>
-
-
-            {showHint && (
-
-
-              <p
-
-
-                style={{
-
-
-                  marginTop: "0.75rem",
-
-
-                  fontFamily: "monospace",
-
-
-                  color: colors.primaryDark,
-
-
-                }}
-
-
-              >
-          </p>
-
-
-            )}
-
-
-          </div>
-
-
-          <textarea
-
-
-            value={initialsAnswer}
-
-
-            onChange={(e) => setInitialsAnswer(e.target.value)}
-
-
-            rows={4}
-
-
-            style={textAreaStyle}
-
-
-            placeholder="Intenta reconstruir la frase completa..."
-
-
-          />
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "0.75rem",
-
-
-              display: "flex",
-
-
-              gap: "0.5rem",
-
-
-              flexWrap: "wrap",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary")}
-
-
-              onClick={() => setShowOfficialBack(true)}
-
-
-            >
-
-
-              Mostrar respuesta completa
-
-
-            </button>
-
-
-          </div>
-
-
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
-
-
-              <p>{currentCard.back}</p>
-
-
-              {renderEvaluationButtonsStandard()}
-
-
-            </div>
-
-
-          )}
-
-
+          <textarea value={initialsAnswer} onChange={(e) => setInitialsAnswer(e.target.value)} style={textAreaStyle} />
+          <button className="study-btn primary" onClick={handleInitialsReveal} style={{ marginTop: "0.5rem" }}>Revelar</button>
         </div>
-
-
       );
-
-
     } else if (effectiveMode === "mental") {
+      const handleMentalReveal = () => {
+        openCorrection({ correctAnswer: getCardBackText(currentCard), userAnswer: "(Mental)", note: currentCard?.note || "", keywords: [], feedbackDetails: null });
+      };
+      checkHandlerForCard = handleMentalReveal;
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Responde mentalmente.</p>
+        </div>
+      );
+      interactionNode = (
+        <div><button className="study-btn primary" onClick={handleMentalReveal}>Mostrar respuesta</button></div>
+      );
+    } else if (effectiveMode === "reorder") {
+      const handleVerifyReorder = () => {
+        // Use IDs to track order accuracy purely position-based
+        const correctIds = reorderAnswer.map(c => c.id);
+        const userIds = reorderUserOrder.map(c => c.id);
 
+        // Calculate Levenshtein distance (number of moves/insertions/deletions needed)
+        // Since length is identical (all chunks must be used), this effectively measures "swaps/displacement".
+        const dist = levenshtein(correctIds, userIds);
+        const maxLen = Math.max(correctIds.length, 1);
 
-      modeContent = (
+        // Normalize to 0-100
+        // Distance 0 => Score 100
+        // Distance = maxLen => Score 0
+        const rawScore = Math.max(0, Math.round((1 - dist / maxLen) * 100));
 
+        const correctText = reorderAnswer.map(c => c.text).join(" | ");
+        const userText = reorderUserOrder.map(c => c.text).join(" | ");
 
+        openCorrection({
+          correctAnswer: correctText,
+          userAnswer: userText,
+          note: currentCard?.note || "",
+          keywords: [],
+          feedbackDetails: {
+            score: rawScore,
+            recommendation: mapScoreToRecommendation(rawScore),
+            keywordStats: null
+          }
+        });
+      };
+      checkHandlerForCard = handleVerifyReorder;
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Reordena los fragmentos.</p>
+        </div>
+      );
+      interactionNode = (
         <div>
+          {/* TWO CONTAINERS UI */}
 
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reproduce la respuesta mentalmente antes de revelar la solución.
-
-
-            </p>
-
-
+          {/* 1. User Order (Drop Zone) */}
+          <div style={{
+            minHeight: "60px",
+            border: `2px dashed ${colors.border}`,
+            borderRadius: "12px",
+            padding: "0.75rem",
+            marginBottom: "1rem",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            backgroundColor: "rgba(255,255,255,0.5)"
+          }}>
+            {reorderUserOrder.length === 0 && (
+              <div style={{ width: "100%", color: colors.muted, textAlign: "center", fontSize: "0.9rem", fontStyle: "italic" }}>
+                Toca los fragmentos para ordenar...
+              </div>
+            )}
+            {reorderUserOrder.map(c => (
+              <div
+                key={c.id}
+                onClick={() => handleToggleReorderChunk(c)}
+                style={{
+                  padding: "0.4rem 0.8rem",
+                  background: colors.primary,
+                  color: "#fff",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 2px 5px rgba(37,99,235,0.2)"
+                }}
+              >
+                {c.text}
+              </div>
+            ))}
           </div>
 
+          {/* 2. Available Chunks (Pool) */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginBottom: "1rem" }}>
+            {reorderChunks.map(c => (
+              <div
+                key={c.id}
+                onClick={() => handleToggleReorderChunk(c)}
+                style={{
+                  padding: "0.4rem 0.8rem",
+                  background: "#fff",
+                  border: `1px solid ${colors.border}`,
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "0.95rem",
+                  boxShadow: "0 2px 4px rgba(0,0,0,0.03)"
+                }}
+              >
+                {c.text}
+              </div>
+            ))}
+          </div>
 
           <button
-
-
             className="study-btn primary"
-
-
-            style={getButtonStyle("primary")}
-
-
-            onClick={() => setShowOfficialBack(true)}
-
-
+            onClick={handleVerifyReorder}
+            disabled={reorderChunks.length > 0} // Only enable if all chunks used
+            style={getButtonStyle("primary", reorderChunks.length > 0)}
           >
-
-
-            Mostrar respuesta
-
-
+            Verificar
           </button>
 
-
-          {showOfficialBack && (
-
-
-            <div style={feedbackCardStyle}>
-
-
-              <h4 style={{ marginTop: 0 }}>Respuesta oficial</h4>
-
-
-              <p>{currentCard.back}</p>
-
-
-              {renderEvaluationButtonsMental()}
-
-
-            </div>
-
-
-          )}
-
-
+          {reorderChecked && <div style={feedbackCardStyle}>{renderEvaluationButtonsStandard()}</div>}
         </div>
-
-
       );
-
-
-    } else if (effectiveMode === "reorder") {
-
-
-      const handleSelectChunk = (chunk) => {
-
-
-        setReorderChunks((prev) => prev.filter((item) => item.id !== chunk.id));
-
-
-        setReorderUserOrder((prev) => [...prev, chunk]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleRemoveChunk = (chunk) => {
-
-
-        setReorderUserOrder((prev) =>
-
-
-          prev.filter((item) => item.id !== chunk.id)
-
-
-        );
-
-
-        setReorderChunks((prev) => [...prev, chunk]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleResetChunks = () => {
-
-
-        setReorderChunks((prev) =>
-
-
-          shuffle([...prev, ...reorderUserOrder])
-
-
-        );
-
-
-        setReorderUserOrder([]);
-
-
-        setReorderChecked(false);
-
-
-      };
-
-
-
-
-
-      const handleVerifyReorder = () => {
-
-
-        if (!reorderAnswer.length) return;
-
-
-        setReorderChecked(true);
-
-
-        const success =
-
-
-          reorderUserOrder.length === reorderAnswer.length &&
-
-
-          reorderUserOrder.every(
-
-
-            (chunk, index) => chunk.id === reorderAnswer[index]?.id
-
-
-          );
-
-
-        if (success) {
-
-
-          triggerSuccessGRP("reorder");
-
-
-        }
-
-
-      };
-
-
-
-
-
-      const isComplete =
-
-
-        reorderAnswer.length > 0 &&
-
-
-        reorderUserOrder.length === reorderAnswer.length;
-
-
-      const isSuccess =
-
-
-        reorderChecked &&
-
-
-        isComplete &&
-
-
-        reorderUserOrder.every(
-
-
-          (chunk, index) => chunk.id === reorderAnswer[index]?.id
-
-
-        );
-
-
-
-
-
-      modeContent = (
-
-
-        <div>
-
-
-          <div style={questionBoxStyle}>
-
-
-            <div style={layoutStyles.questionText}>{currentCard.front}</div>
-
-
-            <p style={layoutStyles.helperText}>
-
-
-              Reordena los fragmentos clave para reconstruir la definición en el
-
-
-              orden correcto.
-
-
-            </p>
-
-
-          </div>
-
-
-
-
-
-          <div
-
-
-            style={{
-
-
-              display: "flex",
-
-
-              flexDirection: "column",
-
-
-              gap: "1rem",
-
-
-            }}
-
-
-          >
-
-
-            <div>
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Fragmentos disponibles
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.65rem",
-
-
-                  marginTop: "0.5rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderChunks.length === 0 && (
-
-
-                  <span style={{ color: colors.muted, fontSize: "0.9rem" }}>
-
-
-                    (No quedan fragmentos. Usa "Reiniciar" para volver a
-
-
-                    distribuirlos.)
-
-
-                  </span>
-
-
-                )}
-
-
-                {reorderChunks.map((chunk) => (
-
-
-                  <motion.div
-
-
-                    key={chunk.id}
-
-
-                    whileHover={{ scale: 1.02, y: -2 }}
-
-
-                    style={{
-
-
-                      padding: "0.45rem 0.65rem",
-
-
-                      borderRadius: "10px",
-
-
-                      border: `1px dashed ${colors.border}`,
-
-
-                      backgroundColor: "#fff",
-
-
-                      boxShadow: "0 6px 14px rgba(15,23,42,0.08)",
-
-
-                      cursor: "pointer",
-
-
-                      fontSize: "0.9rem",
-
-
-                      color: colors.text,
-
-
-                    }}
-
-
-                    onClick={() => handleSelectChunk(chunk)}
-
-
-                  >
-
-
-                    {chunk.text}
-
-
-                  </motion.div>
-
-
-                ))}
-
-
-              </div>
-
-
-            </div>
-
-
-
-
-
-            <div>
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Tu orden
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexDirection: "column",
-
-
-                  gap: "0.45rem",
-
-
-                  marginTop: "0.5rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderUserOrder.length === 0 && (
-
-
-                  <span style={{ color: colors.muted, fontSize: "0.9rem" }}>
-
-
-                    Haz clic en los fragmentos para ir construyendo la
-
-
-                    definición.
-
-
-                  </span>
-
-
-                )}
-
-
-                {reorderUserOrder.map((chunk, index) => (
-
-
-                  <motion.div
-
-
-                    key={chunk.id}
-
-
-                    whileHover={{ scale: 1.01, y: -1 }}
-
-
-                    style={{
-
-
-                      padding: "0.5rem 0.65rem",
-
-
-                      borderRadius: "10px",
-
-
-                      border:
-
-
-                        reorderChecked && chunk.id !== reorderAnswer[index]?.id
-
-
-                          ?"1px solid #dc2626"
-
-
-                          : `1px solid ${colors.border}`,
-
-
-                      backgroundColor:
-
-
-                        reorderChecked && chunk.id === reorderAnswer[index]?.id
-
-
-                          ?"#dcfce7"
-
-
-                          : "#fff",
-
-
-                      boxShadow: "0 6px 12px rgba(15,23,42,0.06)",
-
-
-                      cursor: "pointer",
-
-
-                      display: "flex",
-
-
-                      justifyContent: "space-between",
-
-
-                      alignItems: "center",
-
-
-                      gap: "0.5rem",
-
-
-                    }}
-
-
-                    onClick={() => handleRemoveChunk(chunk)}
-
-
-                  >
-
-
-                    <span>
-
-
-                      {index + 1}. {chunk.text}
-
-
-                    </span>
-
-
-                    <CircleHelp size={16} color={colors.muted} />
-
-
-                  </motion.div>
-
-
-                ))}
-
-
-              </div>
-
-
-            </div>
-
-
-          </div>
-
-
-
-
-
-          <div
-
-
-            style={{
-
-
-              marginTop: "1rem",
-
-
-              display: "flex",
-
-
-              flexWrap: "wrap",
-
-
-              gap: "0.5rem",
-
-
-            }}
-
-
-          >
-
-
-            <button
-
-
-              className="study-btn secondary"
-
-
-              style={getButtonStyle("secondary")}
-
-
-              onClick={handleResetChunks}
-
-
-              type="button"
-
-
-            >
-
-
-              Reiniciar fragmentos
-
-
-            </button>
-
-
-            <button
-
-
-              className="study-btn primary"
-
-
-              style={getButtonStyle("primary", !isComplete)}
-
-
-              onClick={handleVerifyReorder}
-
-
-              disabled={!isComplete}
-
-
-            >
-
-
-              Verificar orden
-
-
-            </button>
-
-
-          </div>
-
-
-
-
-
-          {reorderChecked && (
-
-
-            <div style={{ ...feedbackCardStyle, marginTop: "1rem" }}>
-
-
-              <h4 style={{ marginTop: 0 }}>
-
-
-                {isSuccess ?"¡Orden perfecto!" : "Revisa el orden"}
-
-
-              </h4>
-
-
-              <p style={{ marginBottom: "0.5rem" }}>
-
-
-                {isSuccess
-
-
-                  ?"Los fragmentos coinciden con la secuencia original."
-
-
-                  : "Puedes comparar con la secuencia correcta y ajustar."}
-
-
-              </p>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexDirection: "column",
-
-
-                  gap: "0.35rem",
-
-
-                  fontSize: "0.9rem",
-
-
-                }}
-
-
-              >
-
-
-                {reorderAnswer.map((chunk, index) => (
-
-
-                  <div key={chunk.id}>
-
-
-                    <strong>{index + 1}.</strong> {chunk.text}
-
-
-                  </div>
-
-
-                ))}
-
-
-              </div>
-
-
-              <div style={{ marginTop: "0.75rem" }}>
-
-
-                {renderEvaluationButtonsStandard()}
-
-
-              </div>
-
-
-            </div>
-
-
-          )}
-
-
-        </div>
-
-
-      );
-
-
+    } else {
+      // Fallback standard
+      questionNode = <div style={questionBoxStyle}>{currentCard.front}</div>;
+      interactionNode = null;
     }
-
-
   } else {
-
-
-    modeContent = (
-
-
-      <div>
-
-
-        <div style={questionBoxStyle}>
-
-
-          <div style={layoutStyles.questionText}>
-
-
-            No hay tarjetas en este mazo.
-
-
-          </div>
-
-
-          <p style={layoutStyles.helperText}>
-
-
-            Importa nuevas tarjetas desde "Ingreso de cuestionarios" o elige otro
-
-
-            mazo.
-
-
-          </p>
-
-
-        </div>
-
-
+    questionNode = (
+      <div style={questionBoxStyle}>
+        <div style={layoutStyles.questionText}>No hay tarjetas en este mazo.</div>
+        <p style={layoutStyles.helperText}>Importa nuevas tarjetas.</p>
       </div>
-
-
     );
-
-
+    interactionNode = null;
   }
-
 
   return (
 
@@ -9132,3483 +3684,806 @@ export default function App() {
       <div style={layoutStyles.board}>
 
 
-                <header
-
-
+        <header
           style={{
-
-
             marginBottom: "0.85rem",
-
-
             paddingBottom: "0.35rem",
-
-
             borderBottom: `1px solid ${colors.border}`,
-
-
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
+            flexWrap: "wrap",
           }}
-
-
         >
-
-
-          <p
-
-
-            style={{
-
-
-              fontSize: "0.75rem",
-
-
-              letterSpacing: "0.12em",
-
-
-              textTransform: "uppercase",
-
-
-              color: colors.muted,
-
-
-              marginBottom: "0.2rem",
-
-
-            }}
-
-
-          >
-
-
-            <span
-
-
+          <div>
+            <p
               style={{
-
-
-                display: "inline-flex",
-
-
-                alignItems: "center",
-
-
-                gap: "0.35rem",
-
-
+                fontSize: "0.75rem",
+                letterSpacing: "0.12em",
+                textTransform: "uppercase",
+                color: colors.muted,
+                marginBottom: "0.2rem",
               }}
-
-
             >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.35rem",
+                }}
+              >
+                <BookOpen size={16} />
+                Tablero de estudio
+              </span>
+            </p>
 
+            <h1
+              style={{
+                fontSize: "1.5rem",
+                color: colors.text,
+                margin: 0,
+                lineHeight: 1.2,
+              }}
+            >
+              GLEPMORY
+            </h1>
+          </div>
 
-              <BookOpen size={16} />
-
-
-              Tablero de estudio
-
-
-            </span>
-
-
-          </p>
-
-
-          <h1
-
-
+          <div
             style={{
-
-
-              fontSize: "1.5rem",
-
-
-              color: colors.text,
-
-
-              margin: 0,
-
-
-              lineHeight: 1.2,
-
-
+              display: "flex",
+              gap: "0.6rem",
+              alignItems: "center",
+              flexWrap: "wrap",
+              marginLeft: "auto",
             }}
-
-
           >
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "play" ? "primary" : "secondary")}
+              onClick={() => {
+                setView("play");
+                setPlayMode(null);
+              }}
+            >
+              <Gamepad2 size={18} />
+              Play
+            </button>
+
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "bank" ? "primary" : "secondary")}
+              onClick={() => setView("bank")}
+            >
+              <Database size={18} />
+              Base de preguntas
+            </button>
 
 
-            GLEPMORY</h1>
 
-          <p
-            style={{
-              marginTop: "0.3rem",
-              color: colors.muted,
-              fontSize: "0.9rem",
-              lineHeight: 1.3,
-              textAlign: "center",
-            }}
-          ></p>
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "binder" ? "primary" : "secondary")}
+              onClick={() => setView("binder")}
+            >
+              <Layers3 size={18} />
+              Card Binder
+            </button>
+
+            <button
+              type="button"
+              className="study-btn"
+              style={getButtonStyle(view === "repository" ? "primary" : "secondary")}
+              onClick={() => {
+                setView("repository");
+                setPlayMode(null);
+              }}
+            >
+              <Newspaper size={18} />
+              Repositorio
+            </button>
 
 
+          </div>
         </header>
 
-
-
-
-
-        <div
-
-
-          style={{
-
-
-            display: "flex",
-
-
-            gap: "0.75rem",
-
-
-            marginBottom: "1.5rem",
-
-
-            flexWrap: "wrap",
-
-
-          }}
-
-
-        >
-
-
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "study" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("study")}
-
-
-          >
-
-
-            <BookOpen size={18} />
-
-
-            Estudio
-
-
-          </button>
-
-
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "bank" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("bank")}
-
-
-          >
-
-
-            <Database size={18} />
-
-
-            Base de preguntas
-
-
-          </button>
-
-
-          <button
-
-
-            type="button"
-
-
-            className="study-btn"
-
-
-            style={getButtonStyle(view === "binder" ?"primary" : "secondary")}
-
-
-            onClick={() => setView("binder")}
-
-
-          >
-
-
-            <Layers3 size={18} />
-
-
-            Card Binder
-
-
-          </button>
-
-
-        </div>
-
-
-
-
-
-        {view === "study" && (
-
-
-          <>
-
-
-            <section style={{ marginBottom: "0.9rem" }}>
-
-
-              <div
-                style={{
-                  ...layoutStyles.sectionTitle,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "0.5rem",
-                }}
-              >
-                <span>Barra de controles</span>
-                {isMobile && (
-                  <button
-                    className="study-btn secondary"
-                    style={{ ...getButtonStyle("secondary"), padding: "0.35rem 0.75rem", fontSize: "0.85rem" }}
-                    onClick={() => setControlsOpen((prev) => !prev)}
-                  >
-                    {controlsOpen ? "Ocultar" : "Mostrar"}
-                  </button>
-                )}
-              </div>
-
-
-              {(!isMobile || controlsOpen) && (
-              <div style={layoutStyles.controlsBar}>
-
-
-                <div style={controlCardStyle}>
-
-
-                  <div style={controlLabelStyle}>Mazo</div>
-
-
-                  <select
-
-
-                    value={activeDeckId}
-
-
-                    onChange={(e) => setActiveDeckId(e.target.value)}
-
-
-                    style={selectStyle}
-
-
-                  >
-
-
-                    {decks.map((deck) => (
-
-
-                      <option key={deck.id} value={deck.id}>
-
-
-                        {deck.name} {deck.kind === "list" ?"· [Lista]" : ""}
-
-
-                      </option>
-
-
-                    ))}
-
-
-                  </select>
-
-
-                </div>
-
-
-
-
-
-                <div style={controlCardStyle}>
-
-
-                  <div style={controlLabelStyle}>Modo de estudio</div>
-
-
-                  <select
-
-
-                    value={mode}
-
-
-                    onChange={(e) =>
-
-
-                      setMode(/** @type {StudyModeId} */ (e.target.value))
-
-
-                    }
-
-
-                    style={selectStyle}
-
-
-                  >
-
-
-                    {modeOptions.map((studyMode) => (
-
-
-                      <option key={studyMode.id} value={studyMode.id}>
-
-
-                        {studyMode.label}
-
-
-                      </option>
-
-
-                    ))}
-
-
-                  </select>
-
-
-                </div>
-
-
-              </div>
-              )}
-
-
-            </section>
-
-
-
-
-
-            <section style={layoutStyles.summaryCard}>
-
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: "0.4rem",
-                  gap: "0.5rem",
-                }}
-              >
-                <span style={{ fontWeight: 700, color: colors.text }}>
-                  Resumen de sesión
-                </span>
-                {isMobile && (
-                  <button
-                    className="study-btn secondary"
-                    style={{
-                      ...getButtonStyle("secondary"),
-                      padding: "0.35rem 0.75rem",
-                      fontSize: "0.85rem",
-                    }}
-                    onClick={() => setTabsOpen((prev) => !prev)}
-                  >
-                    {tabsOpen ? "Ocultar" : "Mostrar"}
-                  </button>
-                )}
-              </div>
-
-
-              {(!isMobile || tabsOpen) && (
-                <>
-                  <div
-
-
-                    style={{
-
-
-                      display: "flex",
-
-
-                      flexWrap: "wrap",
-
-
-                      gap: "0.75rem",
-
-
-                    }}
-
-
-                  >
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas estudiadas hoy</span>
-
-
-                      <span style={summaryStatValueStyle}>{studiedToday}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas vencidas para hoy</span>
-
-
-                      <span style={summaryStatValueStyle}>{dueCount}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Tarjetas en el mazo</span>
-
-
-                      <span style={summaryStatValueStyle}>{cards.length}</span>
-
-
-                    </div>
-
-
-                    <div style={summaryStatItemStyle}>
-
-
-                      <span style={summaryStatLabelStyle}>Modo seleccionado</span>
-
-
-                      <span
-
-
-                        style={{
-
-
-                          ...summaryStatValueStyle,
-
-
-                          fontSize: "1.15rem",
-
-
-                          color: colors.primaryDark,
-
-
-                        }}
-
-
-                      >
-
-
-                        {getModeLabel(mode)}
-
-
-                      </span>
-
-
-                      {mode === "random" && currentRandomMode && (
-
-
-                        <span
-
-
-                          style={{
-
-
-                            fontSize: "0.68rem",
-
-
-                            color: colors.muted,
-
-
-                          }}
-
-
-                        >
-
-
-                          Esta tarjeta se muestra como {getModeLabel(effectiveMode)}
-
-
-                        </span>
-
-
-                      )}
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  {studiedToday >= 10 && (
-
-
-                    <div
-
-
-                      style={{
-
-
-                        marginTop: "0.5rem",
-
-
-                        display: "inline-flex",
-
-
-                        alignItems: "center",
-
-
-                        gap: "0.3rem",
-
-
-                        color: colors.primaryDark,
-
-
-                        fontSize: "0.85rem",
-
-
-                        fontWeight: 600,
-
-
-                      }}
-
-
-                    >
-
-
-                      <Flame size={14} />
-
-
-                      <span>Racha de estudio activa</span>
-
-
-                    </div>
-
-
-                  )}
-
-
-                  <div style={{ marginTop: "0.6rem" }}>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.7rem",
-
-
-                        color: colors.muted,
-
-
-                        marginBottom: "0.2rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      Progreso frente a tarjetas vencidas hoy
-
-
-                    </div>
-
-
-                    <div style={progressTrackStyle}>
-
-
-                      <motion.div
-
-
-                        style={progressFillStyle}
-
-
-                        animate={{ width: `${Math.round(progressRatio * 100)}%` }}
-
-
-                        transition={{ duration: 0.35, ease: "easeOut" }}
-
-
-                      />
-
-
-                    </div>
-
-
-                  </div>
-                </>
-              )}
-
-
-            </section>
-
-
-
-
-
-            <section style={{ marginBottom: "1.5rem" }}>
-
-
-              <div style={layoutStyles.sectionTitle}>Tarjeta actual</div>
-
-
-              <motion.div
-
-
-                style={{
-
-
-                  ...layoutStyles.studyCard,
-
-
-                  display: "flex",
-
-
-                  gap: "1.5rem",
-
-
-                  alignItems: "flex-start",
-
-
-                  flexWrap: "wrap",
-
-
-                  position: "relative",
-
-
-                }}
-
-
-                key={currentCard ?currentCard.id : "no-card"}
-
-
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-
-
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-
-
-                transition={{ duration: 0.25, ease: "easeOut" }}
-
-
-              >
-
-
-                <AnimatePresence>
-
-
-                  {showSuccessGRP && (
-
-
-                    <SuccessGRP mode={lastSuccessMode} />
-
-
-                  )}
-
-
-                </AnimatePresence>
-
-
-                <div style={{ flex: "1 1 320px", minWidth: "0" }}>
-
-
-                  <div style={layoutStyles.cardHeader}>
-
-
-                    <div style={{ flex: "1 1 260px" }}>
-
-
-                      <div
-
-
-                        style={{
-
-
-                          fontSize: "0.85rem",
-
-
-                          color: colors.muted,
-
-
-                          marginBottom: "0.35rem",
-
-
-                        }}
-
-
-                      >
-
-
-                        Tarjeta {currentIndex + 1} / {cards.length}
-
-
-                      </div>
-
-
-                      {currentCard &&
-
-
-                        currentCard.tags &&
-
-
-                        currentCard.tags.length > 0 && (
-
-
-                          <div>
-
-
-                            {currentCard.tags.map((tag, index) => (
-
-
-                              <span key={`${tag}-${index}`} style={chipStyle}>
-
-
-                                {tag}
-
-
-                              </span>
-
-
-                            ))}
-
-
-                          </div>
-
-
-                        )}
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        flex: "1 1 360px",
-
-
-                        display: "none",
-
-
-                        gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-
-
-                        gap: "0.75rem",
-
-
-                        justifyContent: "flex-end",
-
-
-                      }}
-
-
-                    >
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Próxima revisión
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard
-
-
-                            ?new Date(currentCard.nextReview).toLocaleDateString(
-
-
-                                "es-CL"
-
-
-                              )
-
-
-                            : "Sin fecha"}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Intervalo
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.intervalDays : 0} día(s)
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          EF
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.easeFactor.toFixed(2) : "0.00"}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                      <div style={metaItemStyle}>
-
-
-                        <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-
-
-                          Repeticiones
-
-
-                        </div>
-
-
-                        <div style={{ fontWeight: 700, color: colors.text }}>
-
-
-                          {currentCard ?currentCard.repetitions : 0}
-
-
-                        </div>
-
-
-                      </div>
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{ 
-
-
-                        flex: "1 1 520px", 
-
-
-                        display: "flex", 
-
-
-                        flexDirection: "column", 
-
-
-                        alignItems: "stretch", 
-
-
-                        justifyContent: "flex-start", 
-
-
-                        gap: "0.35rem", 
-
-
-                        minWidth: "170px", 
-
-                        width: "100%",
-
-                      }} 
-
-
-                    > 
-
-
-                      <div
-
-
-                        style={{
-
-
-                          width: "100%",
-
-
-                          height: "250px",
-
-
-                          borderRadius: "12px",
-
-
-                          overflow: "hidden",
-
-
-                          backgroundColor: "#0f172a0f",
-
-
-                          display: "flex",
-
-
-                          alignItems: "center",
-
-
-                          justifyContent: "center",
-
-
-                        }}
-
-
-                      >
-
-
-                        <img
-
-
-                          src={reactionGifSrc}
-
-
-                          alt={
-
-
-                            answerMood === "success"
-
-
-                              ?"Celebración por respuesta correcta"
-
-
-                              : answerMood === "failure"
-
-
-                              ?"¡Ánimo tras un error!"
-
-
-                              : "Estado neutral mientras respondes"
-
-
-                          }
-
-
-                          style={{
-
-
-                            width: "100%",
-
-
-                            height: "100%",
-
-
-                            objectFit: "contain",
-
-
-                          }}
-
-
-                        />
-
-
-                      </div>
-
-
-                      <div
-
-
-                        style={{
-
-
-                          fontSize: "0.8rem",
-
-
-                          color:
-
-
-                            answerMood === "success"
-
-
-                              ?"#16a34a"
-
-
-                              : answerMood === "failure"
-
-
-                              ?"#dc2626"
-
-
-                              : colors.muted,
-
-
-                          fontWeight: 600,
-
-
-                          textAlign: "center",
-
-
-                        }}
-
-
-                      >
-
-
-                        {reactionMessage}
-
-
-                      </div>
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  {modeContent}
-
-
-                </div>
-
-
-
-
-
-                <div style={miniBinderContainerStyle}>
-
-
-                  <div
-
-
-                    style={{
-
-
-                      paddingBottom: "0.35rem",
-
-
-                      borderBottom: "1px solid rgba(226,232,240,0.08)",
-
-
-                    }}
-
-
-                  >
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.78rem",
-
-
-                        textTransform: "uppercase",
-
-
-                        letterSpacing: "0.08em",
-
-
-                        color: "#f8fafc",
-
-
-                        fontWeight: 700,
-
-
-                      }}
-
-
-                    >
-
-
-                      Progreso en el mazo
-
-
-                    </div>
-
-
-                    <div
-
-
-                      style={{
-
-
-                        fontSize: "0.7rem",
-
-
-                        color: "rgba(226,232,240,0.7)",
-
-
-                      }}
-
-
-                    >
-
-
-                      Vista estilo álbum
-
-
-                    </div>
-
-
-                  </div>
-
-
-                  <div style={miniBinderGridStyle}>
-
-
-                    {(() => {
-
-
-                      const maxSlots = Math.min(cards.length, 15);
-
-
-                      const total = cards.length;
-
-
-                      const extra = Math.max(0, total - maxSlots);
-
-
-                      const displayCards = cards.slice(0, maxSlots);
-
-
-
-
-
-                      return displayCards.map((card, index) => {
-
-
-                        const seen = seenCardIds.has(card.id);
-
-
-                        const quality = cardQualities[card.id];
-
-
-                        const isCurrent =
-
-
-                          currentCard && card.id === currentCard.id;
-
-
-                        const isOverflowSlot = extra > 0 && index === maxSlots - 1;
-
-
-                        let bgColor;
-
-
-                        if (isOverflowSlot) {
-
-
-                          bgColor = "linear-gradient(135deg, #111827, #020617)";
-
-
-                        } else if (quality === 5) {
-
-
-                          bgColor = "linear-gradient(135deg, #22c55e, #16a34a)";
-
-
-                        } else if (quality === 3) {
-
-
-                          bgColor = "linear-gradient(135deg, #fdba74, #f97316)";
-
-
-                        } else if (quality === 1) {
-
-
-                          bgColor = "linear-gradient(135deg, #fecaca, #ef4444)";
-
-
-                        } else if (seen) {
-
-
-                          bgColor = "linear-gradient(135deg, #60a5fa, #38bdf8)";
-
-
-                        } else {
-
-
-                          bgColor = "#f3f4f6";
-
-
-                        }
-
-
-
-
-
-                        return (
-
-
-                          <div key={card.id} style={miniBinderCardStyle}>
-
-
-                            <div
-
-
-                              style={{
-
-
-                                ...miniBinderCardInnerStyle,
-
-
-                                background: bgColor,
-
-
-                                boxShadow:
-
-
-                                  !isOverflowSlot && isCurrent
-
-
-                                    ?"0 0 0 2px rgba(59,130,246,0.8)"
-
-
-                                    : "none",
-
-
-                                display: "flex",
-
-
-                                alignItems: "center",
-
-
-                                justifyContent: "center",
-
-
-                                fontSize: "0.75rem",
-
-
-                                color: isOverflowSlot ?"#e5e7eb" : "transparent",
-
-
-                                fontWeight: 700,
-
-
-                              }}
-
-
-                            >
-
-
-                              {isOverflowSlot ?`+${extra}` : ""}
-
-
-                            </div>
-
-
-                          </div>
-
-
-                        );
-
-
-                      });
-
-
-                    })()}
-
-
-                  </div>
-
-
-                  <div
-
-
-                    style={{
-
-
-                      fontSize: "0.75rem",
-
-
-                      color: colors.muted,
-
-
-                      textAlign: "center",
-
-
-                    }}
-
-
-                  >
-
-
-                    {seenCardIds.size} / {cards.length} cartas vistas en esta sesión.
-
-
-                  </div>
-
-
-                </div>
-
-
-              </motion.div>
-
-
-            </section>
-
-
-
-
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-              }}
-            >
-
-
-              {inDefectiveRound && (
-
-
-                <div
-
-
+        <React.Suspense fallback={<div className="app-loading">Cargando...</div>}>
+          {view === "play" && playMode === null && (
+            <PlayHub
+              setPlayMode={setPlayMode}
+              isMobile={isMobile}
+              activeDeckType={activeDeck?.kind}
+            />
+          )}
+
+          {(view === "study" || (view === "play" && playMode === "classic")) && (
+            <div style={{ position: "relative" }}>
+              {/* Back button for play mode */}
+              {view === "play" && (
+                <button
+                  onClick={() => setPlayMode(null)}
                   style={{
-
-
-                    display: "inline-flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    background:
-
-
-                      "linear-gradient(135deg, rgba(248,113,113,0.2), rgba(234,179,8,0.18))",
-
-
-                    color: "#fefce8",
-
-
-                    padding: "0.35rem 0.65rem",
-
-
-                    borderRadius: "999px",
-
-
-                    fontSize: "0.85rem",
-
-
-                    fontWeight: 700,
-
-
-                    border: "1px solid rgba(251,191,36,0.5)",
-
-
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    zIndex: 20,
+                    background: "transparent",
+                    border: "none",
+                    color: colors.textLight,
+                    cursor: "pointer",
+                    display: "flex", alignItems: "center", gap: "0.5rem",
+                    fontWeight: 600
                   }}
-
-
                 >
-
-
-                  <Flame size={16} />
-
-
-                  Ronda de defectuosas
-
-
-                </div>
-
-
+                  <ArrowLeft size={16} /> Volver al menú
+                </button>
               )}
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  gap: "0.5rem",
-
-
-                  alignItems: "center",
-
-
-                  marginLeft: "auto",
-
-
-                  flexWrap: "wrap",
-
-
-                }}
-
-
-              >
-
-
-                {hasCompletedRound && (
-
-
-                  <motion.button
-
-
-                    className="study-btn secondary"
-
-
-                    style={getButtonStyle("secondary", !hasDefectiveCards)}
-
-
-                    onClick={handleRepeatDefective}
-
-
-                    whileTap={{ scale: 0.95 }}
-
-
-                    disabled={!hasDefectiveCards}
-
-
-                  >
-
-
-                    <RotateCcw size={18} />
-
-
-                    Repetir defectuosas
-
-
-                  </motion.button>
-
-
-                )}
-
-
-                <motion.button
-
-
-                  className="study-btn primary"
-
-
-                  style={getButtonStyle("primary")}
-
-
-                  onClick={goToNextCard}
-
-
-                  whileTap={{ scale: 0.95 }}
-
-
-                >
-
-
-                  <Play size={18} />
-
-
-                  Siguiente tarjeta
-
-
-                </motion.button>
-
-
-              </div>
-
-
+              <StudyView
+                isMobile={isMobile}
+                currentCard={currentCard}
+                currentIndex={currentIndex}
+                studyCardsLength={studyCardsLength}
+                reactionGifSrc={reactionGifSrc}
+                assetBase={assetBase}
+                reactionState={answerMood}
+                reactionMessage={reactionMessage}
+                questionNode={questionNode}
+                interactionNode={interactionNode}
+                answerFeedback={answerFeedback}
+                nachoModeEnabled={nachoModeEnabled}
+                onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
+                onNachoTimeout={handleNachoTimeout}
+                registerNachoControls={registerNachoControls}
+                nachoAutoGradeResult={nachoAutoGradeResult}
+                controlsOpen={controlsOpen}
+                setControlsOpen={setControlsOpen}
+                activeDeckId={activeDeckId}
+                setActiveDeckId={setActiveDeckId}
+                decks={decks}
+                onCheckAnswer={checkHandlerForCard}
+                autoCloseCorrectionPopup={autoCloseCorrectionPopup}
+                labelFilters={labelFilters}
+                setLabelFilters={setLabelFilters}
+                dataCardsViewed={dataCardsViewed}
+                setDataCardsViewed={setDataCardsViewed}
+                dataCardIdsViewedThisSession={dataCardIdsViewedThisSession}
+                activeTagFilter={activeTagFilter}
+                setActiveTagFilter={setActiveTagFilter}
+                availableTags={availableTags}
+                goToNextCard={goToNextCard}
+                mode={mode}
+                setMode={setMode}
+                modeOptions={STUDY_MODES}
+                showHint={showHint}
+                setShowHint={setShowHint}
+              />
             </div>
-
-
-            {defectiveMessage && (
-
-
-              <div
-
-
-                style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  color: colors.muted,
-
-
-                  fontSize: "0.9rem",
-
-
-                }}
-
-
-              >
-
-
-                {defectiveMessage}
-
-
-              </div>
-
-
-            )}
-
-
-          </>
-
-
-        )}
-
-
-
-
-
-        {view === "bank" && (
-
-
-          <section style={layoutStyles.studyCard}>
-
-
-            <div style={layoutStyles.sectionTitle}>Ingreso de cuestionarios</div>
-
-
-            <h2
-
-
-              style={{
-
-
-                margin: 0,
-
-
-                marginBottom: "0.5rem",
-
-
-                fontSize: "1.4rem",
-
-
-                color: colors.text,
-
-
-              }}
-
-
-            >
-
-
-              Carga masiva de preguntas y respuestas
-
-
-            </h2>
-
-
-
-
-
-            <p
-
-
-              style={{
-
-
-                color: colors.muted,
-
-
-                marginBottom: "1rem",
-
-
-                fontSize: "0.95rem",
-
-
-              }}
-
-
-            >
-
-
-              {isListTarget ?(
-
-
-                <>
-
-
-                  En modo <strong>MAZO LISTA</strong>, pega una lista por línea en el siguiente formato:
-
-
-                  <br />
-
-
-                  <code>
-
-
-                    Modos de adquirir el dominio: Ocupación / Tradición / Prescripción / Accesión / Ley
-
-
-                  </code>
-
-
-                  <br />
-
-
-                  También puedes incluir numeración:
-
-
-                  <br />
-
-
-                  <code>
-
-
-                    1.- Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / ...
-
-
-                  </code>
-
-
-                </>
-
-
-              ) : (
-
-
-                <>
-
-
-                  Pega tu listado de preguntas en el siguiente formato, una por línea:
-
-
-                  <br />
-
-
-                  <code>
-
-
-                    1.- Definición de arrendamiento / El arrendamiento es un contrato...
-
-
-                  </code>
-
-
-                </>
-
-
+          )}
+
+
+
+          {view === "repository" && (
+            <RepositoryView
+              decks={decks}
+              onBack={() => setView("play")}
+              studyJournal={studyJournal}
+            />
+          )}
+
+          {/* Global Data Card Popup for Study Mode */}
+          <DataCardPopup
+            isOpen={showDataCardPopup}
+            card={currentCard}
+            onClose={() => setShowDataCardPopup(false)}
+          />
+
+          {view === "bank" && (
+            <QuestionBank
+              decks={decks}
+              setDecks={setDecks}
+              activeDeckId={activeDeckId}
+              setActiveDeckId={setActiveDeckId}
+              setCurrentIndex={setCurrentIndex}
+              onOpenCreateCard={handleOpenCreateCardForDeck}
+            />
+          )}
+
+          {view === "play" && playMode === "networks" && (
+            <div style={{ position: "relative" }}>
+              {!playingNetwork && (
+                <button
+                  onClick={() => setPlayMode(null)}
+                  style={{
+                    position: "absolute",
+                    top: "1rem",
+                    right: "1rem",
+                    zIndex: 20,
+                    background: "transparent",
+                    border: "none",
+                    color: colors.textLight,
+                    cursor: "pointer",
+                    display: "flex", alignItems: "center", gap: "0.5rem",
+                    fontWeight: 600
+                  }}
+                >
+                  <ArrowLeft size={16} /> Volver al menú
+                </button>
               )}
 
-
-            </p>
-
-
-
-
-
-            <div
-
-
-              style={{
-
-
-                marginBottom: "1.25rem",
-
-
-                paddingBottom: "1rem",
-
-
-                borderBottom: `1px dashed ${colors.border}`,
-
-
-              }}
-
-
-            >
-
-
-              <div style={{ marginBottom: "0.5rem" }}>
-
-
-                <span style={{ fontWeight: 600, color: colors.text }}>
-
-
-                  Crear nuevo mazo
-
-
-                </span>
-
-
-                <span
-
-
-                  style={{
-
-
-                    fontSize: "0.85rem",
-
-
-                    color: colors.muted,
-
-
-                    marginLeft: "0.5rem",
-
-
+              {playingNetwork ? (
+                /* THE FIRMAMENT (GAME) */
+                <NetworkPlayView
+                  network={playingNetwork}
+                  allCards={allCardsGlobal}
+                  assetBase={assetBase}
+                  onBack={() => {
+                    setPlayingNetwork(null);
+                    setPlayMode(null);
                   }}
-
-
-                >
-
-
-                  (por ejemplo: "Arrendamiento", "Obligaciones", "Derecho Real
-
-
-                  de Prenda")
-
-
-                </span>
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.5rem",
-
-
-                  alignItems: "center",
-
-
-                }}
-
-
-              >
-
-
-                <input
-
-
-                  type="text"
-
-
-                  value={newDeckName}
-
-
-                  onChange={(e) => setNewDeckName(e.target.value)}
-
-
-                  style={{ ...textInputStyle, maxWidth: "260px" }}
-
-
-                  placeholder="Nombre del nuevo mazo"
-
-
                 />
-
-
-                <label
-
-
-                  style={{
-
-
-                    display: "inline-flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.25rem",
-
-
-                    fontSize: "0.85rem",
-
-
-                    color: colors.muted,
-
-
+              ) : (
+                /* NETWORK MANAGER */
+                <NetworksView
+                  networks={networks}
+                  decks={decks}
+                  onSaveNetwork={handleSaveNetwork}
+                  onDeleteNetwork={handleDeleteNetwork}
+                  onStudyNetwork={(net) => {
+                    setPlayingNetwork(net);
                   }}
-
-
-                >
-
-
-                  <input
-
-
-                    type="checkbox"
-
-
-                    checked={newDeckIsList}
-
-
-                    onChange={(e) => setNewDeckIsList(e.target.checked)}
-
-
-                  />
-
-
-                  Mazo de listas (MAZO LISTA)
-
-
-                </label>
-
-
-                <button
-
-
-                  type="button"
-
-
-                  className="study-btn primary"
-
-
-                  style={getButtonStyle("primary")}
-
-
-                  onClick={handleCreateDeck}
-
-
-                >
-
-
-                  Crear mazo
-
-
-                </button>
-
-
-              </div>
-
-
-              {deckError && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    color: "#dc2626",
-
-
-                    marginTop: "0.35rem",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  {deckError}
-
-
-                </p>
-
-
+                />
               )}
-
-
-              {deckMessage && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    color: "#16a34a",
-
-
-                    marginTop: "0.35rem",
-
-
-                    fontSize: "0.9rem",
-
-
-                  }}
-
-
-                >
-
-
-                  {deckMessage}
-
-
-                </p>
-
-
-              )}
-
-
             </div>
+          )}
 
-
-
-
-
-            <div style={{ marginBottom: "1rem" }}>
-
-
-              <label style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Mazo de destino
-
-
-              </label>
-
-
-              <div
-
-
+          {/* PROCESS MANAGER */}
+          {view === "play" && playMode === "processes" && (
+            <div style={{ position: "relative" }}>
+              <button
+                onClick={() => setPlayMode(null)}
                 style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.5rem",
-
-
-                  alignItems: "center",
-
-
+                  position: "absolute",
+                  top: "1rem",
+                  left: "1rem",
+                  zIndex: 20,
+                  background: "transparent",
+                  border: "none",
+                  color: colors.textLight,
+                  cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: "0.5rem",
+                  fontWeight: 600
                 }}
-
-
               >
-
-
-                <select
-
-
-                  value={bulkTargetDeckId}
-
-
-                  onChange={(e) => setBulkTargetDeckId(e.target.value)}
-
-
-                  style={{ ...selectStyle, minWidth: "220px" }}
-
-
-                >
-
-
-                  {decks.map((deck) => (
-
-
-                    <option key={deck.id} value={deck.id}>
-
-
-                      {deck.name} {deck.kind === "list" ?"· [Lista]" : ""}
-
-
-                    </option>
-
-
-                  ))}
-
-
-                </select>
-
-
-                <button
-
-
-                  type="button"
-
-
-                  className="study-btn secondary"
-
-
-                  style={getButtonStyle("secondary", decks.length <= 1)}
-
-
-                  onClick={handleDeleteDeck}
-
-
-                  disabled={decks.length <= 1}
-
-
-                >
-
-
-                  Eliminar mazo
-
-
-                </button>
-
-
-              </div>
-
-
-            </div>
-
-
-
-
-
-            <div
-
-
-              style={{
-
-
-                marginBottom: "1rem",
-
-
-                padding: "0.75rem 1rem",
-
-
-                border: `1px solid ${colors.border}`,
-
-
-                borderRadius: "12px",
-
-
-                backgroundColor: "#f8fafc",
-
-
-              }}
-
-
-            >
-
-
-              <div style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Modo de importación
-
-
-              </div>
-
-
-              <div
-
-
-                style={{
-
-
-                  marginTop: "0.5rem",
-
-
-                  display: "flex",
-
-
-                  flexWrap: "wrap",
-
-
-                  gap: "0.75rem",
-
-
+                <ArrowLeft size={16} /> Volver
+              </button>
+              <ProcessManager
+                processes={processes}
+                onSaveProcess={handleSaveProcess}
+                onDeleteProcess={handleDeleteProcess}
+                onResetProcess={handleProcessReset}
+                onStudyProcess={(proc) => {
+                  setPlayingProcess(proc);
+                  setPlayMode("process_game");
                 }}
-
-
-              >
-
-
-                <label
-
-
-                  style={{
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    fontSize: "0.95rem",
-
-
-                    color: colors.text,
-
-
-                  }}
-
-
-                >
-
-
-                  <input
-
-
-                    type="radio"
-
-
-                    name="bulk-merge-mode"
-
-
-                    value="append"
-
-
-                    checked={bulkMergeMode === "append"}
-
-
-                    onChange={(e) => setBulkMergeMode(e.target.value)}
-
-
-                  />
-
-
-                  Añadir al final del mazo
-
-
-                </label>
-
-
-                <label
-
-
-                  style={{
-
-
-                    display: "flex",
-
-
-                    alignItems: "center",
-
-
-                    gap: "0.35rem",
-
-
-                    fontSize: "0.95rem",
-
-
-                    color: colors.text,
-
-
-                  }}
-
-
-                >
-
-
-                  <input
-
-
-                    type="radio"
-
-
-                    name="bulk-merge-mode"
-
-
-                    value="replace"
-
-
-                    checked={bulkMergeMode === "replace"}
-
-
-                    onChange={(e) => setBulkMergeMode(e.target.value)}
-
-
-                  />
-
-
-                  Sobrescribir mazo
-
-
-                </label>
-
-
-              </div>
-
-
-              {bulkMergeMode === "replace" && (
-
-
-                <p
-
-
-                  style={{
-
-
-                    marginTop: "0.5rem",
-
-
-                    fontSize: "0.85rem",
-
-
-                    color: "#b45309",
-
-
-                  }}
-
-
-                >
-
-
-                  ?Esta opción eliminará las tarjetas actuales del mazo
-
-
-                  seleccionado y las reemplazará por las nuevas.
-
-
-                </p>
-
-
-              )}
-
-
+              />
             </div>
+          )}
 
-
-
-
-
+          {/* PROCESS GAME BOARD */}
+          {view === "play" && playMode === "process_game" && (
             <div>
 
-
-              <label style={{ fontWeight: 600, color: colors.text }}>
-
-
-                Pegado del cuestionario
-
-
-              </label>
-
-
-              <textarea
-
-
-                value={bulkQuestionsText}
-
-
-                onChange={(e) => setBulkQuestionsText(e.target.value)}
-
-
-                style={{ ...textAreaStyle, minHeight: "200px" }}
-
-
-                placeholder={
-
-
-                  isListTarget
-
-
-                    ?"Ejemplo:\nModos de adquirir el dominio: Ocupación / Tradición / Prescripción / Accesión / Ley\nDerechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / Servidumbres / Prenda / Hipoteca"
-
-
-                    : "Ejemplo:\n1.- Definición de arrendamiento / El arrendamiento es un contrato en que...\n2.- Elementos esenciales / La condición resolutoria tácita permite...\n"
-
-
-                }
-
-
-              />
-
-
+              <div style={{ marginTop: "0" }}>
+                <ProcessBoard
+                  nodes={processNodes}
+                  completedIds={processProgress[playingProcess?.id] || []}
+                  onNodeComplete={(nodeId, rating) => handleProcessComplete(playingProcess?.id, nodeId, rating)}
+                  onBack={() => setPlayMode("processes")}
+                />
+              </div>
             </div>
+          )}
 
-
-
-
-
-            <div style={{ marginTop: "1rem" }}>
-
-
+          {/* CHALLENGE: Placeholder */}
+          {/* CHALLENGE: Real Mode */}
+          {view === "play" && playMode === "challenge" && (
+            <div style={{ position: "relative" }}>
+              {/* Back button for play mode */}
               <button
-
-
-                type="button"
-
-
-                className="study-btn primary"
-
-
-                style={getButtonStyle("primary")}
-
-
-                onClick={handleBulkImport}
-
-
+                onClick={() => setPlayMode(null)}
+                style={{
+                  position: "absolute",
+                  top: "1rem",
+                  left: "1rem",
+                  zIndex: 20,
+                  background: "transparent",
+                  border: "none",
+                  color: colors.textLight,
+                  cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: "0.5rem",
+                  fontWeight: 600
+                }}
               >
-
-
-                Procesar cuestionario e importar tarjetas
-
-
+                <ArrowLeft size={16} /> Volver al menú
               </button>
-
-
+              <ChallengeModeView
+                decks={decks}
+                assetBase={assetBase}
+                onRegisterAnswer={rememberUserAnswerForStats}
+              />
             </div>
-
-
-
-
-
-            {bulkError && (
-
-
-              <p style={{ color: "#dc2626", marginTop: "0.5rem" }}>{bulkError}</p>
-
-
-            )}
-
-
-            {bulkMessage && (
-
-
-              <p style={{ color: "#16a34a", marginTop: "0.5rem" }}>
-
-
-                {bulkMessage}
-
-
-              </p>
-
-
-            )}
-
-
-          </section>
-
-
-        )}
-
-
-
-
-
-        {view === "binder" && (
-
-
-          <section style={layoutStyles.studyCard}>
-
-
-            <div style={layoutStyles.sectionTitle}>Card Binder del mazo</div>
-
-
-            <h2
-
-
-              style={{
-
-
-                margin: 0,
-
-
-                marginBottom: "0.5rem",
-
-
-                fontSize: "1.4rem",
-
-
-                color: colors.text,
-
-
-              }}
-
-
-            >
-
-
-              {activeDeck ?activeDeck.name : "Sin mazo"}
-
-
-            </h2>
-
-
-
-
-
-            <p style={{ color: colors.muted, marginBottom: "1rem", fontSize: "0.95rem" }}>
-
-
-              Cada carta se colorea según tu precisión histórica. Las cartas plateadas y
-
-              doradas representan definiciones perfectas repetidas en días distintos.
-
-
-
-            </p>
-
-
-
-
-
-            {(!activeDeck || activeDeck.cards.length === 0) && (
-
-
-              <p style={{ color: colors.muted }}>
-
-
-                Este mazo aún no tiene cartas. Importa un cuestionario para empezar.
-
-
-              </p>
-
-
-            )}
-
-
-
-
-
-            {activeDeck && activeDeck.cards.length > 0 && (() => {
-
-
-              const pages = chunkCards(activeDeck.cards, 12);
-
-
-              const pageIndex = Math.min(binderPage, pages.length - 1);
-
-
-              const pageCards = pages[pageIndex];
-
-
-
-
-
-              return (
-
-
-                <>
-
-
-                  <div
-
-
-                    style={{
-
-
-                      background: "radial-gradient(circle at top left, rgba(59,130,246,0.15), transparent 45%), #030712",
-
-
-                      borderRadius: "18px",
-
-
-                      padding: "1.25rem",
-
-
-                      boxShadow:
-
-
-                        "inset 0 0 60px rgba(0,0,0,0.8), 0 30px 60px rgba(0,0,0,0.8)",
-
-
-                      border: "1px solid rgba(148,163,184,0.2)",
-
-
-                      marginBottom: "1rem",
-
-
-                    }}
-
-
-                  >
-
-
-                    <div
-
-
-                      style={{
-
-
-                        display: "grid",
-
-
-                        gridTemplateColumns: isMobile
-                          ? "repeat(2, minmax(0, 1fr))"
-                          : "repeat(3, minmax(0, 1fr))",
-
-
-                        gap: isMobile ? "0.75rem" : "1rem",
-
-
-                      }}
-
-
-                    >
-
-
-                      {pageCards.map((card) => {
-
-
-                        const progressValue = Math.min(
-
-
-                          100,
-
-
-                          Math.max(0, card.colorProgress ?? 0)
-
-
-                        );
-
-
-                        const rarity = getCardRarity(card);
-
-
-                        const bg = getBinderCardColor(card);
-
-
-                        const animalImage = getCardAnimalImage(card);
-
-
-                        const perfectCount = (card.perfectDays ?? []).length;
-
-
-                        const hasMvpBadge =
-
-
-                          perfectCount >= 3 && (card.bestScore ?? 0) >= 95;
-
-
-                        const isCurrentCard =
-
-
-                          currentCard && card.id === currentCard.id;
-
-
-                        const rarityFrame =
-
-
-                          rarity === "legendary"
-
-
-                            ?"linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
-
-
-                            : rarity === "epic"
-
-
-                            ?"linear-gradient(135deg, rgba(229,231,235,0.9), rgba(148,163,184,0.9))"
-
-
-                            : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
-
-
-                        const outerGlow =
-
-
-                          rarity === "legendary"
-
-
-                            ?"0 0 18px rgba(250,204,21,0.6)"
-
-
-                            : rarity === "epic"
-
-
-                            ?"0 0 16px rgba(148,163,184,0.45)"
-
-
-                            : "0 12px 24px rgba(0,0,0,0.9)";
-
-
-                        const finalShadow = isCurrentCard
-
-
-                          ?`${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)`
-
-
-                          : outerGlow;
-
-
-
-
-
-                        return (
-
-
-                          <motion.div
-
-
-                            key={card.id}
-
-
-                            style={{
-
-
-                              position: "relative",
-
-
-                              width: "100%",
-
-
-                              paddingTop: isMobile ? "180%" : "140%",
-
-
-                              borderRadius: "18px",
-
-
-                              background: rarityFrame,
-
-
-                              boxShadow: finalShadow,
-
-
-                              overflow: "hidden",
-
-
-                            }}
-
-
-                            whileHover={{ y: -4, scale: 1.02 }}
-
-
-                            transition={{ type: "spring", stiffness: 220, damping: 18 }}
-
-
-                          >
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  inset: "6px",
-
-
-                                  borderRadius: "14px",
-
-
-                                  background:
-
-
-                                    "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(15,23,42,0.9))",
-
-
-                                  padding: "4px",
-
-
-                                  display: "flex",
-
-
-                                  flexDirection: "column",
-
-
-                                  justifyContent: "space-between",
-
-
-                                  boxShadow: "inset 0 0 20px rgba(0,0,0,0.65)",
-
-
-                                  overflow: "hidden",
-
-
-                                }}
-
-
-                              >
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  inset: "12px",
-
-
-                                  borderRadius: "16px",
-
-
-                                  border: "1px dashed rgba(255,255,255,0.25)",
-
-
-                                  opacity: 0.6,
-
-
-                                  pointerEvents: "none",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  width: "120px",
-
-
-                                  height: "120px",
-
-
-                                  top: "-60px",
-
-
-                                  right: "-40px",
-
-
-                                  borderRadius: "50%",
-
-
-                                  background:
-
-
-                                    "radial-gradient(circle, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 70%)",
-
-
-                                  opacity: 0.5,
-
-
-                                  pointerEvents: "none",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  width: "140px",
-
-
-                                  height: "140px",
-
-
-                                  bottom: "-70px",
-
-
-                                  left: "-50px",
-
-
-                                  borderRadius: "50%",
-
-
-                                  background:
-
-
-                                    "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(251,191,36,0) 75%)",
-
-
-                                  opacity: rarity === "legendary" ?0.7 : 0.35,
-
-
-                                  pointerEvents: "none",
-
-
-                                  filter: "blur(2px)",
-
-
-                                }}
-
-
-                              />
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "absolute",
-
-
-                                  top: "6px",
-
-
-                                  right: "6px",
-
-
-                                  zIndex: 2,
-
-
-                                }}
-
-
-                              >
-
-
-                                {rarity === "legendary" && (
-
-
-                                  <Crown size={16} color="#facc15" />
-
-
-                                )}
-
-
-                                {rarity === "epic" && (
-
-
-                                  <Star size={14} color="#e5e7eb" />
-
-
-                                )}
-
-
-                              </div>
-
-
-                              {animalImage && (
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    position: "absolute",
-
-
-                                    bottom: "8px",
-
-
-                                    left: "8px",
-
-
-                                    width: "48px",
-
-
-                                    height: "48px",
-
-
-                                    borderRadius: "16px",
-
-
-                                    backgroundColor: "rgba(255,255,255,0.25)",
-
-
-                                    border: "1px solid rgba(255,255,255,0.5)",
-
-
-                                    boxShadow: "0 10px 18px rgba(15,23,42,0.4)",
-
-
-                                    overflow: "hidden",
-
-
-                                    backdropFilter: "blur(4px)",
-
-
-                                    zIndex: 2,
-
-
-                                  }}
-
-
-                                >
-
-
-                                  <img
-
-
-                                    src={animalImage}
-
-
-                                    alt="Sticker"
-
-
-                                    style={{
-
-
-                                      width: "100%",
-
-
-                                      height: "100%",
-
-
-                                      objectFit: "cover",
-
-
-                                    }}
-
-
-                                  />
-
-
-                                </div>
-
-
-                              )}
-
-
-                              {animalImage && (
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    position: "absolute",
-
-
-                                    inset: 0,
-
-
-                                    backgroundImage: `url(${animalImage})`,
-
-
-                                    backgroundSize: "cover",
-
-
-                                    backgroundPosition: "center",
-
-
-                                    filter: "blur(6px)",
-
-
-                                    opacity: 0.35,
-
-
-                                    transform: "scale(1.1)",
-
-
-                                  }}
-
-
-                                />
-
-
-                              )}
-
-
-                              <div
-
-
-                                style={{
-
-
-                                  position: "relative",
-
-
-                                  borderRadius: "10px",
-
-
-                                  background: bg,
-
-
-                                  backgroundColor: "rgba(255,255,255,0.02)",
-
-
-                                  border: "1px solid rgba(255,255,255,0.1)",
-
-
-                                  backdropFilter: "blur(0.5px)",
-
-
-                                  flex: 1,
-
-
-                                  display: "flex",
-
-
-                                  flexDirection: "column",
-
-
-                                  padding: "6px",
-
-
-                                  boxShadow: "inset 0 0 10px rgba(0,0,0,0.15)",
-
-
-                                }}
-
-
-                              >
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    fontSize: isMobile ? "0.66rem" : "0.72rem",
-
-
-                                    fontWeight: 800,
-
-
-                                    color: "#0f172a",
-
-
-                                    textShadow: "0 1px 3px rgba(255,255,255,0.75)",
-
-
-                                    textAlign: "center",
-
-
-                                    lineHeight: 1.25,
-
-
-                                    marginBottom: "0.5rem",
-
-
-                                    display: "flex",
-
-
-                                    alignItems: "center",
-
-
-                                    justifyContent: "center",
-
-
-                                    minHeight: "48px",
-
-
-                                    padding: "0 4px",
-
-                                    whiteSpace: isMobile ? "normal" : "nowrap",
-
-
-                                    textOverflow: isMobile ? "unset" : "ellipsis",
-
-
-                                  }}
-
-
-                                  title={card.front}
-
-
-                                >
-
-
-                                  {card.front}
-
-
-                                </div>
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    marginTop: "auto",
-
-
-                                    fontSize: isMobile ? "0.6rem" : "0.62rem",
-
-
-                                    color: "#0f172a",
-
-
-                                    display: "flex",
-
-
-                                    justifyContent: "space-between",
-
-
-                                    alignItems: "center",
-
-
-                                  }}
-
-
-                                >
-
-
-                                  <span>{Math.round(progressValue)}%</span>
-
-
-                                  <span
-
-
-                                    style={{
-
-
-                                      display: "inline-flex",
-
-
-                                      alignItems: "center",
-
-
-                                      gap: "0.2rem",
-
-
-                                    }}
-
-
-                                  >
-
-
-                                    <Sparkles size={12} />
-
-
-                                    {(card.perfectDays ?? []).length}
-
-
-                                  </span>
-
-
-                                </div>
-
-
-                                {rarity !== "normal" && (
-
-
-                                  <div
-
-
-                                    style={{
-
-
-                                      fontSize: "0.58rem",
-
-
-                                      textAlign: "right",
-
-
-                                      fontWeight: 700,
-
-
-                                      color: "#0f172a",
-
-
-                                      marginTop: "0.2rem",
-
-
-                                    }}
-
-
-                                  >
-
-
-                                    {rarity === "legendary" ?"DORADA" : "PLATEADA"}
-
-
-                                  </div>
-
-
-                                )}
-
-
-                              </div>
-
-
-                              {hasMvpBadge && (
-
-
-                                <div
-
-
-                                  style={{
-
-
-                                    position: "absolute",
-
-
-                                    bottom: "10px",
-
-
-                                    left: "10px",
-
-
-                                    padding: "0.2rem 0.45rem",
-
-
-                                    borderRadius: "999px",
-
-
-                                    background: "rgba(15,23,42,0.85)",
-
-
-                                    color: "#e5e7eb",
-
-
-                                    display: "flex",
-
-
-                                    alignItems: "center",
-
-
-                                    gap: "0.25rem",
-
-
-                                    fontSize: "0.6rem",
-
-
-                                    fontWeight: 700,
-
-
-                                  }}
-
-
-                                >
-
-
-                                  <Trophy size={12} />
-
-
-                                  MVP
-
-
-                                </div>
-
-
-                              )}
-
-
-                            </div>
-
-
-                          </motion.div>
-
-
-                        );
-
-
-                      })}
-
-
-                    </div>
-
-
-                  </div>
-
-
-
-
-
-                  <div
-
-
-                    style={{
-
-
-                      display: "flex",
-
-
-                      justifyContent: "space-between",
-
-
-                      alignItems: "center",
-
-
-                      fontSize: "0.85rem",
-
-
-                      color: colors.muted,
-
-
-                    }}
-
-
-                  >
-
-
-                    <div>
-
-
-                      Página {pageIndex + 1} de {pages.length} · {activeDeck.cards.length} cartas
-
-
-                      en total
-
-
-                    </div>
-
-
-                    <div style={{ display: "flex", gap: "0.5rem" }}>
-
-
-                      <button
-
-
-                        type="button"
-
-
-                        className="study-btn"
-
-
-                        style={getButtonStyle("secondary", pageIndex === 0)}
-
-
-                        onClick={() => setBinderPage((p) => Math.max(0, p - 1))}
-
-
-                        disabled={pageIndex === 0}
-
-
-                      >
-
-
-                        Página anterior
-
-
-                      </button>
-
-
-                      <button
-
-
-                        type="button"
-
-
-                        className="study-btn"
-
-
-                        style={getButtonStyle(
-
-
-                          "secondary",
-
-
-                          pageIndex === pages.length - 1
-
-
-                        )}
-
-
-                        onClick={() =>
-
-
-                          setBinderPage((p) => Math.min(pages.length - 1, p + 1))
-
-
-                        }
-
-
-                        disabled={pageIndex === pages.length - 1}
-
-
-                      >
-
-
-                        Página siguiente
-
-
-                      </button>
-
-
-                    </div>
-
-
-                  </div>
-
-
-                </>
-
-
-              );
-
-
-            })()}
-
-
-          </section>
-
-
-        )}
-
-
+          )}
+
+          {view === "binder" && (
+            <BinderView
+              activeDeck={activeDeck}
+              decks={decks}
+              activeDeckId={activeDeckId}
+              handleSelectBinderDeck={handleSelectBinderDeck}
+              handleCreateSubdeck={handleCreateSubdeck}
+              handleOpenCreateCardForDeck={handleOpenCreateCardForDeck}
+              handleToggleCardSubdeck={handleToggleCardSubdeck}
+              handleDeleteDeck={handleDeleteDeck}
+              handleDeleteSubdeck={handleDeleteSubdeck}
+              handleMoveCardToDeck={handleMoveCardToDeck}
+              handleMergeDecks={handleMergeDecks}
+              handleDeleteCardFromDeck={handleDeleteCardFromDeck}
+              cardQualities={{}} // Placeholder or derived from stats
+              goToNextCard={goToNextCard}
+              setBinderDeckError={setBinderDeckError}
+              setBinderDeckMessage={setBinderDeckMessage}
+              setShowBinderCreateDeck={setShowBinderCreateDeck}
+              onBulkLabelCards={handleBulkLabelCards}
+              binderPage={binderPage}
+              onPageChange={setBinderPage}
+              draggedCardId={draggedCardId}
+              draggedFromDeckId={draggedFromDeckId}
+              setDraggedCardId={setDraggedCardId}
+              setDraggedFromDeckId={setDraggedFromDeckId}
+              openBinderPreview={openBinderPreview}
+            />
+          )}
+
+        </React.Suspense>
       </div>
 
+      <AnimatePresence>
+        {showBinderCreateCard && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(6, 12, 34, 0.7)",
+              zIndex: 1200,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "1.25rem",
+              willChange: "opacity",
+            }}
+            onClick={closeBinderCreateCardModal}
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 16 }}
+              transition={{ type: "spring", stiffness: 280, damping: 24 }}
+              style={{
+                background: "linear-gradient(145deg, rgba(255,255,255,0.97), rgba(226,232,240,0.96))",
+                borderRadius: "22px",
+                width: "100%",
+                maxWidth: "720px",
+                maxHeight: "90vh",
+                overflowY: "auto",
+                padding: "1.35rem 1.5rem",
+                boxShadow: "0 30px 70px rgba(15, 23, 42, 0.25)",
+                border: `1px solid ${colors.border}`,
+                willChange: "transform, opacity",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "0.75rem",
+                  marginBottom: "0.75rem",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: colors.textLight,
+                    }}
+                  >
+                    Card Binder
+                  </div>
+                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: colors.text }}>
+                    Crear nueva carta
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.6rem 0.9rem" }}
+                  onClick={closeBinderCreateCardModal}
+                >
+                  Cerrar
+                </button>
+              </div>
 
-    </div>
+              <div style={{ display: "grid", gap: "0.8rem" }}>
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Carátula (opcional)
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "0.75rem",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "140px",
+                        height: "96px",
+                        borderRadius: "10px",
+                        border: `1px dashed ${colors.border}`,
+                        backgroundColor: "rgba(15,23,42,0.04)",
+                        overflow: "hidden",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        position: "relative",
+                      }}
+                    >
+                      {binderCardCover ? (
+                        <img
+                          src={binderCardCover}
+                          alt="Carátula seleccionada"
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      ) : (
+                        <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
+                          Sin carátula
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleBinderCoverFile(e.target.files?.[0] || null)}
+                      />
+                      <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
+                        Se optimiza hasta 1200px y 1.5MB para un render fluido.
+                      </div>
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                          onClick={() => setBinderCardCover("")}
+                        >
+                          Quitar carátula
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Mazo de destino
+                  </div>
+                  <select
+                    id="binder-card-deck"
+                    name="binder-card-deck"
+                    value={binderCardDeckId || activeDeckId}
+                    onChange={(e) => setBinderCardDeckId(e.target.value)}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    {decks.map((deck) => (
+                      <option key={deck.id} value={deck.id}>
+                        {deck.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Tipo de carta
+                  </div>
+                  <select
+                    id="binder-card-type"
+                    name="binder-card-type"
+                    value={binderCardType}
+                    onChange={(e) => setBinderCardType(e.target.value)}
+                    style={{ ...selectStyle, width: "100%" }}
+                  >
+                    <option value="written">Escrita</option>
+                    <option value="list">Lista</option>
+                    <option value="data">CartaDato</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Pregunta
+                  </div>
+                  <input
+                    id="binder-card-question"
+                    name="binder-card-question"
+                    value={binderCardFront}
+                    onChange={(e) => setBinderCardFront(e.target.value)}
+                    style={{ ...textInputStyle, width: "100%" }}
+                    placeholder="Escribe la pregunta"
+                  />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Respuesta
+                  </div>
+                  <textarea
+                    id="binder-card-answer"
+                    name="binder-card-answer"
+                    value={binderCardBack}
+                    onChange={(e) => setBinderCardBack(e.target.value)}
+                    rows={4}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder={
+                      binderCardType === "list"
+                        ? "Usa / para separar ítems si eliges tipo lista."
+                        : binderCardType === "data"
+                          ? "Escribe el contenido del dato que veras en el popup."
+                          : "Marca [palabras clave] para mazos escritos."
+                    }
+                  />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Nota (opcional)
+                  </div>
+                  <textarea
+                    id="binder-card-note"
+                    name="binder-card-note"
+                    value={binderCardNote}
+                    onChange={(e) => setBinderCardNote(e.target.value)}
+                    rows={2}
+                    style={{ ...textAreaStyle, width: "100%" }}
+                    placeholder="Contexto extra o aclaraciones"
+                  />
+                </div>
+
+                {binderCardType === "data" && (
+                  <div
+                    style={{
+                      marginTop: "0.75rem",
+                      paddingTop: "0.75rem",
+                      borderTop: "1px solid rgba(148,163,184,0.4)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "0.8rem",
+                        marginBottom: "0.4rem",
+                        color: "rgba(148,163,184,1)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Audio opcional para esta CartaDato (se guardara localmente en este equipo)
+                    </div>
+
+                    {previewAudioUrl && (
+                      <audio
+                        controls
+                        src={previewAudioUrl}
+                        style={{ width: "100%", marginBottom: "0.4rem" }}
+                      />
+                    )}
+
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={toggleRecording}
+                        style={{
+                          ...buttonStyles.base,
+                          padding: "0.35rem 0.8rem",
+                          borderRadius: "999px",
+                          background: isRecording ? "#ef4444" : "#22c55e",
+                          color: "white",
+                          fontSize: "0.8rem",
+                        }}
+                      >
+                        {isRecording ? "Detener grabacion" : "Grabar audio"}
+                      </button>
+
+                      {previewAudioUrl && (
+                        <button
+                          type="button"
+                          onClick={resetAudioState}
+                          style={{
+                            ...buttonStyles.base,
+                            padding: "0.35rem 0.8rem",
+                            borderRadius: "999px",
+                            background: "transparent",
+                            border: "1px solid rgba(148,163,184,0.6)",
+                            color: "rgba(148,163,184,1)",
+                            fontSize: "0.8rem",
+                          }}
+                        >
+                          Quitar audio
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: "0.75rem",
+                        fontSize: "0.8rem",
+                        marginBottom: "0.25rem",
+                        color: "rgba(148,163,184,1)",
+                      }}
+                    >
+                      O subir un archivo de audio desde tu equipo
+                    </div>
+                    <input type="file" accept="audio/*" onChange={handleSelectAudioFile} style={{ fontSize: "0.8rem" }} />
+                    {pendingAudioFile && (
+                      <div style={{ fontSize: "0.75rem", marginTop: "0.25rem", color: "rgba(148,163,184,0.9)" }}>
+                        Audio seleccionado: {pendingAudioFile.name}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        marginTop: "0.75rem",
+                        paddingTop: "0.75rem",
+                        borderTop: "1px solid rgba(148,163,184,0.4)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: "0.8rem",
+                          marginBottom: "0.25rem",
+                          color: "rgba(148,163,184,1)",
+                        }}
+                      >
+                        Imágenes de apoyo (se guardarán en esta CartaDato)
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleSelectImages}
+                        style={{ fontSize: "0.8rem" }}
+                      />
+                      {imagePreviews.length > 0 && (
+                        <div
+                          style={{
+                            marginTop: "0.5rem",
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.4rem",
+                          }}
+                        >
+                          {imagePreviews.map((src, idx) => (
+                            <div
+                              key={src}
+                              style={{
+                                width: 64,
+                                height: 64,
+                                borderRadius: "8px",
+                                overflow: "hidden",
+                                border: "1px solid rgba(148,163,184,0.5)",
+                              }}
+                            >
+                              <img
+                                src={src}
+                                alt={`Imagen ${idx + 1}`}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {binderCardError && (
+                <div style={{ color: "#b91c1c", fontWeight: 700, marginTop: "0.65rem" }}>
+                  {binderCardError}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.9rem" }}>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.primary, padding: "0.65rem 0.95rem" }}
+                  onClick={handleCreateCardFromBinder}
+                >
+                  Crear carta
+                </button>
+                <button
+                  type="button"
+                  style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.65rem 0.95rem" }}
+                  onClick={closeBinderCreateCardModal}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {
+        binderPreviewCard && (
+          <BinderCardModal
+            card={binderPreviewCard}
+            averageScore={binderAverageScore}
+            wordSummary={binderWordSummary}
+            onClose={closeBinderPreview}
+            onSave={handleBinderEditSave}
+          />
+        )
+      }
 
 
+      {showHint && currentCard?.hint && <HintModal hint={currentCard.hint} onClose={() => setShowHint(false)} />}
+
+      <CorrectionPopup
+        isOpen={showCorrectionPopup}
+        correctAnswer={popupCorrectAnswer}
+        userAnswer={popupUserAnswer}
+        note={popupNote}
+        onGrade={handlePopupGrade}
+        onNext={handlePopupNext}
+        onClose={() => {
+          setShowCorrectionPopup(false);
+          setPopupSelectedGrade(null);
+          setPopupCorrectAnswer("");
+          setPopupUserAnswer("");
+          setPopupKeywords([]);
+          setPopupFeedbackDetails(null);
+          setPopupNote("");
+          setNachoAutoGradeResult(null);
+          setNachoTimeoutFired(false);
+        }}
+        selectedGrade={popupSelectedGrade}
+        keywords={popupKeywords}
+        feedbackDetails={popupFeedbackDetails}
+        reactionGifSrc={`${assetBase}${reactionGifSrc}`}
+        autoCloseEnabled={autoCloseCorrectionPopup}
+        nachoModeEnabled={nachoModeEnabled}
+        autoGradeResult={nachoAutoGradeResult}
+        nachoTimeout={nachoTimeoutFired}
+        onToggleAutoClose={() =>
+          setAutoCloseCorrectionPopup((prev) => !prev)
+        }
+        comments={currentCard?.comments}
+        onAddComment={handleAddComment}
+      />
+    </div >
   );
-
-
-
-
-
 }
 
-
-
-
+export default App;
 
 
 
