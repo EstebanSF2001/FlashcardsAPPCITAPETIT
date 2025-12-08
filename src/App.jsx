@@ -1842,17 +1842,52 @@ function App() {
   }, [activeDeck?.id]);
 
   // EFFECT: Persistence
+  // --- PERSISTENCIA (OPTIMIZADA) ---
+  // Ref para tener siempre el estado más reciente disponible para el evento 'beforeunload'
+  const latestStateRef = useRef({
+    decks,
+    activeDeckId,
+    currentIndex,
+    studiedToday,
+    view,
+    autoCloseCorrectionPopup,
+    lastStudyDate,
+    studyJournal
+  });
+
+  // Actualizar la ref cada vez que cambia algo relevante
   useEffect(() => {
-    saveStateToStorage({
+    latestStateRef.current = {
       decks,
       activeDeckId,
       currentIndex,
       studiedToday,
       view,
       autoCloseCorrectionPopup,
-      lastStudyDate, // From hook
-      studyJournal   // From hook
-    });
+      lastStudyDate,
+      studyJournal
+    };
+  }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup, lastStudyDate, studyJournal]);
+
+  // Efecto de guardado con Debounce + Safety Net
+  useEffect(() => {
+    const saveData = () => {
+      saveStateToStorage(latestStateRef.current);
+    };
+
+    // 1. Debounce save
+    const timerId = setTimeout(saveData, 1500);
+
+    // 2. Safety Net for closing tab
+    const handleBeforeUnload = () => {
+      saveData();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      clearTimeout(timerId);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
   }, [decks, activeDeckId, currentIndex, studiedToday, view, autoCloseCorrectionPopup, lastStudyDate, studyJournal]);
 
   const effectiveMode = useMemo(() => {

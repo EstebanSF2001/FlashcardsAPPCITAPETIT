@@ -57,14 +57,20 @@ function BinderCard({
             ? "linear-gradient(135deg, rgba(250,204,21,0.9), rgba(249,115,22,0.9))"
             : rarity === "epic"
                 ? "linear-gradient(135deg, rgba(229,231,235,0.9), rgba(148,163,184,0.9))"
-                : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
+                : isMobile
+                    ? "#0f172a" // Flat color on mobile for common cards
+                    : "linear-gradient(135deg, rgba(15,23,42,0.95), rgba(15,23,42,0.8))";
     const outerGlow =
         rarity === "legendary"
             ? "0 0 18px rgba(250,204,21,0.6)"
             : rarity === "epic"
                 ? "0 0 16px rgba(148,163,184,0.45)"
                 : "0 12px 24px rgba(0,0,0,0.9)";
-    const finalShadow = isCurrent ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)` : outerGlow;
+    const finalShadow = isMobile
+        ? "0 2px 5px rgba(0,0,0,0.2)" // Simple shadow on mobile
+        : isCurrent
+            ? `${outerGlow}, 0 0 0 2px rgba(96,165,250,0.9)`
+            : outerGlow;
     const titleText = title ?? card.front ?? "Sin titulo";
     const finalImageHeight = imageHeight !== undefined
         ? imageHeight
@@ -120,14 +126,12 @@ function BinderCard({
                     cursor: isInteractive ? "pointer" : "default",
                     opacity: isDragging ? 0.7 : 1, // DRAG: ghost cuando se arrastra
                     transform: isDragging ? "scale(0.98)" : undefined,
+                    willChange: "transform", // PERF: Hint
                     ...cardStyle,
                 }}
                 whileHover={enableHoverAnim ? { y: -4, scale: 1.02 } : undefined}
-                transition={
-                    enableHoverAnim
-                        ? { duration: 0.12, ease: "easeOut" }
-                        : undefined
-                }
+                // Reduce spring complexity or use ease for better perf
+                transition={{ type: "tween", ease: "easeOut", duration: 0.15 }}
                 onClick={onClick}
                 draggable={draggable}
                 onDragStart={(e) => {
@@ -190,6 +194,8 @@ function BinderCard({
                         <img
                             src={labelStickerSrc}
                             alt={labelConfig?.label || card.labelType || "Etiqueta"}
+                            loading="lazy"
+                            decoding="async"
                             style={{
                                 width: 20,
                                 height: 20,
@@ -277,7 +283,9 @@ function BinderCard({
                             background: bg,
                             backgroundColor: "rgba(255,255,255,0.02)",
                             border: "1px solid rgba(255,255,255,0.1)",
-                            backdropFilter: "blur(0.5px)",
+                            // Aggressive removal of blur on mobile
+                            backdropFilter: isMobile ? "none" : "blur(0.5px)",
+                            WebkitBackdropFilter: isMobile ? "none" : "blur(0.5px)",
                             flex: 1,
                             display: "flex",
                             flexDirection: "column",
@@ -303,6 +311,8 @@ function BinderCard({
                                 <img
                                     src={resolvedCover || fallbackCover}
                                     alt={card.front || "Caratula"}
+                                    loading="lazy"
+                                    decoding="async"
                                     style={{
                                         width: "100%",
                                         height: "100%",

@@ -165,6 +165,9 @@ const BinderGrid = memo(function BinderGrid({
                     ? "repeat(3, minmax(0, 1fr))"
                     : "repeat(auto-fill, minmax(120px, 1fr))",
                 gap: isMobile ? "0.6rem" : "0.75rem",
+                // PERF: Browser-native virtualization
+                contentVisibility: "auto",
+                containIntrinsicSize: "300px",
             }}
         >
             {pageCards.map((card) => {
@@ -322,7 +325,7 @@ function BinderView({
     const [deckDropHoverId, setDeckDropHoverId] = useState("");
 
     const sortedCards = useMemo(() => sortCardsForBinder(cards), [cards]);
-    const binderPages = useMemo(() => chunkCards(sortedCards, 60), [sortedCards]);
+    const binderPages = useMemo(() => chunkCards(sortedCards, 36), [sortedCards]);
 
     // Safety check: default to page 0 if binderPage is invalid
     const safePage = (typeof binderPage === 'number' && !isNaN(binderPage)) ? binderPage : 0;

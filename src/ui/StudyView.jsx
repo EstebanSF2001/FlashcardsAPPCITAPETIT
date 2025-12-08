@@ -295,7 +295,7 @@ function StudyView({
                 key={currentCard.id}
                 animate={cardControls}
                 variants={cardMotionVariants}
-                style={{ width: "100%", maxWidth: "480px", position: "relative", zIndex: 10 }}
+                style={{ width: "100%", maxWidth: "480px", position: "relative", zIndex: 10, willChange: "transform, opacity" }}
                 drag="x"
                 dragConstraints={{ left: 0, right: 0 }}
                 dragElastic={0.1}
