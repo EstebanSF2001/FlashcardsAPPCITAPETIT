@@ -2058,13 +2058,25 @@ function App() {
     const rawScore = (similarityResult && typeof similarityResult.score === "number") ? similarityResult.score : 0;
 
     // Keyword Boost Logic
-    const { keywords } = extractKeywordsFromDefinition(correctAnswer);
-    const keywordScore = computeKeywordScore(textToCheck, keywords);
+    const extractedObj = extractKeywordsFromDefinition(correctAnswer);
+    const extractedKeywords = extractedObj ? extractedObj.keywords : [];
+    const effectiveKeywords = (currentCard?.keywords && currentCard.keywords.length > 0)
+      ? currentCard.keywords
+      : extractedKeywords;
+
+    // Explicitly count matches data for the UI stats
+    // We use the same 'effectiveKeywords' source for logic AND display
+
+    // Compute score using effective keywords
+    const keywordScoreRatio = computeKeywordScore(textToCheck, effectiveKeywords); // 0 to 1
+
+    // Recovery of count from ratio (reliable because computeKeywordScore is straightforward)
+    const reliableFoundCount = effectiveKeywords.length > 0 ? Math.round((keywordScoreRatio || 0) * effectiveKeywords.length) : 0;
 
     let finalScore = rawScore;
-    if (keywords.length > 0 && keywordScore !== null) {
+    if (effectiveKeywords.length > 0 && keywordScoreRatio !== null) {
       // 25% similarity, 75% keywords (scaled 0-100)
-      finalScore = Math.round(rawScore * 0.25 + (keywordScore * 100) * 0.75);
+      finalScore = Math.round(rawScore * 0.25 + (keywordScoreRatio * 100) * 0.75);
     }
 
     const similarity = finalScore / 100;
@@ -2077,10 +2089,9 @@ function App() {
     setAnswerFeedback(feedback);
 
     // Keyword analysis for popup
-    // const { keywords } = extractKeywordsFromDefinition(correctAnswer); // Removed duplicate
     const feedbackDetails = {
       score: finalScore,
-      keywordStats: null, // Could compute
+      keywordStats: { found: reliableFoundCount, total: effectiveKeywords.length },
       recommendation: mapScoreToRecommendation(finalScore)
     };
 
@@ -2088,7 +2099,7 @@ function App() {
       correctAnswer,
       userAnswer: textToCheck,
       note: currentCard?.note || "",
-      keywords: currentCard?.keywords || keywords,
+      keywords: effectiveKeywords, // PASS EFFECTIVE KEYWORDS
       feedbackDetails
     });
 

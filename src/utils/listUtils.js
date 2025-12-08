@@ -77,7 +77,7 @@ export function compareListAnswers(expectedItems, userItems) {
     const scorePercent = totalExpected > 0 ? Math.round(simSum / totalExpected) : 0;
 
     return {
-        correct,
+        matches: correct, // Renamed from 'correct' to 'matches' per requirement
         missing,
         extra,
         correctCount,
