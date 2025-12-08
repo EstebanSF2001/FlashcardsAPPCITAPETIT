@@ -36,6 +36,8 @@ function StudyView({
     activeTagFilter,
     setActiveTagFilter,
     availableTags,
+    showHint,
+    setShowHint
 }) {
     // --- Animation & Drag Logic ---
     const [isCardHover, setIsCardHover] = useState(false);
@@ -365,81 +367,106 @@ function StudyView({
                             💣
                         </button>
                     </div>
+                    {/* Hint Button (Added Next to Nacho) */}
+                    {currentCard?.hint && (
+                        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", justifyContent: "space-between" }}>
+                            <span style={{ fontSize: "0.9rem", color: colors.text }}>Mostrar Pista</span>
+                            <button
+                                type="button"
+                                className={`nacho-toggle ${showHint ? "nacho-on" : "nacho-off"}`}
+                                onClick={() => setShowHint?.(!showHint)}
+                                style={{
+                                    transform: "scale(0.8)",
+                                    // Custom colors for Hint in 'active' state if desired, otherwise inherits nacho colors
+                                    ...(showHint ? {
+                                        background: "radial-gradient(circle at 30% 30%, #fef3c7, #fde047)",
+                                        borderColor: "rgba(234, 179, 8, 0.7)",
+                                        boxShadow: "0 0 0 2px rgba(234, 179, 8, 0.3), 0 14px 26px rgba(234, 179, 8, 0.25)",
+                                        color: "#854d0e"
+                                    } : {})
+                                }}
+                            >
+                                💡
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
             {/* Session Config Panel (New) */}
-            {(!isMobile || controlsOpen) && (
-                <div style={{
-                    backgroundColor: "white",
-                    borderRadius: "16px",
-                    padding: "0.6rem", // Even less padding
-                    border: `1px solid ${colors.border}`,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.5rem" // Tighter gap between sections
-                }}>
-                    <div style={{ fontSize: "0.75rem", fontWeight: 700, color: colors.textLight, textTransform: "uppercase", paddingLeft: "0.2rem" }}>
-                        Configuración
-                    </div>
+            {
+                (!isMobile || controlsOpen) && (
+                    <div style={{
+                        backgroundColor: "white",
+                        borderRadius: "16px",
+                        padding: "0.6rem", // Even less padding
+                        border: `1px solid ${colors.border}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.5rem" // Tighter gap between sections
+                    }}>
+                        <div style={{ fontSize: "0.75rem", fontWeight: 700, color: colors.textLight, textTransform: "uppercase", paddingLeft: "0.2rem" }}>
+                            Configuración
+                        </div>
 
-                    {/* Generic Deck Switcher */}
-                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
-                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Mazo Activo</div>
-                        <select
-                            value={activeDeckId}
-                            onChange={(e) => setActiveDeckId(e.target.value)}
-                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
-                        >
-                            {decks.map((deck) => (
-                                <option key={deck.id} value={deck.id}>
-                                    {deck.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                        {/* Generic Deck Switcher */}
+                        <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                            <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Mazo Activo</div>
+                            <select
+                                value={activeDeckId}
+                                onChange={(e) => setActiveDeckId(e.target.value)}
+                                style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
+                            >
+                                {decks.map((deck) => (
+                                    <option key={deck.id} value={deck.id}>
+                                        {deck.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
 
-                    {/* Tag Filter */}
-                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
-                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Filtrar por Etiqueta</div>
-                        <select
-                            value={activeTagFilter}
-                            onChange={(e) => setActiveTagFilter(e.target.value)}
-                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
-                            disabled={!availableTags || availableTags.length === 0}
-                        >
-                            <option value="">Todas las etiquetas</option>
-                            {availableTags && availableTags.map((tag) => (
-                                <option key={tag} value={tag}>
-                                    {tag}
-                                </option>
-                            ))}
-                        </select>
-                        {(!availableTags || availableTags.length === 0) && (
-                            <div style={{ fontSize: "0.7rem", color: colors.muted, marginTop: "0.15rem" }}>
-                                Sin etiquetas
-                            </div>
-                        )}
-                    </div>
+                        {/* Tag Filter */}
+                        <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                            <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Filtrar por Etiqueta</div>
+                            <select
+                                value={activeTagFilter}
+                                onChange={(e) => setActiveTagFilter(e.target.value)}
+                                style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
+                                disabled={!availableTags || availableTags.length === 0}
+                            >
+                                <option value="">Todas las etiquetas</option>
+                                {availableTags && availableTags.map((tag) => (
+                                    <option key={tag} value={tag}>
+                                        {tag}
+                                    </option>
+                                ))}
+                            </select>
+                            {(!availableTags || availableTags.length === 0) && (
+                                <div style={{ fontSize: "0.7rem", color: colors.muted, marginTop: "0.15rem" }}>
+                                    Sin etiquetas
+                                </div>
+                            )}
+                        </div>
 
-                    {/* Study Mode Switcher */}
-                    <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
-                        <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Modo de Estudio</div>
-                        <select
-                            value={mode}
-                            onChange={(e) => setMode(e.target.value)}
-                            style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
-                        >
-                            {modeOptions && modeOptions.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                    {m.label}
-                                </option>
-                            ))}
-                        </select>
+                        {/* Study Mode Switcher */}
+                        <div style={{ ...controlCardStyle, padding: "0.4rem 0.5rem", borderRadius: "10px", boxShadow: "none", border: "1px solid #e2e8f0" }}>
+                            <div style={{ ...controlLabelStyle, fontSize: "0.65rem", marginBottom: "0.2rem" }}>Modo de Estudio</div>
+                            <select
+                                value={mode}
+                                onChange={(e) => setMode(e.target.value)}
+                                style={{ ...selectStyle, width: "100%", padding: "0.35rem", fontSize: "0.85rem", marginTop: "0" }}
+                            >
+                                {modeOptions && modeOptions.map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                        {m.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+        </div >
     );
 
     return (

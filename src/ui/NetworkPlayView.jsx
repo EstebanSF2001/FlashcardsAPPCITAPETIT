@@ -476,7 +476,39 @@ function NetworkPlayView({ network, allCards = [], onBack, assetBase = "/" }) {
 
                                             {/* --- Mode Switching --- */}
                                             <div style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                                {modalStep === "question" ? (
+                                                {selectedCard.type === "cartadato" ? (
+                                                    <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem" }}>
+                                                        <div style={{
+                                                            textAlign: "left",
+                                                            background: "rgba(255,255,255,0.95)",
+                                                            padding: "1rem",
+                                                            borderRadius: "12px",
+                                                            maxHeight: "300px",
+                                                            overflowY: "auto",
+                                                            color: "#334155",
+                                                            fontSize: "1rem",
+                                                            width: "100%"
+                                                        }}>
+                                                            {selectedCard.back}
+                                                        </div>
+                                                        <button
+                                                            onClick={(e) => { e.stopPropagation(); handleRate(5); }} // Auto-rate as success to proceed
+                                                            style={{
+                                                                background: colors.primary,
+                                                                color: "#fff",
+                                                                border: "none",
+                                                                padding: "0.8rem 2rem",
+                                                                borderRadius: "99px",
+                                                                fontSize: "1.1rem",
+                                                                fontWeight: 700,
+                                                                cursor: "pointer",
+                                                                boxShadow: "0 4px 12px rgba(0,0,0,0.3)"
+                                                            }}
+                                                        >
+                                                            Continuar
+                                                        </button>
+                                                    </div>
+                                                ) : modalStep === "question" ? (
                                                     <motion.div
                                                         key="q"
                                                         initial={{ opacity: 0 }}

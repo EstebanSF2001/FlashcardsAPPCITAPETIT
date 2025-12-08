@@ -114,6 +114,29 @@ const BinderGridItem = memo(function BinderGridItem({
             onClick={handleClick}
         />
     );
+}, (prev, next) => {
+    return (
+        prev.card === next.card &&
+        prev.isCurrentCard === next.isCurrentCard &&
+        prev.isAssigning === next.isAssigning &&
+        prev.assignSubdeckId === next.assignSubdeckId && // Check primitives
+        prev.isSelected === next.isSelected &&
+        prev.draggedCardId === next.draggedCardId &&
+        prev.isBulkTagging === next.isBulkTagging &&
+        prev.isBulkSelected === next.isBulkSelected &&
+        prev.isMobile === next.isMobile &&
+        // Include handlers in comparison to prevent stale closures
+        // even though they should be stable if parent memoizes correctly.
+        prev.handleToggleBulkLabelSelection === next.handleToggleBulkLabelSelection &&
+        prev.handleCardDragStart === next.handleCardDragStart &&
+        prev.handleCardDragEnd === next.handleCardDragEnd &&
+        prev.handleCardClick === next.handleCardClick &&
+        // subdecks array reference might change but content rarely does in high freq.
+        // shallow check is usually enough if subdeck objects are stable-ish,
+        // but strict equality on the array is best if the parent memoizes it.
+        // We will assume parent passes stable subdecks or accepts re-render on subdeck change.
+        prev.subdecks === next.subdecks
+    );
 });
 
 const BinderGrid = memo(function BinderGrid({
@@ -172,6 +195,81 @@ const BinderGrid = memo(function BinderGrid({
                 );
             })}
         </div>
+    );
+});
+
+const BinderDeckTab = memo(function BinderDeckTab({
+    deck,
+    isActive,
+    color,
+    isHoveringCard,
+    isHoveringDeck,
+    handleDeckDragStart,
+    handleDeckDragEnd,
+    handleSelectBinderDeck,
+    handleDeckDragOver,
+    handleDeckDrop,
+    setDragHoverDeckId,
+    setDeckDropHoverId,
+}) {
+    const handleClick = useCallback(() => handleSelectBinderDeck(deck.id), [deck.id, handleSelectBinderDeck]);
+    const handleDragStart = useCallback((e) => handleDeckDragStart(deck.id, e), [deck.id, handleDeckDragStart]);
+    const handleDragEnter = useCallback((e) => handleDeckDragOver(deck.id, e), [deck.id, handleDeckDragOver]);
+    const handleDragOver = useCallback((e) => handleDeckDragOver(deck.id, e), [deck.id, handleDeckDragOver]);
+    const handleDrop = useCallback((e) => handleDeckDrop(deck.id, e), [deck.id, handleDeckDrop]);
+    const handleDragLeave = useCallback(() => {
+        setDragHoverDeckId("");
+        setDeckDropHoverId("");
+    }, [setDragHoverDeckId, setDeckDropHoverId]);
+
+    return (
+        <button
+            type="button"
+            draggable
+            onDragStart={handleDragStart}
+            onDragEnd={handleDeckDragEnd}
+            onClick={handleClick}
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            style={{
+                border: isActive
+                    ? `2px solid ${colors.border}`
+                    : isHoveringDeck
+                        ? `2px solid ${colors.primary}`
+                        : isHoveringCard
+                            ? `2px dashed ${colors.primary}`
+                            : "1px solid rgba(15,23,42,0.1)",
+                background: `linear-gradient(135deg, ${color}, ${color}dd)`,
+                color: "#0b1021",
+                padding: "0.55rem 0.9rem 0.45rem",
+                borderTopLeftRadius: "12px",
+                borderTopRightRadius: "12px",
+                borderBottomLeftRadius: "4px",
+                borderBottomRightRadius: "4px",
+                boxShadow: isActive
+                    ? "0 10px 18px rgba(0,0,0,0.18)"
+                    : (isHoveringDeck || isHoveringCard)
+                        ? `0 0 0 4px ${colors.primary}44`
+                        : "0 6px 12px rgba(0,0,0,0.12)",
+                transform: isActive ? "translateY(0)" : "translateY(4px)",
+                transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.12s ease",
+                cursor: isActive ? "default" : "pointer",
+                fontWeight: 800,
+                fontSize: "0.9rem",
+                minWidth: "130px",
+                textAlign: "center",
+            }}
+            title="Soltar aquí para mover la carta a este mazo"
+        >
+            <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {deck.name}
+            </div>
+            <div style={{ fontSize: "0.75rem", opacity: 0.85 }}>
+                {(deck.cards || []).length} cartas
+            </div>
+        </button>
     );
 });
 
@@ -291,7 +389,7 @@ function BinderView({
         }
     }, [isDraggingCard, isDraggingDeck, draggedDeckId]);
 
-    const handleDeckDrop = (deckId, event) => {
+    const handleDeckDrop = useCallback((deckId, event) => {
         event.preventDefault();
         // DROP: mover carta a mazo
         if (isDraggingCard && draggedCardId && draggedFromDeckId) {
@@ -304,6 +402,7 @@ function BinderView({
             const sourceName = source?.name || "este mazo";
             const targetName = target?.name || "este mazo";
             const confirmMsg = `¿Quieres fusionar el mazo "${sourceName}" dentro del mazo "${targetName}"?\nTodas las cartas del mazo origen pasarán al mazo destino y el mazo origen dejará de existir.`;
+            // Note: confirm might block rendering but it's UI
             const shouldMerge = window.confirm(confirmMsg);
             if (shouldMerge) {
                 handleMergeDecks?.(draggedDeckId, deckId);
@@ -311,21 +410,21 @@ function BinderView({
         }
         resetHoverTargets();
         setDraggedDeckId("");
-    };
+    }, [isDraggingCard, draggedCardId, draggedFromDeckId, handleMoveCardToDeck, isDraggingDeck, draggedDeckId, decks, handleMergeDecks]);
 
-    const handleDeckDragStart = (deckId, event) => {
+    const handleDeckDragStart = useCallback((deckId, event) => {
         if (!deckId) return;
         if (event?.dataTransfer) {
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("application/deck-id", String(deckId));
         }
         setDraggedDeckId(deckId);
-    };
+    }, []);
 
-    const handleDeckDragEnd = () => {
+    const handleDeckDragEnd = useCallback(() => {
         setDraggedDeckId("");
         setDeckDropHoverId("");
-    };
+    }, []);
 
     const handleBinderCardClick = useCallback(
         (card, isAssigning, subdeckId, deckSubdecks) => {
@@ -378,7 +477,7 @@ function BinderView({
     };
 
     // TRASH: confirma y borra carta al soltar sobre el basurero
-    const handleTrashDrop = (event) => {
+    const handleTrashDrop = useCallback((event) => {
         event.preventDefault();
         if (!draggedCardId || !draggedFromDeckId) return;
         const shouldDelete = window.confirm("¿Seguro que quieres eliminar esta carta? Esta acción no se puede deshacer.");
@@ -386,7 +485,7 @@ function BinderView({
             handleDeleteCardFromDeck?.(draggedCardId, draggedFromDeckId);
         }
         resetHoverTargets();
-    };
+    }, [draggedCardId, draggedFromDeckId, handleDeleteCardFromDeck]);
 
     return (
         <section style={layoutStyles.studyCard}>
@@ -577,59 +676,21 @@ function BinderView({
                     const isHoveringCard = dragHoverDeckId === deck.id;
                     const isHoveringDeck = deckDropHoverId === deck.id;
                     return (
-                        <button
+                        <BinderDeckTab
                             key={deck.id}
-                            type="button"
-                            draggable
-                            // DRAG: arrastrar mazo para fusionar
-                            onDragStart={(e) => handleDeckDragStart(deck.id, e)}
-                            onDragEnd={handleDeckDragEnd}
-                            onClick={() => handleSelectBinderDeck(deck.id)}
-                            // DROP: los encabezados aceptan drop de cartas o mazos
-                            onDragEnter={(e) => handleDeckDragOver(deck.id, e)}
-                            onDragOver={(e) => handleDeckDragOver(deck.id, e)}
-                            onDragLeave={() => {
-                                setDragHoverDeckId("");
-                                setDeckDropHoverId("");
-                            }}
-                            onDrop={(e) => handleDeckDrop(deck.id, e)}
-                            style={{
-                                border: isActive
-                                    ? `2px solid ${colors.border}`
-                                    : isHoveringDeck
-                                        ? `2px solid ${colors.primary}`
-                                        : isHoveringCard
-                                            ? `2px dashed ${colors.primary}`
-                                            : "1px solid rgba(15,23,42,0.1)",
-                                background: `linear-gradient(135deg, ${color}, ${color}dd)`,
-                                color: "#0b1021",
-                                padding: "0.55rem 0.9rem 0.45rem",
-                                borderTopLeftRadius: "12px",
-                                borderTopRightRadius: "12px",
-                                borderBottomLeftRadius: "4px",
-                                borderBottomRightRadius: "4px",
-                                boxShadow: isActive
-                                    ? "0 10px 18px rgba(0,0,0,0.18)"
-                                    : (isHoveringDeck || isHoveringCard)
-                                        ? `0 0 0 4px ${colors.primary}44`
-                                        : "0 6px 12px rgba(0,0,0,0.12)",
-                                transform: isActive ? "translateY(0)" : "translateY(4px)",
-                                transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.12s ease",
-                                cursor: isActive ? "default" : "pointer",
-                                fontWeight: 800,
-                                fontSize: "0.9rem",
-                                minWidth: "130px",
-                                textAlign: "center",
-                            }}
-                            title="Soltar aquí para mover la carta a este mazo"
-                        >
-                            <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                {deck.name}
-                            </div>
-                            <div style={{ fontSize: "0.75rem", opacity: 0.85 }}>
-                                {(deck.cards || []).length} cartas
-                            </div>
-                        </button>
+                            deck={deck}
+                            isActive={isActive}
+                            color={color}
+                            isHoveringCard={isHoveringCard}
+                            isHoveringDeck={isHoveringDeck}
+                            handleDeckDragStart={handleDeckDragStart}
+                            handleDeckDragEnd={handleDeckDragEnd}
+                            handleSelectBinderDeck={handleSelectBinderDeck}
+                            handleDeckDragOver={handleDeckDragOver}
+                            handleDeckDrop={handleDeckDrop}
+                            setDragHoverDeckId={setDragHoverDeckId}
+                            setDeckDropHoverId={setDeckDropHoverId}
+                        />
                     );
                 })}
             </div>

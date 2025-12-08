@@ -21,6 +21,40 @@ function extractKeywordsFromDefinition(rawDefinition) {
     return { cleanDefinition, keywords };
 }
 
+/**
+ * Extracts tags based on suffix patterns in the text.
+ * Mappings:
+ * *D* -> Definición
+ * *C* -> Clasificación
+ * *P* -> Paradigma
+ * *A* -> Artículo
+ * *K* -> Caso
+ */
+function extractTagsFromSuffix(text) {
+    const suffixMap = {
+        'd': 'definition',
+        'c': 'classification',
+        'p': 'paradigm',
+        'a': 'article',
+        'k': 'case'
+    };
+
+    // Regex: matches whitespace(optional) + * + char + * + whitespace(optional) + end
+    const regex = /\s*\*([dcpka])\*\s*$/i;
+    const match = text.match(regex);
+
+    if (match) {
+        const letter = match[1].toLowerCase();
+        const labelId = suffixMap[letter];
+        // Remove the suffix from the text
+        const cleanText = text.replace(regex, '').trim();
+        // Return labelType (the ID) and tags (we can include the ID or the label name)
+        return { cleanText, labelType: labelId, tags: [labelId] };
+    }
+
+    return { cleanText: text, labelType: null, tags: [] };
+}
+
 // FASE 1: Parser simple (Pregunta / Respuesta)
 export function parseBulkQuestions(text) {
     const lines = text.split("\n");
@@ -48,8 +82,18 @@ export function parseBulkQuestions(text) {
             continue;
         }
 
-        const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-        const { main: answer, note: inlineNote } = splitNoteFromText(right);
+        const rawQuestion = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+        const { cleanText: question, labelType, tags: extractedTags } = extractTagsFromSuffix(rawQuestion);
+
+        let answerPart = right;
+        let hintPart = null;
+        const hintIndex = right.indexOf("$");
+        if (hintIndex !== -1) {
+            answerPart = right.slice(0, hintIndex).trim();
+            hintPart = right.slice(hintIndex + 1).trim();
+        }
+
+        const { main: answer, note: inlineNote } = splitNoteFromText(answerPart);
 
         if (!question || !answer) {
             ignoredCount++;
@@ -70,8 +114,10 @@ export function parseBulkQuestions(text) {
             front: question,
             back: cleanDefinition,
             note: note || inlineNote || "",
+            hint: hintPart || null,
             clozeBack: null,
-            tags: [],
+            labelType: labelType || null,
+            tags: extractedTags,
             coverImage: "",
             keywords,
             nextReview: new Date().toISOString(),
@@ -149,7 +195,7 @@ export function parseBulkMixedQuestions(text) {
         const isListLine =
             colonIndex !== -1 &&
             (firstSlash === -1 || colonIndex < firstSlash) &&
-            slashCount >= 2;
+            slashCount >= 1;
 
         if (isListLine) {
             const left = lineWithoutNote.slice(0, colonIndex).trim();
@@ -158,8 +204,19 @@ export function parseBulkMixedQuestions(text) {
                 ignoredCount++;
                 continue;
             }
-            const concept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-            const { main: itemsText, note: inlineNote } = splitNoteFromText(right);
+            const rawConcept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+            const { cleanText: concept, labelType, tags: extractedTags } = extractTagsFromSuffix(rawConcept);
+
+            // Extract Hint for Lists
+            let itemsPart = right;
+            let hintPart = null;
+            const hintIndex = right.indexOf("$");
+            if (hintIndex !== -1) {
+                itemsPart = right.slice(0, hintIndex).trim();
+                hintPart = right.slice(hintIndex + 1).trim();
+            }
+
+            const { main: itemsText, note: inlineNote } = splitNoteFromText(itemsPart);
             const rawItems = (itemsText || "")
                 .split("/")
                 .map((s) => s.trim())
@@ -172,11 +229,14 @@ export function parseBulkMixedQuestions(text) {
             cards.push({
                 id: `mixed-list-${Date.now()}-${cards.length}`,
                 front: concept,
+                front: concept,
                 back: listText,
                 note: note || inlineNote || "",
+                hint: hintPart || null,
                 listItems: rawItems,
                 clozeBack: null,
-                tags: [],
+                labelType: labelType || null,
+                tags: extractedTags,
                 coverImage: "",
                 keywords: [],
                 nextReview: new Date().toISOString(),
@@ -207,8 +267,19 @@ export function parseBulkMixedQuestions(text) {
             ignoredCount++;
             continue;
         }
-        const question = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-        const { main: answer, note: inlineNote } = splitNoteFromText(right);
+        const rawQuestion = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+        const { cleanText: question, labelType, tags: extractedTags } = extractTagsFromSuffix(rawQuestion);
+
+        let answerPart = right;
+        let hintPart = null;
+        const hintIndex = right.indexOf("$");
+        if (hintIndex !== -1) {
+            answerPart = right.slice(0, hintIndex).trim();
+            hintPart = right.slice(hintIndex + 1).trim();
+        }
+
+        const { main: answer, note: inlineNote } = splitNoteFromText(answerPart);
+
         if (!question || !answer) {
             ignoredCount++;
             continue;
@@ -227,8 +298,10 @@ export function parseBulkMixedQuestions(text) {
             front: question,
             back: cleanDefinition,
             note: note || inlineNote || "",
+            hint: hintPart || null,
             clozeBack: null,
-            tags: [],
+            labelType: labelType || null,
+            tags: extractedTags,
             coverImage: "",
             keywords,
             nextReview: new Date().toISOString(),

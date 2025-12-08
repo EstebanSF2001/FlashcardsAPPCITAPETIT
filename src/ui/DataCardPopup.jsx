@@ -54,8 +54,19 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
   useEffect(() => {
     let mounted = true;
     setImages([]);
+
+    // PRIORITY: If card has embedded Data URI images, use them directly.
+    // This fixes the 'local-resource' error by bypassing disk reads.
+    if (card?.supportImages && Array.isArray(card.supportImages) && card.supportImages.length > 0) {
+      // Map to structure expected by UI { dataUrl: ... }
+      const fromCard = card.supportImages.map(img => (typeof img === 'string' ? { dataUrl: img } : img));
+      setImages(fromCard);
+      return;
+    }
+
     if (!card || card.type !== "cartadato") return;
     if (!window.cartadatoMedia?.getImagesForCard) return;
+
     window.cartadatoMedia
       .getImagesForCard(card.id)
       .then((result) => {
@@ -70,7 +81,7 @@ export default function DataCardPopup({ isOpen, title, content, onClose, card })
     return () => {
       mounted = false;
     };
-  }, [card?.id, card?.type]);
+  }, [card?.id, card?.type, card?.supportImages]);
 
   return (
     <AnimatePresence>

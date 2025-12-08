@@ -128,6 +128,7 @@ import {
 import ProcessBoard from "./ui/ProcessBoard";
 import ProcessManager from "./ui/ProcessManager";
 import CorrectionPopup from "./ui/CorrectionPopup";
+import DataCardPopup from "./ui/DataCardPopup";
 import { useDeckManager } from "./hooks/useDeckManager";
 import { useProcessManager } from "./hooks/useProcessManager";
 import { useStudySession } from "./hooks/useStudySession";
@@ -178,6 +179,59 @@ import {
 import { STUDY_MODES } from "./config/studyModes";
 
 
+// --- Hint Modal Component ---
+function HintModal({ hint, onClose }) {
+  if (!hint) return null;
+  return (
+    <div style={{
+      position: "fixed",
+      inset: 0,
+      backgroundColor: "rgba(0,0,0,0.4)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1300,
+      padding: "1rem"
+    }} onClick={onClose}>
+      <div style={{
+        backgroundColor: "#fffbe6",
+        border: "2px solid #fbbf24",
+        borderRadius: "16px",
+        padding: "1.5rem",
+        maxWidth: "400px",
+        width: "100%",
+        boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+        position: "relative"
+      }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.8rem", color: "#d97706", fontWeight: 700, fontSize: "1.1rem" }}>
+          <Sparkles size={20} />
+          <span>Pista</span>
+        </div>
+        <div style={{ fontSize: "1rem", color: "#451a03", lineHeight: 1.6 }}>
+          {hint}
+        </div>
+        <button
+          onClick={onClose}
+          style={{
+            marginTop: "1.2rem",
+            width: "100%",
+            backgroundColor: "#f59e0b",
+            color: "white",
+            border: "none",
+            borderRadius: "10px",
+            padding: "0.6rem",
+            fontWeight: 600,
+            cursor: "pointer",
+            fontSize: "0.95rem"
+          }}
+        >
+          Entendido
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const StudyView = React.lazy(() => import("./ui/StudyView"));
 const QuestionBank = React.lazy(() => import("./ui/QuestionBank"));
 const BinderView = React.lazy(() => import("./ui/BinderView"));
@@ -190,6 +244,7 @@ const PlayHub = React.lazy(() => import("./ui/PlayHub"));
 import StudyInput from "./ui/inputs/StudyInput";
 import ListInput from "./ui/inputs/ListInput";
 import ClozeInput from "./ui/inputs/ClozeInput";
+
 
 
 
@@ -767,6 +822,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [editPendingAudioFile, setEditPendingAudioFile] = useState(null);
   const [editPendingImages, setEditPendingImages] = useState([]);
+  const [editPendingSupportImages, setEditPendingSupportImages] = useState([]); // Data URIs
   const [editImagePreviews, setEditImagePreviews] = useState([]);
   const MAX_COVER_BYTES = 1.5 * 1024 * 1024; // ~1.5MB
   const MAX_COVER_DIMENSION = 1200;
@@ -903,6 +959,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     }
     setEditImagePreviews([]);
     setEditPendingImages([]);
+    setEditPendingSupportImages([]);
   };
 
   const handleSelectEditAudioFile = (event) => {
@@ -910,14 +967,56 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
     setEditPendingAudioFile(file || null);
   };
 
-  const handleSelectEditImages = (event) => {
+  const handleSelectEditImages = async (event) => {
     const files = Array.from(event?.target?.files || []);
     if (editImagePreviews.length > 0) {
       editImagePreviews.forEach((url) => URL.revokeObjectURL(url));
     }
-    setEditPendingImages(files);
+    setEditPendingImages(files); // Keep for legacy
     const previews = files.map((file) => URL.createObjectURL(file));
     setEditImagePreviews(previews);
+
+    // Optimize for Data URI storage
+    try {
+      // Re-use optimizeImage from scope or duplicate if not accessible.
+      // Since BinderCardModal is inside App, it can access 'optimizeImage' IF 'optimizeImage' is defined in App scope.
+      // BUT 'optimizeImage' is defined inside App function body, and BinderCardModal is also inside App function body?
+      // No, BinderCardModal is defined outside or inside?
+      // BinderCardModal is defined at line 806. App is defined at 1632.
+      // So BinderCardModal CANNOT see optimizeImage defined in App.
+      // I must duplicate optimizeImage logic or move it outside.
+      // For safety, I will inline the processing here or move optimizeImage to outer scope.
+      // Moving to outer scope is better, but requires another chunk.
+      // I'll inline a simplified version or rely on the fact I should move optimizeImage to global.
+      // I will MOVE optimizeImage to global scope in a later step. For now, inline it here to be safe.
+
+      const process = (file) => {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const cvs = document.createElement('canvas');
+              const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+              cvs.width = img.width * scale;
+              cvs.height = img.height * scale;
+              const ctx = cvs.getContext('2d');
+              ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+              // Simple optimization
+              resolve(cvs.toDataURL('image/jpeg', 0.8));
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      };
+
+      const optimized = await Promise.all(files.map(f => process(f)));
+      setEditPendingSupportImages(optimized);
+
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   const handleSaveClick = async () => {
@@ -969,6 +1068,20 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
         } catch (err) {
           console.error("Error guardando audio subido (edicion CartaDato):", err);
         }
+      }
+
+      if (editPendingSupportImages.length > 0) {
+        updatedCard.supportImages = editPendingSupportImages;
+      } else if (card.supportImages) {
+        // Preserve existing if not changed?
+        // Logic: if editPendingImages is empty, assume no change?
+        // But if user wants to DELETE?
+        // Current UI only allows "Add new". It doesn't show existing ones to delete individually easily.
+        // If user uploads new files, we replace.
+        // If editPendingSupportImages is empty, keep old ones?
+        // Wait, editImagePreviews is set to empty on init.
+        // If user doesn't touch images, we should keep card.supportImages.
+        updatedCard.supportImages = card.supportImages || [];
       }
 
       if (editPendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
@@ -1306,6 +1419,63 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                   placeholder="Notas o contexto adicional"
                 />
               </div>
+              <div>
+                <div style={labelStyle}>Carátula (opcional)</div>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "0.75rem",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "140px",
+                      height: "96px",
+                      borderRadius: "10px",
+                      border: `1px dashed ${colors.border}`,
+                      backgroundColor: "rgba(15,23,42,0.04)",
+                      overflow: "hidden",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      position: "relative",
+                    }}
+                  >
+                    {getSafeCoverSrc(editCover, resolvedCover) ? (
+                      <img
+                        src={getSafeCoverSrc(editCover, resolvedCover)}
+                        alt="Carátula seleccionada"
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
+                        Sin carátula
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleCoverFile(e.target.files?.[0] || null)}
+                    />
+                    <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
+                      Se optimiza hasta 1200px y 1.5MB para un render fluido.
+                    </div>
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                        onClick={() => setEditCover("")}
+                      >
+                        Quitar carátula
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
               {editType === "data" && (
                 <div
                   style={{
@@ -1371,63 +1541,7 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
                   </div>
                 </div>
               )}
-              <div>
-                <div style={labelStyle}>Carátula (opcional)</div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "0.75rem",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "140px",
-                      height: "96px",
-                      borderRadius: "10px",
-                      border: `1px dashed ${colors.border}`,
-                      backgroundColor: "rgba(15,23,42,0.04)",
-                      overflow: "hidden",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      position: "relative",
-                    }}
-                  >
-                    {getSafeCoverSrc(editCover, resolvedCover) ? (
-                      <img
-                        src={getSafeCoverSrc(editCover, resolvedCover)}
-                        alt="Carátula seleccionada"
-                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                      />
-                    ) : (
-                      <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
-                        Sin carátula
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleCoverFile(e.target.files?.[0] || null)}
-                    />
-                    <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
-                      Se optimiza hasta 1200px y 1.5MB para un render fluido.
-                    </div>
-                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
-                        onClick={() => setEditCover("")}
-                      >
-                        Quitar carátula
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+
               {editError && (
                 <div style={{ color: "#b91c1c", fontWeight: 700, fontSize: "0.9rem" }}>{editError}</div>
               )}
@@ -1457,6 +1571,30 @@ function BinderCardModal({ card, onClose, averageScore, wordSummary, onSave }) {
             <div style={labelStyle}>Pregunta</div>
             <div style={textBoxStyle}>{card.front || "Sin pregunta"}</div>
           </div>
+
+          {/* Hint System */}
+          {/* Hint System (Refactored: Button in Sidebar) */}
+          {card.hint && showHint && (
+            <div style={{ marginBottom: "0.85rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              <motion.div
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                style={{
+                  ...textBoxStyle,
+                  backgroundColor: "rgba(255, 249, 196, 0.4)",
+                  border: `1px solid ${colors.warning}40`,
+                  color: colors.textStart,
+                  fontStyle: "italic",
+                  fontSize: "0.95rem"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.2rem", fontWeight: 600, fontSize: "0.8rem", color: colors.warning }}>
+                  <Sparkles size={12} /> PISTA
+                </div>
+                {card.hint}
+              </motion.div>
+            </div>
+          )}
 
           <div style={{ marginBottom: "0.85rem" }}>
             <div style={labelStyle}>{card.type === "cartadato" ? "Contenido" : "Respuesta"}</div>
@@ -1673,7 +1811,7 @@ function App() {
   const [reorderChecked, setReorderChecked] = useState(false);
 
   // Helper State
-
+  const [showDataCardPopup, setShowDataCardPopup] = useState(false);
   const [currentIsListCard, setCurrentIsListCard] = useState(false);
 
 
@@ -1742,6 +1880,7 @@ function App() {
   const [binderCardDeckId, setBinderCardDeckId] = useState("");
   const [binderCardFront, setBinderCardFront] = useState("");
   const [binderCardBack, setBinderCardBack] = useState("");
+  const [binderCardCover, setBinderCardCover] = useState("");
   const [binderCardNote, setBinderCardNote] = useState("");
   const [binderCardType, setBinderCardType] = useState("written");
   const [binderCardError, setBinderCardError] = useState("");
@@ -2656,18 +2795,23 @@ function App() {
     }
 
     newCard.note = (binderCardNote || "").trim();
+    newCard.coverImage = binderCardCover || "";
 
-    // -- GUARDAR IMÁGENES --
+    // -- GUARDAR IMÁGENES (Data URI + File fallback) --
+    // We save Data URIs to the card JSON for reliability (Client request)
+    // We also attempt to save via IPC for backward compat if needed, but supportImages will take precedence.
+    if (pendingSupportImages.length > 0) {
+      newCard.supportImages = pendingSupportImages;
+    }
+
     if (pendingImages.length > 0 && window.cartadatoMedia?.saveImageForCard) {
+      // Keep legacy save attempt but don't block
       for (const file of pendingImages) {
         try {
           const buf = await file.arrayBuffer();
           await window.cartadatoMedia.saveImageForCard(newCard.id, file.name, buf);
-          if (!newCard.coverImage) {
-            newCard.coverImage = file.name;
-          }
         } catch (err) {
-          console.error("Error guardando imagen:", err);
+          console.error("Error guardando imagen (Legacy IPC):", err);
         }
       }
     }
@@ -2705,6 +2849,7 @@ function App() {
     setBinderCardFront("");
     setBinderCardBack("");
     setBinderCardNote("");
+    setBinderCardCover("");
     setBinderCardType("written");
     setBinderCardError("");
     setBinderDeckMessage("Carta creada correctamente.");
@@ -2720,16 +2865,148 @@ function App() {
 
 
 
-  const handleSelectImages = (event) => {
+  // Helper for image optimization (reused for cover and support images)
+  const optimizeImage = (file) => {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith("image/")) {
+        reject("Not an image");
+        return;
+      }
+      const MAX_DIM = 1200;
+      const MAX_BYTES = 1.5 * 1024 * 1024;
+      const dataUrlSize = (dataUrl) => {
+        const commaIndex = dataUrl.indexOf(",");
+        const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+        return Math.round((base64.length * 3) / 4);
+      };
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        if (!dataUrl) {
+          reject("Read error");
+          return;
+        }
+        const image = new Image();
+        image.onload = () => {
+          const maxSide = Math.max(image.width, image.height);
+          const scale = maxSide > MAX_DIM ? MAX_DIM / maxSide : 1;
+          const targetWidth = Math.max(1, Math.round(image.width * scale));
+          const targetHeight = Math.max(1, Math.round(image.height * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = targetWidth;
+          canvas.height = targetHeight;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject("Canvas error");
+            return;
+          }
+          ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+          let quality = 0.9;
+          let output = canvas.toDataURL("image/jpeg", quality);
+          while (dataUrlSize(output) > MAX_BYTES && quality > 0.55) {
+            quality -= 0.1;
+            output = canvas.toDataURL("image/jpeg", quality);
+          }
+          resolve(output);
+        };
+        image.onerror = () => reject("Image load error");
+        image.src = dataUrl;
+      };
+      reader.onerror = () => reject("File read error");
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const [pendingSupportImages, setPendingSupportImages] = useState([]); // Array of Data URIs (strings)
+
+  const handleSelectImages = async (event) => {
     const files = Array.from(event?.target?.files || []);
+    if (files.length === 0) return;
+
+    // Show loading state if needed, or just process
+    // Existing previews logic (Blob URLs) is good for immediate feedback
     if (imagePreviews.length > 0) {
       imagePreviews.forEach((url) => URL.revokeObjectURL(url));
     }
-    setPendingImages(files);
     const previews = files.map((file) => URL.createObjectURL(file));
     setImagePreviews(previews);
+
+    // Process for storage
+    try {
+      const optimized = await Promise.all(files.map(file => optimizeImage(file)));
+      setPendingSupportImages(optimized);
+    } catch (err) {
+      console.error("Error optimizando imágenes:", err);
+      setBinderCardError("Error al procesar algunas imágenes.");
+    }
   };
 
+  const handleBinderCoverFile = (file) => {
+    setBinderCardError("");
+    if (!file) {
+      setBinderCardCover("");
+      return;
+    }
+    if (!file.type || !file.type.startsWith("image/")) {
+      setBinderCardError("Sube un archivo de imagen (jpg, png, webp).");
+      return;
+    }
+
+    // Local constants for this handler if not global
+    const MAX_DIM = 1200;
+    const MAX_BYTES = 1.5 * 1024 * 1024;
+
+    const dataUrlSize = (dataUrl) => {
+      const commaIndex = dataUrl.indexOf(",");
+      const base64 = commaIndex === -1 ? dataUrl : dataUrl.slice(commaIndex + 1);
+      return Math.round((base64.length * 3) / 4);
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) {
+        setBinderCardError("No se pudo leer la imagen.");
+        return;
+      }
+
+      const image = new Image();
+      image.onload = () => {
+        const maxSide = Math.max(image.width, image.height);
+        const scale = maxSide > MAX_DIM ? MAX_DIM / maxSide : 1;
+        const targetWidth = Math.max(1, Math.round(image.width * scale));
+        const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setBinderCardError("No se pudo procesar la imagen.");
+          return;
+        }
+        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+
+        let quality = 0.9;
+        let output = canvas.toDataURL("image/jpeg", quality);
+        while (dataUrlSize(output) > MAX_BYTES && quality > 0.55) {
+          quality -= 0.1;
+          output = canvas.toDataURL("image/jpeg", quality);
+        }
+
+        if (dataUrlSize(output) > MAX_BYTES) {
+          setBinderCardError("La carátula es muy pesada incluso tras optimizar (límite 1.5MB).");
+          return;
+        }
+
+        setBinderCardCover(output);
+      };
+      image.onerror = () => setBinderCardError("No se pudo procesar la imagen.");
+      image.src = dataUrl;
+    };
+    reader.onerror = () => setBinderCardError("No se pudo leer el archivo de imagen.");
+    reader.readAsDataURL(file);
+  };
 
   const handleOpenCreateCardForDeck = useCallback((deckId) => {
     console.log("Opening Create Card Modal for deck:", deckId);
@@ -2737,9 +3014,11 @@ function App() {
     setBinderCardFront("");
     setBinderCardBack("");
     setBinderCardNote("");
+    setBinderCardCover("");
     setBinderCardType("written");
     setBinderCardError("");
     setPendingImages([]);
+    setPendingSupportImages([]);
     setImagePreviews([]);
     if (resetAudioState) resetAudioState();
     setShowBinderCreateCard(true);
@@ -2811,7 +3090,45 @@ function App() {
     const rawListItems = Array.isArray(currentCard.listItems) ? currentCard.listItems : [];
     const listItems = shuffledListItems.length > 0 ? shuffledListItems : rawListItems;
 
-    if (currentIsListCard) {
+
+
+    // --- LOGICA DE RENDERIZADO POR TIPO ---
+
+    if (currentCard.type === "cartadato") {
+      // Data Cards: No grading, just content viewing.
+      checkHandlerForCard = goToNextCard; // Or create a specific wrapper if we want to log "viewed"
+
+      questionNode = (
+        <div style={questionBoxStyle}>
+          <div style={layoutStyles.questionText}>{currentCard.front}</div>
+          <p style={layoutStyles.helperText}>Ficha de Datos</p>
+        </div>
+      );
+
+      interactionNode = (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <div style={{ fontSize: "0.9rem", color: colors.muted, textAlign: "center" }}>
+            Esta carta contiene información para tu estudio.
+          </div>
+          <button
+            className="study-btn primary"
+            style={getButtonStyle("primary")}
+            onClick={() => setShowDataCardPopup(true)}
+          >
+            <BookOpen size={18} />
+            Ver Contenido
+          </button>
+          <button
+            className="study-btn secondary"
+            style={getButtonStyle("secondary")}
+            onClick={goToNextCard}
+          >
+            Siguiente
+          </button>
+        </div>
+      );
+
+    } else if (currentIsListCard) {
       if (listItems.length === 0) {
         questionNode = (
           <div style={questionBoxStyle}>
@@ -2829,7 +3146,7 @@ function App() {
 
           const parts = raw.split(/\n|\/+/).map((s) => s.trim()).filter(Boolean);
           rememberUserAnswerForStats(currentCard, parts.join(" | "));
-          const result = compareListResponses(parts, expectedItems);
+          const result = compareListAnswers(expectedItems, parts);
           setListFeedback(result);
           const feedbackDetails = {
             score: result.scorePercent,
@@ -3058,10 +3375,42 @@ function App() {
       }
     } else if (effectiveMode === "written") {
       checkHandlerForCard = handleWrittenCheck;
+
+      // Define local styles for this block since main App scope doesn't have them
+      const labelStyle = {
+        fontSize: "0.85rem",
+        color: colors.textLight,
+        marginBottom: "0.35rem",
+        fontWeight: 600,
+        letterSpacing: "0.02em",
+      };
+      const textBoxStyle = {
+        backgroundColor: "#f8fafc",
+        border: `1px solid ${colors.border}`,
+        borderRadius: "12px",
+        padding: "0.85rem 0.95rem",
+        color: colors.text,
+        lineHeight: 1.5,
+      };
+      const noteBoxStyle = {
+        ...textBoxStyle,
+        backgroundColor: "rgba(15, 23, 42, 0.04)",
+        maxHeight: "180px",
+        overflowY: "auto",
+      };
+
       questionNode = (
         <div style={questionBoxStyle}>
           <div style={layoutStyles.questionText}>{currentCard.front}</div>
           <p style={layoutStyles.helperText}>Escribe la respuesta completa.</p>
+
+          {/* Note Display (Main Study View) */}
+          {currentCard.note && currentCard.note.trim() && (
+            <div style={{ marginTop: "1rem" }}>
+              <div style={labelStyle}>Nota (Contexto)</div>
+              <div style={{ ...noteBoxStyle, whiteSpace: "pre-wrap" }}>{currentCard.note}</div>
+            </div>
+          )}
         </div>
       );
       interactionNode = (
@@ -3474,6 +3823,8 @@ function App() {
                 mode={mode}
                 setMode={setMode}
                 modeOptions={STUDY_MODES}
+                showHint={showHint}
+                setShowHint={setShowHint}
               />
             </div>
           )}
@@ -3488,6 +3839,13 @@ function App() {
             />
           )}
 
+          {/* Global Data Card Popup for Study Mode */}
+          <DataCardPopup
+            isOpen={showDataCardPopup}
+            card={currentCard}
+            onClose={() => setShowDataCardPopup(false)}
+          />
+
           {view === "bank" && (
             <QuestionBank
               decks={decks}
@@ -3495,6 +3853,7 @@ function App() {
               activeDeckId={activeDeckId}
               setActiveDeckId={setActiveDeckId}
               setCurrentIndex={setCurrentIndex}
+              onOpenCreateCard={handleOpenCreateCardForDeck}
             />
           )}
 
@@ -3650,6 +4009,7 @@ function App() {
               draggedFromDeckId={draggedFromDeckId}
               setDraggedCardId={setDraggedCardId}
               setDraggedFromDeckId={setDraggedFromDeckId}
+              openBinderPreview={openBinderPreview}
             />
           )}
 
@@ -3728,6 +4088,66 @@ function App() {
               </div>
 
               <div style={{ display: "grid", gap: "0.8rem" }}>
+                <div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
+                    Carátula (opcional)
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "0.75rem",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "140px",
+                        height: "96px",
+                        borderRadius: "10px",
+                        border: `1px dashed ${colors.border}`,
+                        backgroundColor: "rgba(15,23,42,0.04)",
+                        overflow: "hidden",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        position: "relative",
+                      }}
+                    >
+                      {binderCardCover ? (
+                        <img
+                          src={binderCardCover}
+                          alt="Carátula seleccionada"
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      ) : (
+                        <span style={{ color: colors.textLight, fontSize: "0.85rem" }}>
+                          Sin carátula
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleBinderCoverFile(e.target.files?.[0] || null)}
+                      />
+                      <div style={{ fontSize: "0.8rem", color: colors.textLight }}>
+                        Se optimiza hasta 1200px y 1.5MB para un render fluido.
+                      </div>
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          style={{ ...buttonStyles.base, ...buttonStyles.secondary }}
+                          onClick={() => setBinderCardCover("")}
+                        >
+                          Quitar carátula
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div>
                   <div style={{ fontSize: "0.85rem", color: colors.textLight, fontWeight: 600, marginBottom: "0.35rem" }}>
                     Mazo de destino
@@ -3988,6 +4408,9 @@ function App() {
           />
         )
       }
+
+
+      {showHint && currentCard?.hint && <HintModal hint={currentCard.hint} onClose={() => setShowHint(false)} />}
 
       <CorrectionPopup
         isOpen={showCorrectionPopup}

@@ -296,8 +296,10 @@ const SideSectionPanel = memo(
         setSideEditorText,
         onReplaceBaseText,
         onAppendBaseText,
+
         sideMessage,
         getButtonStyle,
+        onOpenCreateCard,
     }) => (
         <div
             style={{
@@ -532,6 +534,18 @@ const SideSectionPanel = memo(
                             {sideMessage}
                         </div>
                     )}
+
+                    <div style={{ marginTop: "1rem" }}>
+                        <button
+                            type="button"
+                            className="study-btn primary"
+                            style={{ ...getButtonStyle("primary"), width: "100%", justifyContent: "center" }}
+                            onClick={onOpenCreateCard}
+                        >
+                            Crear carta
+                        </button>
+                    </div>
+
                 </div>
             </div>
         </div>
@@ -543,7 +557,9 @@ function QuestionBank({
     setDecks,
     activeDeckId,
     setActiveDeckId,
+
     setCurrentIndex,
+    onOpenCreateCard,
 }) {
     // State from App.jsx
     const [newDeckName, setNewDeckName] = useState("");
@@ -994,6 +1010,7 @@ function QuestionBank({
                         onAppendBaseText={handleAppendBaseText}
                         sideMessage={sideMessage}
                         getButtonStyle={getButtonStyle}
+                        onOpenCreateCard={() => onOpenCreateCard(bulkTargetDeckId || activeDeckId)}
                     />
                 )}
             </div>
