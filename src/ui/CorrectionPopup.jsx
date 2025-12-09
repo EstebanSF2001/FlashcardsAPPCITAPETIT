@@ -246,6 +246,188 @@ const buildKeywordWordSet = (keywords) => {
   return set;
 };
 
+const DiffViewer = ({ text, comparisonText, mode, keywords = [] }) => {
+  if (!text) return null;
+
+  // Fallback for long text to avoid heavy DOM
+  if (text.length > 300) {
+    return <div style={textStyle}>{text}</div>;
+  }
+
+  const normalize = (str) =>
+    str
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]/g, "");
+
+  const getRoot = (str) => {
+    // Basic suffix stripping for Spanish (visual amnesty)
+    const suffixes = ["es", "s", "ciones", "cion", "ar", "er", "ir", "mos", "an", "en"];
+    for (const suffix of suffixes) {
+      if (str.endsWith(suffix) && str.length > suffix.length + 3) {
+        return str.slice(0, -suffix.length);
+      }
+    }
+    return str;
+  };
+
+  const words = text.split(/\s+/);
+  const comparisonWords = (comparisonText || "").split(/\s+/).map(normalize).filter(Boolean);
+  const comparisonSet = new Set(comparisonWords);
+  const comparisonRoots = new Set(comparisonWords.map(getRoot));
+
+  const keywordSet = buildKeywordWordSet(keywords);
+
+  const checkMatch = (word) => {
+    const norm = normalize(word);
+    if (!norm) return false;
+    if (comparisonSet.has(norm)) return "exact";
+
+    // Fuzzy / Root match
+    const root = getRoot(norm);
+    if (norm.length > 3 && comparisonRoots.has(root)) return "fuzzy";
+
+    // Substring match for long words (Visual Amnesty)
+    // Avoid short words matching inside longer words (e.g. "son" in "person")
+    if (norm.length > 5) {
+      if (comparisonWords.some(cw => (cw.length > 5 && (cw.includes(norm) || norm.includes(cw))))) {
+        return "fuzzy";
+      }
+    }
+    return false;
+  };
+
+  return (
+    <div style={textStyle}>
+      {words.map((word, index) => {
+        const matchType = checkMatch(word);
+        const norm = normalize(word);
+
+        let color = "inherit";
+        let textDecoration = "none";
+        let fontWeight = "normal";
+        let backgroundColor = "transparent";
+
+        if (mode === "correct") {
+          // Correct Answer View:
+          // User Request:
+          // - Common Match -> Blue
+          // - Keyword Match -> Green
+          // - Missing Keyword -> Red
+          // - Missing Normal Text -> Yellow
+
+          if (matchType) {
+            // User wrote this word (Match)
+            if (keywordSet.has(norm)) {
+              color = "#16a34a"; // Green-600 (Matched Keyword)
+              fontWeight = "bold";
+            } else {
+              color = "#2563eb"; // Blue-600 (Matched Common)
+            }
+          } else {
+            // User MISSED this word
+            if (keywordSet.has(norm)) {
+              color = "#dc2626"; // Red-600 (Missing Keyword - Critical)
+              fontWeight = "bold";
+              backgroundColor = "#fee2e2"; // Red-100
+            } else {
+              // Missing normal text
+              color = "#b45309"; // Amber-700
+              backgroundColor = "#fef3c7"; // Amber-100 (Yellowish)
+            }
+          }
+        } else if (mode === "user") {
+          // User Answer View:
+          // - Extra/Wrong words -> Red/Strikethrough
+          // - Matched words -> Green/Blue Text (Visual Amnesty)
+          if (!matchType) {
+            color = "#b91c1c"; // red-700
+            textDecoration = "line-through";
+            backgroundColor = "#fee2e2"; // red-100
+            opacity: 0.8;
+          } else {
+            // It matches! Visual affirmation
+            color = matchType === "exact" ? "#2563eb" : "#3b82f6"; // Blueish
+            if (matchType === "fuzzy") {
+              // borderBottom = "1px dotted #3b82f6"; // Optional indication
+            }
+          }
+        }
+
+        return (
+          <motion.span
+            key={index}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: index * 0.005 }}
+            style={{
+              color,
+              textDecoration,
+              fontWeight,
+              backgroundColor,
+              borderRadius: "4px",
+              padding: backgroundColor !== "transparent" ? "0 2px" : "0",
+              margin: backgroundColor !== "transparent" ? "0 1px" : "0"
+            }}
+          >
+            {word}{" "}
+          </motion.span>
+        );
+      })}
+    </div>
+  );
+};
+
+
+const ListResultViewer = ({ listResult }) => {
+  if (!listResult) return null;
+  const { matches = [], missing = [], extra = [] } = listResult;
+
+  const itemStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    padding: "0.35rem 0.5rem",
+    borderRadius: "6px",
+    marginBottom: "0.25rem",
+    fontSize: "0.95rem",
+    textAlign: "left"
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      {/* Matches */}
+      {matches.map((item, i) => (
+        <div key={`match-${i}`} style={{ ...itemStyle, backgroundColor: "rgba(220, 252, 231, 0.5)", border: "1px solid rgba(134, 239, 172, 0.4)" }}>
+          <CheckCircle2 size={18} color="#16a34a" />
+          <span style={{ color: "#15803d", fontWeight: "600" }}>{item}</span>
+        </div>
+      ))}
+      {/* Missing */}
+      {missing.map((item, i) => (
+        <div key={`missing-${i}`} style={{ ...itemStyle, backgroundColor: "rgba(254, 243, 199, 0.5)", border: "1px solid rgba(252, 211, 77, 0.4)" }}>
+          <AlertCircle size={18} color="#d97706" />
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ color: "#b45309", fontSize: "0.85rem", fontWeight: "600" }}>Faltó:</span>
+            <span style={{ color: "#92400e" }}>{item}</span>
+          </div>
+        </div>
+      ))}
+      {/* Extra */}
+      {extra.map((item, i) => (
+        <div key={`extra-${i}`} style={{ ...itemStyle, backgroundColor: "rgba(254, 226, 226, 0.5)", border: "1px solid rgba(252, 165, 165, 0.4)" }}>
+          <XCircle size={18} color="#dc2626" />
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ color: "#b91c1c", fontSize: "0.85rem", fontWeight: "600" }}>Inventado / Erróneo:</span>
+            <span style={{ color: "#991b1b", textDecoration: "line-through" }}>{item}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const CorrectionPopup = ({
   isOpen,
   correctAnswer,
@@ -287,7 +469,7 @@ const CorrectionPopup = ({
 
   // if (!isOpen) return null; // REMOVED to allow AnimatePresence to handle exit
 
-  const { score, keywordStats, recommendation } = feedbackDetails || {};
+  const { score, keywordStats, recommendation, details } = feedbackDetails || {};
   const hasFeedback = typeof score === "number";
   const canGoNext = typeof onNext === "function";
   const nextDisabled = nachoModeEnabled ? false : !selectedGrade;
@@ -429,16 +611,36 @@ const CorrectionPopup = ({
             )}
             <h2 style={titleStyle}>Correccion</h2>
 
-            <div style={answerBoxStyle}>
-              <span style={labelStyle}>Respuesta correcta (resaltada):</span>
-              {renderHighlightedText()}
-            </div>
-
-            {userAnswer && (
+            {details?.isList ? (
               <div style={answerBoxStyle}>
-                <span style={labelStyle}>Tu respuesta:</span>
-                <div style={textStyle}>{userAnswer}</div>
+                <h4 style={{ ...labelStyle, marginBottom: "0.75rem" }}>Evaluación de Lista:</h4>
+                <ListResultViewer listResult={details.listResult} />
               </div>
+            ) : (
+              <>
+                <div style={answerBoxStyle}>
+                  <span style={labelStyle}>Respuesta correcta (resaltada):</span>
+                  {/* Diff Viewer for Correct Answer - Highlights Missing Words in Green */}
+                  <DiffViewer
+                    text={correctAnswer}
+                    comparisonText={userAnswer}
+                    mode="correct"
+                    keywords={keywords}
+                  />
+                </div>
+
+                {userAnswer && (
+                  <div style={answerBoxStyle}>
+                    <span style={labelStyle}>Tu respuesta:</span>
+                    {/* Diff Viewer for User Answer - Highlights Extra/Wrong Words in Red */}
+                    <DiffViewer
+                      text={userAnswer}
+                      comparisonText={correctAnswer}
+                      mode="user"
+                    />
+                  </div>
+                )}
+              </>
             )}
 
             {hasFeedback && (

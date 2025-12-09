@@ -37,7 +37,8 @@ function StudyView({
     setActiveTagFilter,
     availableTags,
     showHint,
-    setShowHint
+    setShowHint,
+    sessionStats = { seen: 0, correct: 0, partial: 0, incorrect: 0 }
 }) {
     // --- Animation & Drag Logic ---
     const [isCardHover, setIsCardHover] = useState(false);
@@ -182,7 +183,7 @@ function StudyView({
             ? "'stats' 'card' 'interaction'"
             : "'interaction card stats'",
         gap: "0.75rem", // Compacted from 1.5rem
-        minHeight: "80vh",
+        minHeight: isMobile ? "100dvh" : "80vh",
         width: "100%",
         alignItems: "start",
         paddingTop: "0.5rem", // Compacted from 1rem
@@ -347,8 +348,67 @@ function StudyView({
                     </div>
                 </div>
 
-                <div style={{ fontSize: "0.85rem", color: colors.muted, textAlign: "center" }}>
-                    Tarjeta {currentIndex + 1} de {studyCardsLength}
+                {/* Session Breakdown using sessionStats */}
+                <div style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.6rem",
+                    padding: "0.75rem",
+                    backgroundColor: "rgba(248, 250, 252, 0.7)",
+                    borderRadius: "12px",
+                    border: "1px solid #e2e8f0"
+                }}>
+                    {/* Seen / Remaining */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.85rem", color: colors.text }}>
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                            <span style={{ fontSize: "0.7rem", color: colors.muted, textTransform: "uppercase", fontWeight: 700 }}>Vistas</span>
+                            <span style={{ fontSize: "1.1rem", fontWeight: 700, color: colors.text }}>{sessionStats.seen}</span>
+                        </div>
+                        <div style={{ height: "24px", width: "1px", backgroundColor: "#cbd5e1" }}></div>
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                            <span style={{ fontSize: "0.7rem", color: colors.muted, textTransform: "uppercase", fontWeight: 700 }}>Restan</span>
+                            {/* Remaining is total - seen? Or total - current index? */}
+                            {Math.max(0, studyCardsLength - sessionStats.seen)}
+                        </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    {sessionStats.seen > 0 && (
+                        <div style={{ display: "flex", height: "6px", borderRadius: "99px", overflow: "hidden", width: "100%", backgroundColor: "#e2e8f0" }}>
+                            <div style={{ width: `${(sessionStats.correct / sessionStats.seen) * 100}%`, background: "#22c55e" }} />
+                            <div style={{ width: `${(sessionStats.partial / sessionStats.seen) * 100}%`, background: "#f59e0b" }} />
+                            <div style={{ width: `${(sessionStats.incorrect / sessionStats.seen) * 100}%`, background: "#ef4444" }} />
+                        </div>
+                    )}
+
+                    {/* Grading Counts */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.4rem" }}>
+                        <div style={{
+                            display: "flex", alignItems: "center", justifyContent: "center", gap: "0.3rem",
+                            backgroundColor: "#dcfce7", color: "#166534", padding: "0.3rem", borderRadius: "8px", fontSize: "0.8rem", fontWeight: 600
+                        }}>
+                            <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e" }} />
+                            {sessionStats.correct}
+                        </div>
+                        <div style={{
+                            display: "flex", alignItems: "center", justifyContent: "center", gap: "0.3rem",
+                            backgroundColor: "#fef3c7", color: "#854d0e", padding: "0.3rem", borderRadius: "8px", fontSize: "0.8rem", fontWeight: 600
+                        }}>
+                            <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#f59e0b" }} />
+                            {sessionStats.partial}
+                        </div>
+                        <div style={{
+                            display: "flex", alignItems: "center", justifyContent: "center", gap: "0.3rem",
+                            backgroundColor: "#fee2e2", color: "#991b1b", padding: "0.3rem", borderRadius: "8px", fontSize: "0.8rem", fontWeight: 600
+                        }}>
+                            <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#ef4444" }} />
+                            {sessionStats.incorrect}
+                        </div>
+                    </div>
+                </div>
+
+                <div style={{ fontSize: "0.75rem", color: colors.muted, textAlign: "center", marginTop: "0.25rem" }}>
+                    Posición {currentIndex + 1} de {studyCardsLength}
                 </div>
 
                 <hr style={{ margin: 0, borderTop: `1px solid ${colors.border}` }} />

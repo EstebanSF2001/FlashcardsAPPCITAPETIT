@@ -1,4 +1,5 @@
 import { compareListResponses, similarityScore } from "./similarity";
+import { compareListAnswers } from "./listUtils";
 import { computeAnswerSimilarity } from "./textUtils";
 
 const SAFE_DIVISOR = 1e-9;
@@ -39,21 +40,26 @@ const buildListSimilarity = (userAnswer, cardMeta) => {
       ratio: 0,
       keywordsMatched: 0,
       keywordsTotal: items.length,
+      listResult: { matches: [], missing: items, extra: [] }
     };
   }
 
-  const result = compareListResponses(userItems, items);
-  const ratio =
-    typeof result?.scorePercent === "number"
-      ? Math.max(0, Math.min(1, result.scorePercent / 100))
-      : typeof result?.globalScore === "number"
-        ? Math.max(0, Math.min(1, result.globalScore / 100))
-        : 0;
+  // Use the robust utility from listUtils
+  const result = compareListAnswers(items, userItems);
+
+  const ratio = typeof result?.scorePercent === "number"
+    ? Math.max(0, Math.min(1, result.scorePercent / 100))
+    : 0;
 
   return {
     ratio,
     keywordsMatched: result?.correctCount ?? 0,
     keywordsTotal: result?.totalExpected ?? items.length,
+    listResult: {
+      matches: result.matches || [],
+      missing: result.missing || [],
+      extra: result.extra || []
+    }
   };
 };
 
@@ -64,55 +70,131 @@ export function gradeAnswerAutomatically(
 ) {
   const normalizedUser = normalizeText(userAnswer);
   const normalizedRef = normalizeText(referenceAnswer);
+  const userLower = normalizedUser.toLowerCase();
 
+  // 1. Base Similarity (0-1)
   const baseSimilarityDetail = computeAnswerSimilarity(
     normalizedRef,
     normalizedUser
   );
-  const baseSimilarity = Math.max(
+  let textSimilarity = Math.max(
     0,
     Math.min(1, (baseSimilarityDetail?.score ?? 0) / 100)
   );
 
+  // 2. List Handling
   const listSimilarity = buildListSimilarity(normalizedUser, cardMeta);
-  const similarity =
-    listSimilarity && listSimilarity.ratio > baseSimilarity
-      ? listSimilarity.ratio
-      : baseSimilarity;
+  const isList = !!listSimilarity;
+  if (isList && listSimilarity.ratio > textSimilarity) {
+    textSimilarity = listSimilarity.ratio;
+  }
 
+  // 3. Keyword Analysis
   const keywords = extractKeywords(referenceAnswer, cardMeta);
-  const userLower = normalizedUser.toLowerCase();
-  const keywordsMatched = keywords.filter((kw) =>
-    userLower.includes(kw.toLowerCase())
-  ).length;
   const keywordsTotal =
     listSimilarity?.keywordsTotal ??
     (Array.isArray(keywords) ? keywords.length : 0);
 
-  const keywordRatio =
-    keywordsTotal > 0 ? keywordsMatched / (keywordsTotal + SAFE_DIVISOR) : 0;
+  const missingKeywords = [];
+  let keywordsMatched = 0;
 
+  if (isList && listSimilarity) {
+    keywordsMatched = listSimilarity.keywordsMatched;
+    // For lists, we assume keywords ~ items.
+    // listSimilarity doesn't return exactly which matched in our helper above without modification,
+    // but we can try to infer or just leave missingKeywords empty for lists for now to be safe,
+    // OR we can rely on basic keyword extraction if the list items are simple.
+    // The current buildListSimilarity returns a count.
+    // To strictly support 'missingKeywords' for list cards, we'd need compareListResponses to return missing items.
+    // It actually does! But buildListSimilarity only returns { ratio, keywordsMatched, keywordsTotal }.
+    // Let's rely on standard extraction for the details if possible, or just accept empty missing for lists if we can't get it easily without changing buildListSimilarity return.
+    // HOWEVER, the user asked to "Delegate to list logic".
+    // Let's stick to the count for the score.
+  } else {
+    keywords.forEach((kw) => {
+      if (userLower.includes(kw.toLowerCase())) {
+        keywordsMatched++;
+      } else {
+        missingKeywords.push(kw);
+      }
+    });
+  }
+
+  // 4. Weighted Scoring
+  // Score 0-100
+  const textScore = textSimilarity * 100;
+  let keywordScore = 0;
+
+  if (keywordsTotal > 0) {
+    keywordScore = (keywordsMatched / keywordsTotal) * 100;
+  } else {
+    // If no keywords, text similarity is 100% of the weight
+    keywordScore = textScore;
+  }
+
+  let finalScore = 0;
+  if (keywordsTotal > 0) {
+    finalScore = (textScore * 0.4) + (keywordScore * 0.6);
+  } else {
+    finalScore = textScore;
+  }
+
+  // 5. Grades & Typo Detection
   let grade = "wrong";
+  let typoDetected = false;
+  let conceptOverride = false;
 
-  if (!normalizedUser) {
-    grade = "wrong";
-  } else if (similarity >= 0.78 && (keywordsTotal === 0 || keywordRatio >= 0.7)) {
+  // KEYWORD SUPREMACY (Amnistía Conceptual)
+  // If user hits >= 90% of keywords AND has written a coherent sentence (>= 30% similarity),
+  // they get a PERFECT score, overriding the weighted average.
+  if (keywordsTotal > 0 && keywordsMatched / keywordsTotal >= 0.9 && textSimilarity >= 0.3) {
     grade = "perfect";
-  } else if (
-    similarity >= 0.55 &&
-    (keywordsMatched > 0 || keywordRatio >= 0.35 || similarity >= 0.62)
-  ) {
-    grade = "partial";
+    finalScore = 100;
+    conceptOverride = true;
+    typoDetected = false; // Override typo detection
+  } else {
+    // Standard Logic
+    // Typo Heuristic: High text similarity (>85%) but missing keywords implies a typo or minor error in a key term.
+    if (keywordsTotal > 0 && textSimilarity > 0.85 && keywordsMatched < keywordsTotal) {
+      typoDetected = true;
+    }
+
+    if (!normalizedUser) {
+      grade = "wrong";
+    } else if (finalScore >= 80 || (textSimilarity >= 0.95 && keywordsTotal === 0)) {
+      grade = "perfect";
+      if (typoDetected) {
+        grade = "partial";
+      }
+    } else if (finalScore >= 50) {
+      grade = "partial";
+    } else {
+      grade = "wrong";
+    }
+  }
+
+  // Edge case: Perfect text match overrides everything
+  if (normalizedUser === normalizedRef) {
+    grade = "perfect";
+    finalScore = 100;
+    typoDetected = false;
   }
 
   return {
-    grade, // "perfect" | "partial" | "wrong"
-    similarity,
-    keywordsMatched:
-      listSimilarity?.keywordsMatched != null
-        ? listSimilarity.keywordsMatched
-        : keywordsMatched,
-    keywordsTotal,
+    grade,
+    similarity: textSimilarity, // Compat
+    keywordsMatched, // Compat
+    keywordsTotal, // Compat
+    details: {
+      score: Math.round(finalScore),
+      typoDetected,
+      missingKeywords: isList ? [] : missingKeywords,
+      textScore: Math.round(textScore),
+      keywordScore: Math.round(keywordScore),
+      isList,
+      listResult: isList ? listSimilarity.listResult : null,
+      conceptOverride
+    }
   };
 }
 

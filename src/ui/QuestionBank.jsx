@@ -17,6 +17,56 @@ import {
 } from "./theme";
 import shuffle from "../utils/shuffle";
 import { parseBulkMixedQuestions } from "../utils/importUtils";
+import { StickyNote, Lightbulb, MessageSquare, KeyRound, FileCheck, Star, Mic, Square, Loader2 } from "lucide-react";
+import { useVoskBrowser } from "../hooks/useVoskBrowser";
+import confetti from "canvas-confetti";
+
+
+
+// --- Helper: Shared Text Analysis ---
+const analyzeCardText = (text) => {
+    if (!text) return { validCards: 0, hintsCount: 0, notesCount: 0, keywordsCount: 0, incompleteCount: 0, hasContent: false };
+
+    // 1. Valid Cards
+    const validCardsMatch = text.match(/^\s*\d+[.\-)].+\/.+/gm);
+    const validCards = validCardsMatch ? validCardsMatch.length : 0;
+
+    // 1b. Incomplete
+    const allNumberedMatch = text.match(/^\s*\d+[.\-)].+/gm);
+    const allNumberedCount = allNumberedMatch ? allNumberedMatch.length : 0;
+    const incompleteCount = Math.max(0, allNumberedCount - validCards);
+
+    // 2. Keywords
+    const keywordsMatch = text.match(/\[.+?\]/g);
+    const keywordsCount = keywordsMatch ? keywordsMatch.length : 0;
+
+    // 3. Notes
+    const notesParenthesis = text.match(/\(.+?\)$/gm) || [];
+    const notesHash = text.match(/#.+$/gm) || [];
+    const notesCount = notesParenthesis.length + notesHash.length;
+
+    // 4. Hints
+    const curlyHints = text.match(/\{.+?\}/g) || [];
+    const dollarHints = text.match(/\$/g) || [];
+    const slashHintsCount = (validCardsMatch || []).reduce((acc, line) => {
+        const parts = line.split('/');
+        return parts.length >= 3 ? acc + 1 : acc;
+    }, 0);
+    const hintsCount = curlyHints.length + dollarHints.length + slashHintsCount;
+
+    return {
+        validCards,
+        cardCount: validCards, // Alias per instructions
+        keywordsCount,
+        keywordCount: keywordsCount, // Alias
+        notesCount,
+        noteCount: notesCount, // Alias
+        hintsCount,
+        hintCount: hintsCount, // Alias
+        incompleteCount,
+        hasContent: true
+    };
+};
 
 const DeckSelectorPanel = memo(
     ({
@@ -170,6 +220,7 @@ const BulkControlsPanel = memo(
         bulkError,
         bulkMessage,
         getButtonStyle,
+        mainStats,
     }) => (
         <>
             <div
@@ -260,14 +311,69 @@ Derechos reales del 577: Dominio / Herencia / Usufructo / Uso y habitación / Se
                 />
             </div>
 
+            {/* --- Resumen de Carga (Main Dashboard) --- */}
+            {bulkQuestionsText && (
+                <div style={{ marginTop: "1rem", padding: "0.75rem", backgroundColor: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+                        <h4 style={{ margin: 0, fontSize: "0.85rem", color: colors.textSecondary, fontWeight: 700 }}>RESUMEN DEL LOTE A GUARDAR</h4>
+
+                        {mainStats.cardCount === 0 && mainStats.hasContent ? (
+                            <span style={{ fontSize: "0.75rem", color: "#ef4444", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                                ⚠️ No se detecta formato válido (1. P / R)
+                            </span>
+                        ) : mainStats.cardCount > 0 && (
+                            <span style={{ fontSize: "0.75rem", color: "#16a34a", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                                <FileCheck size={14} /> Listo para procesar
+                            </span>
+                        )}
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.5rem", textAlign: "center" }}>
+                        <div style={{ padding: "0.5rem", background: "white", borderRadius: "6px", border: "1px solid #f1f5f9" }}>
+                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: mainStats.cardCount > 0 ? colors.primary : colors.muted }}>{mainStats.cardCount}</div>
+                            <div style={{ fontSize: "0.7rem", color: colors.muted }}>Cartas</div>
+                        </div>
+                        <div style={{ padding: "0.5rem", background: "white", borderRadius: "6px", border: "1px solid #f1f5f9" }}>
+                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: mainStats.keywordCount > 0 ? "#16a34a" : colors.muted }}>{mainStats.keywordCount}</div>
+                            <div style={{ fontSize: "0.7rem", color: colors.muted }}>Keywords</div>
+                        </div>
+                        <div style={{ padding: "0.5rem", background: "white", borderRadius: "6px", border: "1px solid #f1f5f9" }}>
+                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: mainStats.hintCount > 0 ? "#eab308" : colors.muted }}>{mainStats.hintCount}</div>
+                            <div style={{ fontSize: "0.7rem", color: colors.muted }}>Pistas</div>
+                        </div>
+                        <div style={{ padding: "0.5rem", background: "white", borderRadius: "6px", border: "1px solid #f1f5f9" }}>
+                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: mainStats.noteCount > 0 ? "#3b82f6" : colors.muted }}>{mainStats.noteCount}</div>
+                            <div style={{ fontSize: "0.7rem", color: colors.muted }}>Notas</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <div style={{ marginTop: "1rem" }}>
                 <button
                     type="button"
-                    className="study-btn primary"
-                    style={getButtonStyle("primary")}
-                    onClick={handleBulkImport}
+                    className="study-btn"
+                    style={{
+                        ...(mainStats.cardCount > 0 ? getButtonStyle("primary") : { ...getButtonStyle("secondary"), backgroundColor: "#f1f5f9", color: "#94a3b8", borderColor: "#e2e8f0" }),
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "0.5rem",
+                        width: "100%",
+                        padding: "0.8rem",
+                        fontSize: "1rem"
+                    }}
+                    onClick={mainStats.cardCount > 0 ? handleBulkImport : undefined}
+                    disabled={mainStats.cardCount === 0}
                 >
-                    Procesar cuestionario e importar tarjetas
+                    {mainStats.cardCount > 0 ? (
+                        <>
+                            <span>Guardar <strong>{mainStats.cardCount}</strong> Flashcards en el Mazo</span>
+                            {mainStats.keywordsCount > 0 && <Star size={18} fill="#fbbf24" stroke="#d97706" style={{ marginLeft: "0.25rem" }} />}
+                        </>
+                    ) : (
+                        "Escribe o pega preguntas para comenzar"
+                    )}
                 </button>
             </div>
 
@@ -300,256 +406,464 @@ const SideSectionPanel = memo(
         sideMessage,
         getButtonStyle,
         onOpenCreateCard,
-    }) => (
-        <div
-            style={{
-                marginTop: "1.5rem",
-                paddingTop: "1.25rem",
-                borderTop: `1px solid ${colors.border}`,
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.85rem",
-            }}
-        >
+
+        // Gamification Props
+        sessionGoal,
+        setSessionGoal,
+        sessionCount,
+
+        // Auto-Save Prop
+        autoSaveStatus,
+    }) => {
+        // --- Rich Data & Real-time Detection ---
+        const textStats = useMemo(() => analyzeCardText(sideEditorText), [sideEditorText]);
+
+        // Use validCards as the primary "detectedCount" for gamification
+        const detectedCount = textStats.validCards;
+
+        // --- Handlers (Interceptors) ---
+        const handleReplace = () => {
+            onReplaceBaseText();
+            if (detectedCount > 0) setSessionCount(prev => prev + detectedCount);
+        };
+
+        const handleAppend = () => {
+            onAppendBaseText();
+            if (detectedCount > 0) setSessionCount(prev => prev + detectedCount);
+        };
+
+        // --- Voice Dictation Hook ---
+        const { text: voiceText, isListening, isLoaded: isModelLoaded, start: startDictation, stop: stopDictation, error: voiceError } = useVoskBrowser();
+
+        useEffect(() => {
+            if (voiceText && voiceText.trim() !== "") {
+                // Append with a space if there is existing text, otherwise just set it.
+                setSideEditorText(prev => {
+                    const spacing = prev && prev.trim().length > 0 ? " " : "";
+                    return prev + spacing + voiceText;
+                });
+            }
+        }, [voiceText, setSideEditorText]);
+
+        // --- Derived UI Values ---
+        const progressPercent = Math.min((sessionCount / sessionGoal) * 100, 100);
+        const isGoalReached = sessionCount >= sessionGoal;
+
+        return (
             <div
                 style={{
+                    marginTop: "1.5rem",
+                    paddingTop: "1.25rem",
+                    borderTop: `1px solid ${colors.border}`,
                     display: "flex",
-                    alignItems: "center",
-                    gap: "0.75rem",
-                    flexWrap: "wrap",
-                }}
-            >
-                <div>
-                    <h3 style={{ margin: "0 0 0.25rem 0", color: colors.text }}>
-                        Utiliza tu texto
-                    </h3>
-                    <p style={{ margin: 0, color: colors.muted }}>
-                        Carga un PDF de referencia, navega por sus páginas y escribe al lado
-                        las preguntas en el formato habitual (por ejemplo:{" "}
-                        <code>1.- Pregunta / Respuesta</code>). Luego envía ese texto al
-                        campo principal de la base de preguntas.
-                    </p>
-                </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                <label
-                    htmlFor="pdf-file-input"
-                    style={{ fontWeight: 600, color: colors.text }}
-                >
-                    Sube tu PDF
-                </label>
-                <input
-                    type="file"
-                    id="pdf-file-input"
-                    name="pdf-file-input"
-                    accept="application/pdf"
-                    onChange={onPdfFileChange}
-                    style={{ ...textInputStyle, maxWidth: "360px", padding: "0.6rem" }}
-                />
-                {pdfError && (
-                    <span style={{ color: "#dc2626", fontWeight: 600 }}>{pdfError}</span>
-                )}
-            </div>
-
-            <div
-                style={{
-                    display: "flex",
-                    gap: "1rem",
-                    flexWrap: "wrap",
-                    alignItems: "flex-start",
+                    flexDirection: "column",
+                    gap: "0.85rem",
                 }}
             >
                 <div
                     style={{
-                        flex: "1 1 320px",
-                        minWidth: "300px",
-                        maxWidth: "100%",
-                        backgroundColor: "#f8fafc",
-                        border: `1px solid ${colors.border}`,
-                        borderRadius: "14px",
-                        padding: "0.85rem",
-                        boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.75rem",
+                        flexWrap: "wrap",
                     }}
                 >
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            gap: "0.5rem",
-                            marginBottom: "0.65rem",
-                            flexWrap: "wrap",
-                        }}
-                    >
-                        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                            <button
-                                type="button"
-                                className="study-btn secondary"
-                                style={getButtonStyle("secondary")}
-                                onClick={onPrevPage}
-                                disabled={!pdfUrl || pdfPage <= 1}
-                            >
-                                Página anterior
-                            </button>
-                            <button
-                                type="button"
-                                className="study-btn secondary"
-                                style={getButtonStyle("secondary")}
-                                onClick={onNextPage}
-                                disabled={
-                                    !pdfUrl || (pdfNumPages ? pdfPage >= pdfNumPages : false)
-                                }
-                            >
-                                Página siguiente
-                            </button>
-                        </div>
-                        <div style={{ color: colors.muted, fontWeight: 600 }}>
-                            Página {pdfUrl ? pdfPage : "-"} de {pdfNumPages ?? "?"}
-                        </div>
-                    </div>
-
-                    <div
-                        style={{
-                            width: "100%",
-                            minHeight: "420px",
-                            backgroundColor: "#fff",
-                            border: `1px dashed ${colors.border}`,
-                            borderRadius: "12px",
-                            overflow: "hidden",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                        }}
-                    >
-                        {isLoadingPdf && (
-                            <span style={{ color: colors.muted }}>Cargando PDF...</span>
-                        )}
-                        {!isLoadingPdf && pdfViewerSrc && (
-                            <iframe
-                                title="Visor PDF"
-                                src={pdfViewerSrc}
-                                style={{
-                                    width: "100%",
-                                    height: "520px",
-                                    border: "none",
-                                }}
-                            />
-                        )}
-                        {!isLoadingPdf && !pdfViewerSrc && (
-                            <div
-                                style={{
-                                    padding: "1rem",
-                                    textAlign: "center",
-                                    color: colors.muted,
-                                }}
-                            >
-                                Sube un PDF para previsualizarlo aquí.
-                            </div>
-                        )}
+                    <div>
+                        <h3 style={{ margin: "0 0 0.25rem 0", color: colors.text }}>
+                            Utiliza tu texto
+                        </h3>
+                        <p style={{ margin: 0, color: colors.muted }}>
+                            Carga un PDF de referencia, navega por sus páginas y escribe al lado
+                            las preguntas en el formato habitual (por ejemplo:{" "}
+                            <code>1.- Pregunta / Respuesta</code>). Luego envía ese texto al
+                            campo principal de la base de preguntas.
+                        </p>
                     </div>
                 </div>
 
-                <div
-                    style={{
-                        flex: "1 1 320px",
-                        minWidth: "300px",
-                        maxWidth: "100%",
-                        border: `1px solid ${colors.border}`,
-                        borderRadius: "14px",
-                        padding: "0.9rem",
-                        background:
-                            "linear-gradient(135deg, rgba(255,255,255,0.98), rgba(239,246,255,0.95))",
-                        boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
-                    }}
-                >
-                    <div style={{ marginBottom: "0.65rem" }}>
-                        <div
-                            style={{
-                                fontWeight: 700,
-                                color: colors.text,
-                                marginBottom: "0.25rem",
-                            }}
-                        >
-                            Redacta tu base de preguntas
-                        </div>
-                        <div style={{ color: colors.muted, fontSize: "0.95rem" }}>
-                            Usa el formato existente, por ejemplo:
-                            <br />
-                            <code>1.- Pregunta / Respuesta</code>
-                            <br />
-                            Para listas: <code>Concepto: item 1 / item 2 / item 3</code>
-                        </div>
-                    </div>
-
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     <label
-                        htmlFor="side-editor-text"
+                        htmlFor="pdf-file-input"
                         style={{ fontWeight: 600, color: colors.text }}
                     >
-                        Editor lateral
+                        Sube tu PDF
                     </label>
-                    <textarea
-                        id="side-editor-text"
-                        name="side-editor-text"
-                        value={sideEditorText}
-                        onChange={(e) => setSideEditorText(e.target.value)}
-                        placeholder="Escribe aquí tus preguntas y respuestas..."
-                        style={{ ...textAreaStyle, minHeight: "220px" }}
+                    <input
+                        type="file"
+                        id="pdf-file-input"
+                        name="pdf-file-input"
+                        accept="application/pdf"
+                        onChange={onPdfFileChange}
+                        style={{ ...textInputStyle, maxWidth: "360px", padding: "0.6rem" }}
                     />
+                    {pdfError && (
+                        <span style={{ color: "#dc2626", fontWeight: 600 }}>{pdfError}</span>
+                    )}
+                </div>
+
+                <div
+                    style={{
+                        display: "flex",
+                        gap: "1rem",
+                        flexWrap: "wrap",
+                        alignItems: "flex-start",
+                    }}
+                >
+                    <div
+                        style={{
+                            flex: "1 1 320px",
+                            minWidth: "300px",
+                            maxWidth: "100%",
+                            backgroundColor: "#f8fafc",
+                            border: `1px solid ${colors.border}`,
+                            borderRadius: "14px",
+                            padding: "0.85rem",
+                            boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "0.5rem",
+                                marginBottom: "0.65rem",
+                                flexWrap: "wrap",
+                            }}
+                        >
+                            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                                <button
+                                    type="button"
+                                    className="study-btn secondary"
+                                    style={getButtonStyle("secondary")}
+                                    onClick={onPrevPage}
+                                    disabled={!pdfUrl || pdfPage <= 1}
+                                >
+                                    Página anterior
+                                </button>
+                                <button
+                                    type="button"
+                                    className="study-btn secondary"
+                                    style={getButtonStyle("secondary")}
+                                    onClick={onNextPage}
+                                    disabled={
+                                        !pdfUrl || (pdfNumPages ? pdfPage >= pdfNumPages : false)
+                                    }
+                                >
+                                    Página siguiente
+                                </button>
+                            </div>
+                            <div style={{ color: colors.muted, fontWeight: 600 }}>
+                                Página {pdfUrl ? pdfPage : "-"} de {pdfNumPages ?? "?"}
+                            </div>
+                        </div>
+
+                        <div
+                            style={{
+                                width: "100%",
+                                minHeight: "420px",
+                                backgroundColor: "#fff",
+                                border: `1px dashed ${colors.border}`,
+                                borderRadius: "12px",
+                                overflow: "hidden",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                            }}
+                        >
+                            {isLoadingPdf && (
+                                <span style={{ color: colors.muted }}>Cargando PDF...</span>
+                            )}
+                            {!isLoadingPdf && pdfViewerSrc && (
+                                <iframe
+                                    title="Visor PDF"
+                                    src={pdfViewerSrc}
+                                    style={{
+                                        width: "100%",
+                                        height: "520px",
+                                        border: "none",
+                                    }}
+                                />
+                            )}
+                            {!isLoadingPdf && !pdfViewerSrc && (
+                                <div
+                                    style={{
+                                        padding: "1rem",
+                                        textAlign: "center",
+                                        color: colors.muted,
+                                    }}
+                                >
+                                    Sube un PDF para previsualizarlo aquí.
+                                </div>
+                            )}
+                        </div>
+                    </div>
 
                     <div
                         style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: "0.5rem",
-                            marginTop: "0.65rem",
+                            flex: "1 1 320px",
+                            minWidth: "300px",
+                            maxWidth: "100%",
+                            border: `1px solid ${colors.border}`,
+                            borderRadius: "14px",
+                            padding: "0.9rem",
+                            background:
+                                "linear-gradient(135deg, rgba(255,255,255,0.98), rgba(239,246,255,0.95))",
+                            boxShadow: "0 12px 28px rgba(15,23,42,0.08)",
                         }}
                     >
-                        <button
-                            type="button"
-                            className="study-btn primary"
-                            style={getButtonStyle("primary")}
-                            onClick={onReplaceBaseText}
-                        >
-                            Reemplazar base de preguntas con este texto
-                        </button>
-                        <button
-                            type="button"
-                            className="study-btn secondary"
-                            style={getButtonStyle("secondary")}
-                            onClick={onAppendBaseText}
-                        >
-                            Agregar al final de la base actual
-                        </button>
-                    </div>
+                        {/* --- GAMIFICATION HEADER --- */}
+                        <div style={{ marginBottom: "1rem", padding: "0.75rem", background: "rgba(255,255,255,0.6)", borderRadius: "10px", border: `1px solid ${colors.border}` }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 700, color: colors.textSecondary }}>
+                                    PROGRESO SESIÓN
+                                </div>
+                                <div style={{ fontSize: "0.75rem", color: colors.muted, display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                                    Meta:
+                                    <input
+                                        type="number"
+                                        value={sessionGoal}
+                                        onChange={(e) => setSessionGoal(Number(e.target.value) || 1)}
+                                        style={{ width: "40px", border: "none", background: "transparent", fontWeight: "bold", textAlign: "right" }}
+                                    />
+                                </div>
+                            </div>
 
-                    {sideMessage && (
+                            <div style={{ height: "8px", width: "100%", backgroundColor: "#e2e8f0", borderRadius: "4px", overflow: "hidden", marginBottom: "0.5rem" }}>
+                                <div style={{ height: "100%", width: `${progressPercent}%`, backgroundColor: isGoalReached ? "#22c55e" : colors.primary, transition: "width 0.5s ease" }} />
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span style={{ fontSize: "0.8rem", fontWeight: 600, color: colors.text }}>
+                                    Accionadas: {sessionCount} / {sessionGoal}
+                                </span>
+                                {detectedCount > 0 ? (
+                                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#16a34a", backgroundColor: "#dcfce7", padding: "2px 6px", borderRadius: "10px" }}>
+                                        +{detectedCount} detectadas
+                                    </span>
+                                ) : (
+                                    <span style={{ fontSize: "0.75rem", color: colors.muted }}>
+                                        Escribe para detectar...
+                                    </span>
+                                )}
+                            </div>
+
+                            {isGoalReached && (
+                                <div style={{ marginTop: "0.5rem", fontSize: "0.85rem", color: "#15803d", fontWeight: "bold", textAlign: "center", animation: "bounce 1s infinite" }}>
+                                    ✨ ¡Estás en racha! Meta alcanzada ✨
+                                </div>
+                            )}
+
+                            {/* --- Data Density Metrics --- */}
+                            <div style={{
+                                marginTop: "0.75rem",
+                                paddingTop: "0.5rem",
+                                borderTop: "1px dashed #e2e8f0",
+                                display: "flex",
+                                gap: "0.75rem",
+                                justifyContent: "space-around",
+                                flexWrap: "wrap"
+                            }}>
+                                <div title="Cartas Válidas" style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: textStats.validCards > 0 ? colors.primary : colors.muted, fontSize: "0.75rem", fontWeight: 600 }}>
+                                    <FileCheck size={14} />
+                                    <span>{textStats.validCards} Cards</span>
+                                </div>
+                                <div title="Palabras Clave detectadas [...]" style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: textStats.keywordsCount > 0 ? "#16a34a" : colors.muted, fontSize: "0.75rem", fontWeight: 500 }}>
+                                    <KeyRound size={14} />
+                                    <span>{textStats.keywordsCount} Keys</span>
+                                </div>
+                                <div title="Pistas detectadas {...}, /extra/ o $" style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: textStats.hintsCount > 0 ? "#eab308" : colors.muted, fontSize: "0.75rem", fontWeight: 500 }}>
+                                    <Lightbulb size={14} />
+                                    <span>{textStats.hintsCount} Hints</span>
+                                </div>
+                                <div title="Notas detectadas (...) o #" style={{ display: "flex", alignItems: "center", gap: "0.35rem", color: textStats.notesCount > 0 ? "#3b82f6" : colors.muted, fontSize: "0.75rem", fontWeight: 500 }}>
+                                    <MessageSquare size={14} />
+                                    <span>{textStats.notesCount} Notas</span>
+                                </div>
+                            </div>
+
+                            {/* --- Incomplete Warning --- */}
+                            {textStats.incompleteCount > 0 && (
+                                <div style={{
+                                    marginTop: "0.5rem",
+                                    padding: "0.25rem 0.5rem",
+                                    backgroundColor: "#fff7ed",
+                                    border: "1px solid #fed7aa",
+                                    borderRadius: "6px",
+                                    color: "#c2410c",
+                                    fontSize: "0.75rem",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    gap: "0.4rem",
+                                    fontWeight: 500
+                                }}>
+                                    <span>⚠️</span>
+                                    <span>Se detectaron <strong>{textStats.incompleteCount}</strong> líneas numeradas sin respuesta (falta '/')</span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div style={{ marginBottom: "0.65rem" }}>
+                            <div
+                                style={{
+                                    fontWeight: 700,
+                                    color: colors.text,
+                                    marginBottom: "0.25rem",
+                                }}
+                            >
+                                Redacta tu base de preguntas
+                            </div>
+                            <div style={{ color: colors.muted, fontSize: "0.95rem" }}>
+                                Usa el formato existente, por ejemplo:
+                                <br />
+                                <code>1.- Pregunta / Respuesta</code>
+                                <br />
+                                Para listas: <code>Concepto: item 1 / item 2 / item 3</code>
+                            </div>
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
+                            <label
+                                htmlFor="side-editor-text"
+                                style={{ fontWeight: 600, color: colors.text }}
+                            >
+                                Editor lateral
+                            </label>
+                            {isListening && (
+                                <span style={{
+                                    fontSize: "0.75rem",
+                                    color: "#dc2626",
+                                    fontWeight: 600,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.5rem",
+                                    animation: "pulse 1.5s infinite"
+                                }}>
+                                    🔴 Escuchando... {voiceText && <span style={{ color: colors.text, opacity: 0.8 }}>"{voiceText}"</span>}
+                                </span>
+                            )}
+                            {voiceError && (
+                                <span style={{
+                                    fontSize: "0.75rem",
+                                    color: "#ef4444",
+                                    fontWeight: 600,
+                                    marginLeft: "0.5rem"
+                                }}>
+                                    ⚠️ {voiceError}
+                                </span>
+                            )}
+                        </div>
+                        <textarea
+                            id="side-editor-text"
+                            name="side-editor-text"
+                            value={sideEditorText}
+                            onChange={(e) => setSideEditorText(e.target.value)}
+                            placeholder="Escribe aquí tus preguntas y respuestas..."
+                            style={{ ...textAreaStyle, minHeight: "220px" }}
+                        />
+
                         <div
                             style={{
-                                marginTop: "0.5rem",
-                                color: colors.primary,
-                                fontWeight: 700,
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "0.5rem",
+                                marginTop: "0.65rem",
                             }}
                         >
-                            {sideMessage}
+                            <button
+                                type="button"
+                                className="study-btn primary"
+                                style={getButtonStyle("primary")}
+                                onClick={handleReplace} // Use wrapped handler
+                            >
+                                Reemplazar base de preguntas con este texto
+                            </button>
+                            <button
+                                type="button"
+                                className="study-btn secondary"
+                                style={getButtonStyle("secondary")}
+                                onClick={handleAppend} // Use wrapped handler
+                            >
+                                Agregar al final de la base actual
+                            </button>
+
+                            {/* Voice Dictation Button */}
+                            <button
+                                type="button"
+                                className="study-btn secondary"
+                                style={{
+                                    ...getButtonStyle("secondary"),
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.5rem",
+                                    backgroundColor: isListening ? "#fef2f2" : undefined,
+                                    borderColor: isListening ? "#ef4444" : undefined,
+                                    color: isListening ? "#dc2626" : undefined,
+                                }}
+                                onClick={isListening ? stopDictation : startDictation}
+                                disabled={!isModelLoaded}
+                                title={!isModelLoaded ? "Cargando modelo de voz..." : (isListening ? "Detener dictado" : "Iniciar dictado por voz")}
+                            >
+                                {!isModelLoaded ? (
+                                    <>
+                                        <Loader2 size={16} className="spin" />
+                                        <span style={{ fontSize: "0.85rem" }}>Cargando...</span>
+                                    </>
+                                ) : isListening ? (
+                                    <>
+                                        <Square size={16} fill="#dc2626" />
+                                        <span>Detener</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Mic size={16} />
+                                        <span>Dictar</span>
+                                    </>
+                                )}
+                            </button>
                         </div>
-                    )}
 
-                    <div style={{ marginTop: "1rem" }}>
-                        <button
-                            type="button"
-                            className="study-btn primary"
-                            style={{ ...getButtonStyle("primary"), width: "100%", justifyContent: "center" }}
-                            onClick={onOpenCreateCard}
-                        >
-                            Crear carta
-                        </button>
+                        {sideMessage && (
+                            <div
+                                style={{
+                                    marginTop: "0.5rem",
+                                    color: colors.primary,
+                                    fontWeight: 700,
+                                }}
+                            >
+                                {sideMessage}
+                            </div>
+                        )}
+
+                        <div style={{ marginTop: "1rem" }}>
+                            <div style={{ marginTop: "1rem" }}>
+                                <button
+                                    type="button"
+                                    className="study-btn"
+                                    style={{
+                                        ...getButtonStyle("primary"),
+                                        width: "100%",
+                                        justifyContent: "center",
+                                        backgroundColor: "#f59e0b", // Amber-500
+                                        borderColor: "#d97706",
+                                        color: "#ffffff",
+                                        gap: "0.5rem"
+                                    }}
+                                    onClick={onOpenCreateCard}
+                                    title="Guardar selección o texto actual como Carta Dato"
+                                >
+                                    <StickyNote size={18} />
+                                    Crear Nota Rápida
+                                </button>
+                            </div>
+                        </div>
+
                     </div>
-
                 </div>
             </div>
-        </div>
-    )
+        );
+    }
 );
 
 function QuestionBank({
@@ -569,6 +883,7 @@ function QuestionBank({
     const [deckMessage, setDeckMessage] = useState("");
 
     const [bulkQuestionsText, setBulkQuestionsText] = useState("");
+    const mainStats = useMemo(() => analyzeCardText(bulkQuestionsText), [bulkQuestionsText]);
     const [bulkTargetDeckId, setBulkTargetDeckId] = useState(activeDeckId || "");
     const [bulkError, setBulkError] = useState("");
     const [bulkMessage, setBulkMessage] = useState("");
@@ -583,7 +898,57 @@ function QuestionBank({
     const [sideEditorText, setSideEditorText] = useState("");
     const [sideMessage, setSideMessage] = useState("");
     const [showSideSection, setShowSideSection] = useState(false);
+
+    // Gamification State (Lifted from SidePanel)
+    const [sessionGoal, setSessionGoal] = useState(10);
+    const [cardsCreatedSession, setCardsCreatedSession] = useState(0);
+
     const objectUrlRef = useRef(null);
+
+    // --- Auto-Save State & Logic ---
+    const [autoSaveStatus, setAutoSaveStatus] = useState("");
+    const saveTimeoutRef = useRef(null);
+
+    // 1. Load on Mount
+    useEffect(() => {
+        const savedEditor = localStorage.getItem('flashcards_autosave_editor');
+        const savedMain = localStorage.getItem('flashcards_autosave_main');
+
+        if (savedEditor && !sideEditorText) {
+            setSideEditorText(savedEditor);
+        }
+        if (savedMain && !bulkQuestionsText) {
+            setBulkQuestionsText(savedMain);
+        }
+    }, []); // Run once on mount
+
+    // 2. Save on Change (Debounced)
+    useEffect(() => {
+        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+
+        // Only save if there is something to save or if we need to clear (empty string)
+        setStatusSaving();
+
+        saveTimeoutRef.current = setTimeout(() => {
+            localStorage.setItem('flashcards_autosave_editor', sideEditorText);
+            localStorage.setItem('flashcards_autosave_main', bulkQuestionsText);
+            setStatusSaved();
+        }, 1000);
+
+        return () => clearTimeout(saveTimeoutRef.current);
+    }, [sideEditorText, bulkQuestionsText]);
+
+    const setStatusSaving = useCallback(() => {
+        setAutoSaveStatus("Guardando...");
+    }, []);
+
+    const setStatusSaved = useCallback(() => {
+        const date = new Date();
+        const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setAutoSaveStatus(`Guardado ${time}`);
+    }, []);
+
+    // --- End Auto-Save ---
 
     // Synchronize bulkTargetDeckId with activeDeckId on mount or change if empty
     useEffect(() => {
@@ -749,6 +1114,15 @@ function QuestionBank({
                 prevMsg + " El mazo seleccionado fue sobrescrito con estas tarjetas."
             );
         }
+
+        // --- Auto-Save Cleanup ---
+        // Clear storage on successful import to start fresh
+        localStorage.removeItem('flashcards_autosave_editor');
+        localStorage.removeItem('flashcards_autosave_main');
+        // We don't clear the text state itself because the user might want to verify what they imported,
+        // but we clear the cache so if they reload they don't get stale "successfully imported" data.
+        // Actually, existing logic does setBulkQuestionsText("") (line 823).
+        // So we are consistent.
     };
 
     // PDF Logic
@@ -833,12 +1207,27 @@ function QuestionBank({
         });
     }, [pdfNumPages]);
 
-    const handleReplaceBaseText = useCallback(() => {
+    const handleReplaceBaseText = useCallback((addedCount = 0) => {
         setBulkQuestionsText(sideEditorText);
         setSideMessage("Base de preguntas reemplazada con tu texto.");
-    }, [setBulkQuestionsText, sideEditorText]);
 
-    const handleAppendBaseText = useCallback(() => {
+        // Gamification Logic
+        if (typeof addedCount === 'number' && addedCount > 0) {
+            setCardsCreatedSession(prev => {
+                const next = prev + addedCount;
+                if (next >= sessionGoal && prev < sessionGoal) {
+                    confetti({
+                        particleCount: 150,
+                        spread: 70,
+                        origin: { y: 0.6 }
+                    });
+                }
+                return next;
+            });
+        }
+    }, [setBulkQuestionsText, sideEditorText, sessionGoal]);
+
+    const handleAppendBaseText = useCallback((addedCount = 0) => {
         const cleanedSide = sideEditorText;
         if (!cleanedSide) return;
         const next = bulkQuestionsText
@@ -846,7 +1235,22 @@ function QuestionBank({
             : cleanedSide;
         setBulkQuestionsText(next);
         setSideMessage("Texto agregado al final de la base actual.");
-    }, [bulkQuestionsText, sideEditorText, setBulkQuestionsText]);
+
+        // Gamification Logic
+        if (typeof addedCount === 'number' && addedCount > 0) {
+            setCardsCreatedSession(prev => {
+                const next = prev + addedCount;
+                if (next >= sessionGoal && prev < sessionGoal) {
+                    confetti({
+                        particleCount: 150,
+                        spread: 70,
+                        origin: { y: 0.6 }
+                    });
+                }
+                return next;
+            });
+        }
+    }, [bulkQuestionsText, sideEditorText, setBulkQuestionsText, sessionGoal]);
 
     const pdfViewerSrc = useMemo(() => {
         if (!pdfUrl) return "";
@@ -952,6 +1356,7 @@ function QuestionBank({
                 bulkError={bulkError}
                 bulkMessage={bulkMessage}
                 getButtonStyle={getButtonStyle}
+                mainStats={mainStats}
             />
 
             <div
@@ -1011,6 +1416,14 @@ function QuestionBank({
                         sideMessage={sideMessage}
                         getButtonStyle={getButtonStyle}
                         onOpenCreateCard={() => onOpenCreateCard(bulkTargetDeckId || activeDeckId)}
+
+                        // Gamification Props
+                        sessionGoal={sessionGoal}
+                        setSessionGoal={setSessionGoal}
+                        sessionCount={cardsCreatedSession}
+
+                        // Auto-Save Prop
+                        autoSaveStatus={autoSaveStatus}
                     />
                 )}
             </div>

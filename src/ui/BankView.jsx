@@ -13,6 +13,7 @@ import {
   selectStyle,
   textAreaStyle,
 } from "./theme";
+import { StickyNote } from "lucide-react";
 
 const DeckSelectorPanel = memo(
   ({

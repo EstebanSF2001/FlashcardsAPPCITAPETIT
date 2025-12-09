@@ -1,4 +1,6 @@
 import { app, BrowserWindow, ipcMain, protocol, net } from "electron";
+// import vosk from "vosk"; // REMOVED
+
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
@@ -189,6 +191,8 @@ ipcMain.handle("cartadato:get-images", async (_event, cardId) => {
     return { ok: false, error: err.message || String(err) };
   }
 });
+
+// --- VOSK OFFLINE RECOGNITION REMOVED (Client-side useVoskBrowser used instead) ---
 
 app.whenReady().then(() => {
   protocol.handle("local-resource", (request) => {
