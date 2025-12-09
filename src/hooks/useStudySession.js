@@ -78,12 +78,13 @@ export function useStudySession(
         if (!studyCards || studyCards.length === 0) return;
 
         setCurrentIndex(prev => {
-            if (studyCards.length <= 1) return 0; // wrapping or staying if single
-            let next = prev;
-            while (next === prev) {
-                next = Math.floor(Math.random() * studyCards.length);
-            }
-            return next;
+            // Sequential navigation
+            const next = prev + 1;
+            // If we exceed bounds, we wrap to 0 (default behavior) 
+            // OR we let it go to length so the consumer knows we finished.
+            // Let's wrap for safety in the hook, but App.jsx should intercept before this if it wants to restart.
+            // Actually, for "Study", wrapping is typical if we don't have rounds.
+            return next % studyCards.length;
         });
         setHasGradedCurrent(false);
         setAnswerMood("neutral");

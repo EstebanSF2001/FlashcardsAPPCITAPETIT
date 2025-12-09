@@ -291,7 +291,7 @@ img {
   }
 }
 
-.balatro-card > * {
+.balatro-card>* {
   position: relative;
   z-index: 1;
 }
@@ -332,10 +332,12 @@ img {
     opacity: 0;
     transform: translateX(40px) translateY(10px) scale(0.9, 0.95) rotate(3deg);
   }
+
   68% {
     opacity: 1;
     transform: translateX(0) translateY(0) scale(1.03, 0.97) rotate(-1deg);
   }
+
   100% {
     opacity: 1;
     transform: translateX(0) translateY(0) scale(1, 1) rotate(0deg);
@@ -343,11 +345,13 @@ img {
 }
 
 @keyframes study-card-idle {
+
   0%,
   100% {
     transform: translateX(0) scale(1);
     box-shadow: none;
   }
+
   50% {
     transform: translateX(0) scale(1.005);
     box-shadow: 0 10px 22px rgba(15, 23, 42, 0.06);
@@ -358,9 +362,11 @@ img {
   0% {
     transform: translateX(0) scale(1);
   }
+
   38% {
     transform: translateX(0) scale(1.08);
   }
+
   100% {
     transform: translateX(0) scale(1);
   }
@@ -370,18 +376,23 @@ img {
   0% {
     transform: translateX(0) scale(1);
   }
+
   20% {
     transform: translateX(-8px) scale(1);
   }
+
   40% {
     transform: translateX(8px) scale(1);
   }
+
   60% {
     transform: translateX(-4px) scale(1);
   }
+
   80% {
     transform: translateX(4px) scale(1);
   }
+
   100% {
     transform: translateX(0) scale(1);
   }
@@ -392,10 +403,12 @@ img {
     box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35), 0 6px 16px rgba(15, 23, 42, 0.2);
     border-color: rgba(129, 140, 248, 0.7);
   }
+
   40% {
     box-shadow: 0 0 34px rgba(56, 189, 248, 0.85), 0 12px 24px rgba(56, 189, 248, 0.35);
     border-color: rgba(56, 189, 248, 0.95);
   }
+
   100% {
     box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35), 0 6px 16px rgba(15, 23, 42, 0.2);
     border-color: rgba(129, 140, 248, 0.7);
@@ -407,10 +420,12 @@ img {
     opacity: 0;
     transform: scale(0.96);
   }
+
   40% {
     opacity: 1;
     transform: scale(1.02);
   }
+
   100% {
     opacity: 0;
     transform: scale(1.08);
@@ -436,9 +451,11 @@ img {
   0% {
     transform: scale(1);
   }
+
   45% {
     transform: scale(1.1);
   }
+
   100% {
     transform: scale(1);
   }
@@ -715,4 +732,64 @@ img {
 ::selection {
   background: rgba(37, 99, 235, 0.18);
   color: #0b1224;
+}
+
+/* --- MOBILE RESPONSIVE FIXES (CRITICAL) --- */
+@media (max-width: 768px) {
+
+  /* 1. Root Safety */
+  html,
+  body,
+  #root {
+    overflow-x: hidden;
+    width: 100%;
+  }
+
+  /* 2. Balatro Card Height & Width Constraints */
+  .balatro-card {
+    min-height: 65dvh;
+    /* Dynamic viewport height for mobile */
+    max-width: 100%;
+    margin: 0 0 1rem 0;
+    width: 100%;
+  }
+
+  /* 3. Contain Animations (Prevent horizontal scroll) */
+  @keyframes study-card-enter-mobile {
+    0% {
+      opacity: 0;
+      transform: translateY(10px) scale(0.95);
+    }
+
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .study-card-animated {
+    animation: study-card-enter-mobile 240ms ease-out !important;
+  }
+
+  /* Reset "shake" or other transforms that might cause overflow */
+  .study-card-animated.card-wrong,
+  .study-card-animated.card-correct {
+    animation: none !important;
+    /* Simplified for safety or redefine confined keyframes */
+  }
+
+  /* 4. Layout Fluidity */
+  .study-layout-row,
+  .study-layout-card-column,
+  .study-layout-answer-column,
+  .balatro-card-body {
+    max-width: 100%;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .study-layout-row {
+    padding: 0;
+    gap: 1rem;
+  }
 }

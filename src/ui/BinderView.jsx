@@ -8,6 +8,8 @@ import { chunkCards } from "../utils/cardUtils";
 import { getModeLabel } from "../config/studyModes";
 import BinderCard from "./BinderCard";
 import { getLabelConfig, CARD_LABELS } from "../config/cardLabels";
+import { exportDeckToText } from "../utils/exportUtils";
+import { Copy, Check } from "lucide-react";
 
 const binderTabColors = [
     "#60a5fa",
@@ -324,6 +326,28 @@ function BinderView({
     const [draggedDeckId, setDraggedDeckId] = useState("");
     const [deckDropHoverId, setDeckDropHoverId] = useState("");
 
+    const [hasCopied, setHasCopied] = useState(false);
+
+    const handleCopyDeck = useCallback(async () => {
+        if (!activeDeck || !activeDeck.cards || activeDeck.cards.length === 0) return;
+        // Use sortedCards if available, or just activeDeck.cards
+        // sortedCards is defined below this insertion point in original file?
+        // Wait, sortedCards is defined at line 329 in original file. 
+        // I should insert AFTER sortedCards definition or use decks directly.
+        // Let's rely on 'cards' variable defined at top of component.
+        // Or better, insert this AFTER sortedCards definition.
+
+        try {
+            const text = exportDeckToText(activeDeck);
+            await navigator.clipboard.writeText(text);
+            setHasCopied(true);
+            setTimeout(() => setHasCopied(false), 2000);
+        } catch (err) {
+            console.error("Failed to copy deck:", err);
+            alert("Error al copiar al portapapeles");
+        }
+    }, [activeDeck]);
+
     const sortedCards = useMemo(() => sortCardsForBinder(cards), [cards]);
     const binderPages = useMemo(() => chunkCards(sortedCards, 36), [sortedCards]);
 
@@ -528,14 +552,25 @@ function BinderView({
                         Crear mazo
                     </button>
                     {activeDeck && (
-                        <button
-                            type="button"
-                            style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
-                            onClick={() => handleDeleteDeck?.()}
-                            title="Eliminar este mazo"
-                        >
-                            Eliminar mazo
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem", display: "flex", alignItems: "center", gap: "0.4rem" }}
+                                onClick={handleCopyDeck}
+                                title="Copiar lista de cartas al portapapeles (Formato Rico)"
+                            >
+                                {hasCopied ? <Check size={16} color="#16a34a" /> : <Copy size={16} />}
+                                {hasCopied ? "Copiado" : "Copiar Lista"}
+                            </button>
+                            <button
+                                type="button"
+                                style={{ ...buttonStyles.base, ...buttonStyles.secondary, padding: "0.55rem 0.9rem" }}
+                                onClick={() => handleDeleteDeck?.()}
+                                title="Eliminar este mazo"
+                            >
+                                Eliminar mazo
+                            </button>
+                        </>
                     )}
                 </div>
             </div>

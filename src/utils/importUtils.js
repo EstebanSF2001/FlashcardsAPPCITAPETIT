@@ -32,11 +32,11 @@ function extractKeywordsFromDefinition(rawDefinition) {
  */
 function extractTagsFromSuffix(text) {
     const suffixMap = {
-        'd': 'definition',
-        'c': 'classification',
-        'p': 'paradigm',
-        'a': 'article',
-        'k': 'case'
+        'd': { id: 'definition', label: 'Definición' },
+        'c': { id: 'classification', label: 'Clasificación' },
+        'p': { id: 'paradigm', label: 'Paradigma' },
+        'a': { id: 'article', label: 'Artículo' },
+        'k': { id: 'case', label: 'Caso' }
     };
 
     // Regex: matches whitespace(optional) + * + char + * + whitespace(optional) + end
@@ -45,17 +45,60 @@ function extractTagsFromSuffix(text) {
 
     if (match) {
         const letter = match[1].toLowerCase();
-        const labelId = suffixMap[letter];
+        const suffixConfig = suffixMap[letter];
+
+        const labelId = suffixConfig ? suffixConfig.id : null;
+        const labelName = suffixConfig ? suffixConfig.label : null;
+
         // Remove the suffix from the text
         const cleanText = text.replace(regex, '').trim();
-        // Return labelType (the ID) and tags (we can include the ID or the label name)
-        return { cleanText, labelType: labelId, tags: [labelId] };
+
+        // Return labelType (the ID) and tags (the localized Label)
+        const tags = labelName ? [labelName] : [];
+        return { cleanText, labelType: labelId, tags };
     }
 
     return { cleanText: text, labelType: null, tags: [] };
 }
 
+/**
+ * Helper to split content into specific parts:
+ * - Content (Front or Back)
+ * - Hint ($)
+ * - Note (#)
+ */
+function parseRichTextLine(text) {
+    if (!text) return { content: "", hint: null, note: null };
+
+    // 1. Extract Note (#) - The note is always at the end
+    let contentPart = text;
+    let notePart = null;
+
+    const hashIndex = text.indexOf("#");
+    if (hashIndex !== -1) {
+        contentPart = text.slice(0, hashIndex).trim();
+        notePart = text.slice(hashIndex + 1).trim();
+    }
+
+    // 2. Extract Hint ($) - The hint comes before the note
+    let finalContent = contentPart;
+    let hintPart = null;
+
+    const dollarIndex = contentPart.indexOf("$");
+    if (dollarIndex !== -1) {
+        finalContent = contentPart.slice(0, dollarIndex).trim();
+        hintPart = contentPart.slice(dollarIndex + 1).trim();
+    }
+
+    return {
+        content: finalContent, // The clean text (Question or Answer)
+        hint: hintPart || null,
+        note: notePart || null
+    };
+}
+
 // FASE 1: Parser simple (Pregunta / Respuesta)
+// FASE 1: Parser simple (Pregunta / Respuesta) con Soporte Rico
 export function parseBulkQuestions(text) {
     const lines = text.split("\n");
     const newCards = [];
@@ -65,46 +108,48 @@ export function parseBulkQuestions(text) {
         const line = rawLine.trim();
         if (!line) continue;
 
-        const { main: lineWithoutNote, note } = splitNoteFromText(line);
-        if (!lineWithoutNote) continue;
+        // Parse global Note from the end of the line first, 
+        // but wait, standard format is Q / A $ Hint # Note. 
+        // The helper `parseRichTextLine` is useful for A part.
+        // But Q part can also have tags `*D*`.
 
-        const slashIndex = lineWithoutNote.indexOf("/");
+        // Strategy: Split by slash first.
+        // Notes (#) usually apply to the whole card, but syntactically they act as trailing metadata.
+        // Hints ($) apply to the answer context usually.
+        // We will assume both are attached to the "Right" side (Answer side).
+
+        const slashIndex = line.indexOf("/");
         if (slashIndex === -1) {
             ignoredCount++;
             continue;
         }
 
-        const left = lineWithoutNote.slice(0, slashIndex).trim();
-        const right = lineWithoutNote.slice(slashIndex + 1).trim();
+        const rawLeft = line.slice(0, slashIndex).trim();
+        const rawRight = line.slice(slashIndex + 1).trim();
 
-        if (!left || !right) {
+        if (!rawLeft || !rawRight) {
             ignoredCount++;
             continue;
         }
 
-        const rawQuestion = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
-        const { cleanText: question, labelType, tags: extractedTags } = extractTagsFromSuffix(rawQuestion);
+        // 1. Process Front (Left) - Extract Suffix Tags
+        const cleanFrontRaw = rawLeft.replace(/^\d+\s*\.?-?\s*/, "").trim();
+        const { cleanText: question, labelType, tags: extractedTags } = extractTagsFromSuffix(cleanFrontRaw);
 
-        let answerPart = right;
-        let hintPart = null;
-        const hintIndex = right.indexOf("$");
-        if (hintIndex !== -1) {
-            answerPart = right.slice(0, hintIndex).trim();
-            hintPart = right.slice(hintIndex + 1).trim();
-        }
+        // 2. Process Back (Right) - Extract Hint ($) and Note (#)
+        const { content: rawAnswer, hint, note } = parseRichTextLine(rawRight);
 
-        const { main: answer, note: inlineNote } = splitNoteFromText(answerPart);
-
-        if (!question || !answer) {
+        if (!question || !rawAnswer) {
             ignoredCount++;
             continue;
         }
 
-        let cleanDefinition = answer;
+        // 3. Extract Keywords from Answer
+        let cleanDefinition = rawAnswer;
         let keywords = [];
 
-        if (answer.includes("[") && answer.includes("]")) {
-            const extracted = extractKeywordsFromDefinition(answer);
+        if (rawAnswer.includes("[") && rawAnswer.includes("]")) {
+            const extracted = extractKeywordsFromDefinition(rawAnswer);
             cleanDefinition = extracted.cleanDefinition;
             keywords = extracted.keywords;
         }
@@ -113,13 +158,14 @@ export function parseBulkQuestions(text) {
             id: `bulk-${Date.now()}-${newCards.length}`,
             front: question,
             back: cleanDefinition,
-            note: note || inlineNote || "",
-            hint: hintPart || null,
+            note: note || "", // Note from #
+            hint: hint || null, // Hint from $
             clozeBack: null,
             labelType: labelType || null,
             tags: extractedTags,
             coverImage: "",
             keywords,
+            isDataCard: false,
             nextReview: new Date().toISOString(),
             easeFactor: 2.5,
             intervalDays: 0,
@@ -140,6 +186,7 @@ export function parseBulkQuestions(text) {
 }
 
 // FASE 2: Parser mixto de importación (listas + escritas)
+// FASE 2: Parser mixto (Listas, Datos, Preguntas) con Sintaxis Rica
 export function parseBulkMixedQuestions(text) {
     const lines = text.split("\n");
     const cards = [];
@@ -149,20 +196,28 @@ export function parseBulkMixedQuestions(text) {
         const line = rawLine.trim();
         if (!line) continue;
 
-        // CartaDato: &Titulo& contenido
+        // --- 1. DETECTOR DE CARTA DATO (&Título& Contenido) ---
         if (line.startsWith("&")) {
-            const parts = line.split("&");
-            if (parts.length >= 3) {
-                const title = parts[1]?.trim();
-                const content = parts.slice(2).join("&").trim();
-                if (title && content) {
+            // Pattern: &Title& Content...
+            const secondAmpIndex = line.indexOf("&", 1);
+            if (secondAmpIndex !== -1) {
+                const title = line.slice(1, secondAmpIndex).trim();
+                const restLine = line.slice(secondAmpIndex + 1).trim();
+
+                // Content can also have Hint/Note/Tags? 
+                // Usually Data cards are simple. Assuming standard Hint/Note parsing applies to content.
+                const { content: dataContent, hint, note } = parseRichTextLine(restLine);
+
+                if (title && dataContent) {
                     cards.push({
                         id: `mixed-data-${Date.now()}-${cards.length}`,
                         type: "cartadato",
+                        isDataCard: true,
                         front: title,
-                        dataContent: content,
-                        back: "",
-                        note: "",
+                        back: dataContent, // Content goes to back for reading
+                        dataContent: dataContent, // Legacy field support if needed
+                        note: note || "",
+                        hint: hint || null,
                         clozeBack: null,
                         tags: [],
                         coverImage: "",
@@ -186,57 +241,55 @@ export function parseBulkMixedQuestions(text) {
             }
         }
 
-        const { main: lineWithoutNote, note } = splitNoteFromText(line);
-        if (!lineWithoutNote) continue;
+        // Identify separator
+        const slashIndex = line.indexOf("/");
+        const colonIndex = line.indexOf(":");
 
-        const firstSlash = lineWithoutNote.indexOf("/");
-        const colonIndex = lineWithoutNote.indexOf(":");
-        const slashCount = (lineWithoutNote.match(/\//g) || []).length;
-        const isListLine =
-            colonIndex !== -1 &&
-            (firstSlash === -1 || colonIndex < firstSlash) &&
-            slashCount >= 1;
+        // --- 2. DETECTOR DE LISTAS (:) ---
+        // Condition: Colon exists AND (no slash OR colon comes before slash)
+        const isListLine = colonIndex !== -1 && (slashIndex === -1 || colonIndex < slashIndex);
 
         if (isListLine) {
-            const left = lineWithoutNote.slice(0, colonIndex).trim();
-            const right = lineWithoutNote.slice(colonIndex + 1).trim();
-            if (!left || !right) {
+            const rawLeft = line.slice(0, colonIndex).trim();
+            const rawRight = line.slice(colonIndex + 1).trim(); // This contains items separated by /
+
+            if (!rawLeft || !rawRight) {
                 ignoredCount++;
                 continue;
             }
-            const rawConcept = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+
+            // Front analysis (Tags)
+            const rawConcept = rawLeft.replace(/^\d+\s*\.?-?\s*/, "").trim();
             const { cleanText: concept, labelType, tags: extractedTags } = extractTagsFromSuffix(rawConcept);
 
-            // Extract Hint for Lists
-            let itemsPart = right;
-            let hintPart = null;
-            const hintIndex = right.indexOf("$");
-            if (hintIndex !== -1) {
-                itemsPart = right.slice(0, hintIndex).trim();
-                hintPart = right.slice(hintIndex + 1).trim();
-            }
+            // Back analysis (Items + Hint + Note)
+            // The logic: Items part / Item / Item $ Hint # Note
+            // First send the whole Right side to parse metadata.
+            const { content: itemsPart, hint, note } = parseRichTextLine(rawRight);
 
-            const { main: itemsText, note: inlineNote } = splitNoteFromText(itemsPart);
-            const rawItems = (itemsText || "")
+            const rawItems = (itemsPart || "")
                 .split("/")
                 .map((s) => s.trim())
                 .filter(Boolean);
+
             if (!concept || rawItems.length === 0) {
                 ignoredCount++;
                 continue;
             }
+
             const listText = rawItems.join(" / ");
+
             cards.push({
                 id: `mixed-list-${Date.now()}-${cards.length}`,
                 front: concept,
-                front: concept,
                 back: listText,
-                note: note || inlineNote || "",
-                hint: hintPart || null,
                 listItems: rawItems,
+                note: note || "",
+                hint: hint || null,
                 clozeBack: null,
                 labelType: labelType || null,
                 tags: extractedTags,
+                isDataCard: false,
                 coverImage: "",
                 keywords: [],
                 nextReview: new Date().toISOString(),
@@ -256,39 +309,34 @@ export function parseBulkMixedQuestions(text) {
             continue;
         }
 
-        if (firstSlash === -1) {
+        // --- 3. DETECTOR DE PREGUNTA/RESPUESTA (/) ---
+        if (slashIndex === -1) {
             ignoredCount++;
             continue;
         }
 
-        const left = lineWithoutNote.slice(0, firstSlash).trim();
-        const right = lineWithoutNote.slice(firstSlash + 1).trim();
-        if (!left || !right) {
+        const rawLeft = line.slice(0, slashIndex).trim();
+        const rawRight = line.slice(slashIndex + 1).trim();
+
+        if (!rawLeft || !rawRight) {
             ignoredCount++;
             continue;
         }
-        const rawQuestion = left.replace(/^\d+\s*\.?-?\s*/, "").trim();
+
+        const rawQuestion = rawLeft.replace(/^\d+\s*\.?-?\s*/, "").trim();
         const { cleanText: question, labelType, tags: extractedTags } = extractTagsFromSuffix(rawQuestion);
 
-        let answerPart = right;
-        let hintPart = null;
-        const hintIndex = right.indexOf("$");
-        if (hintIndex !== -1) {
-            answerPart = right.slice(0, hintIndex).trim();
-            hintPart = right.slice(hintIndex + 1).trim();
-        }
+        const { content: rawAnswer, hint, note } = parseRichTextLine(rawRight);
 
-        const { main: answer, note: inlineNote } = splitNoteFromText(answerPart);
-
-        if (!question || !answer) {
+        if (!question || !rawAnswer) {
             ignoredCount++;
             continue;
         }
 
-        let cleanDefinition = answer;
+        let cleanDefinition = rawAnswer;
         let keywords = [];
-        if (answer.includes("[") && answer.includes("]")) {
-            const extracted = extractKeywordsFromDefinition(answer);
+        if (rawAnswer.includes("[") && rawAnswer.includes("]")) {
+            const extracted = extractKeywordsFromDefinition(rawAnswer);
             cleanDefinition = extracted.cleanDefinition;
             keywords = extracted.keywords;
         }
@@ -297,11 +345,12 @@ export function parseBulkMixedQuestions(text) {
             id: `mixed-${Date.now()}-${cards.length}`,
             front: question,
             back: cleanDefinition,
-            note: note || inlineNote || "",
-            hint: hintPart || null,
+            note: note || "",
+            hint: hint || null,
             clozeBack: null,
             labelType: labelType || null,
             tags: extractedTags,
+            isDataCard: false,
             coverImage: "",
             keywords,
             nextReview: new Date().toISOString(),

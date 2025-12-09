@@ -17,7 +17,8 @@ import {
 } from "./theme";
 import shuffle from "../utils/shuffle";
 import { parseBulkMixedQuestions } from "../utils/importUtils";
-import { StickyNote, Lightbulb, MessageSquare, KeyRound, FileCheck, Star } from "lucide-react";
+import { StickyNote, Lightbulb, MessageSquare, KeyRound, FileCheck, Star, Mic, Square, Loader2 } from "lucide-react";
+import { useVoskBrowser } from "../hooks/useVoskBrowser";
 import confetti from "canvas-confetti";
 
 
@@ -431,6 +432,19 @@ const SideSectionPanel = memo(
             if (detectedCount > 0) setSessionCount(prev => prev + detectedCount);
         };
 
+        // --- Voice Dictation Hook ---
+        const { text: voiceText, isListening, isLoaded: isModelLoaded, start: startDictation, stop: stopDictation, error: voiceError } = useVoskBrowser();
+
+        useEffect(() => {
+            if (voiceText && voiceText.trim() !== "") {
+                // Append with a space if there is existing text, otherwise just set it.
+                setSideEditorText(prev => {
+                    const spacing = prev && prev.trim().length > 0 ? " " : "";
+                    return prev + spacing + voiceText;
+                });
+            }
+        }, [voiceText, setSideEditorText]);
+
         // --- Derived UI Values ---
         const progressPercent = Math.min((sessionCount / sessionGoal) * 100, 100);
         const isGoalReached = sessionCount >= sessionGoal;
@@ -709,12 +723,37 @@ const SideSectionPanel = memo(
                             </div>
                         </div>
 
-                        <label
-                            htmlFor="side-editor-text"
-                            style={{ fontWeight: 600, color: colors.text }}
-                        >
-                            Editor lateral
-                        </label>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
+                            <label
+                                htmlFor="side-editor-text"
+                                style={{ fontWeight: 600, color: colors.text }}
+                            >
+                                Editor lateral
+                            </label>
+                            {isListening && (
+                                <span style={{
+                                    fontSize: "0.75rem",
+                                    color: "#dc2626",
+                                    fontWeight: 600,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.5rem",
+                                    animation: "pulse 1.5s infinite"
+                                }}>
+                                    🔴 Escuchando... {voiceText && <span style={{ color: colors.text, opacity: 0.8 }}>"{voiceText}"</span>}
+                                </span>
+                            )}
+                            {voiceError && (
+                                <span style={{
+                                    fontSize: "0.75rem",
+                                    color: "#ef4444",
+                                    fontWeight: 600,
+                                    marginLeft: "0.5rem"
+                                }}>
+                                    ⚠️ {voiceError}
+                                </span>
+                            )}
+                        </div>
                         <textarea
                             id="side-editor-text"
                             name="side-editor-text"
@@ -747,6 +786,41 @@ const SideSectionPanel = memo(
                                 onClick={handleAppend} // Use wrapped handler
                             >
                                 Agregar al final de la base actual
+                            </button>
+
+                            {/* Voice Dictation Button */}
+                            <button
+                                type="button"
+                                className="study-btn secondary"
+                                style={{
+                                    ...getButtonStyle("secondary"),
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.5rem",
+                                    backgroundColor: isListening ? "#fef2f2" : undefined,
+                                    borderColor: isListening ? "#ef4444" : undefined,
+                                    color: isListening ? "#dc2626" : undefined,
+                                }}
+                                onClick={isListening ? stopDictation : startDictation}
+                                disabled={!isModelLoaded}
+                                title={!isModelLoaded ? "Cargando modelo de voz..." : (isListening ? "Detener dictado" : "Iniciar dictado por voz")}
+                            >
+                                {!isModelLoaded ? (
+                                    <>
+                                        <Loader2 size={16} className="spin" />
+                                        <span style={{ fontSize: "0.85rem" }}>Cargando...</span>
+                                    </>
+                                ) : isListening ? (
+                                    <>
+                                        <Square size={16} fill="#dc2626" />
+                                        <span>Detener</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Mic size={16} />
+                                        <span>Dictar</span>
+                                    </>
+                                )}
                             </button>
                         </div>
 

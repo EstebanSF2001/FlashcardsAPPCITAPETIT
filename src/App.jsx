@@ -52,6 +52,8 @@ import {
   ArrowLeft,
   Construction,
   Newspaper,
+  Copy,
+  Check,
 } from "lucide-react";
 
 
@@ -158,8 +160,10 @@ import {
   compareListAnswers,
   buildMixedOptionsForCard,
 } from "./utils/listUtils";
+import { exportDeckToText } from "./utils/exportUtils";
 import { levenshtein } from "./utils/similarity";
-import shuffle from "./utils/shuffle";
+
+
 import {
   parseCloze,
   generateAutoClozeTemplate,
@@ -175,6 +179,7 @@ import {
   buildWordSampleMap,
   updateWordStatsForCard,
   summarizeWordStats,
+  shuffle,
 } from "./utils/cardUtils";
 import { STUDY_MODES } from "./config/studyModes";
 
@@ -1693,6 +1698,12 @@ function App() {
 
   const [savedState] = useState(() => getInitialStateFromStorage());
 
+  // --- SESSION STATS ---
+  const [sessionStats, setSessionStats] = useState({ seen: 0, correct: 0, partial: 0, incorrect: 0 });
+  const [sessionCards, setSessionCards] = useState([]);
+  const [sessionGrades, setSessionGrades] = useState({});
+  const [isSessionComplete, setIsSessionComplete] = useState(false);
+
   // --- HOOKS ---
   const {
     decks,
@@ -1734,7 +1745,7 @@ function App() {
     currentCard,
     studyCards,
     handleGrade: handleGradeSession,
-    goToNextCard,
+    goToNextCard: hookGoToNextCard,
     lastStudyDate,
     studyJournal
   } = useStudySession(
@@ -1743,12 +1754,12 @@ function App() {
     updateCardInDeck,
     savedState.currentIndex,
     savedState.studiedToday,
-    filteredStudyCards,
+    sessionCards, // Pass our controlled session cards
     savedState.lastStudyDate,
     savedState.studyJournal
   );
 
-  const studyCardsLength = studyCards.length;
+  const studyCardsLength = sessionCards.length;
 
   const {
     processes,
@@ -1781,6 +1792,8 @@ function App() {
   const [popupNote, setPopupNote] = useState("");
   const [commentText, setCommentText] = useState("");
   const [autoCloseCorrectionPopup, setAutoCloseCorrectionPopup] = useState(() => savedState.autoCloseCorrectionPopup ?? true);
+
+
 
   // --- CARD INTERACTION STATE ---
   const [writtenAnswer, setWrittenAnswer] = useState("");
@@ -1820,7 +1833,13 @@ function App() {
 
   const [view, setView] = useState(() => savedState.view || "play");
   const [playMode, setPlayMode] = useState(null);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
   const [controlsOpen, setControlsOpen] = useState(true);
   const [tabsOpen, setTabsOpen] = useState(true);
   const [nachoModeEnabled, setNachoModeEnabled] = useState(false);
@@ -1831,6 +1850,7 @@ function App() {
   const processNodes = useMemo(() => playingProcess?.nodes || [], [playingProcess]);
   const [networks, setNetworks] = useState(() => savedState.networks || []);
   const [mode, setMode] = useState("written");
+  const [copiedBankDeck, setCopiedBankDeck] = useState(false);
   /* FASE FIX: Permitir cambio de modo */
   // Inicializar modo según config del mazo al cambiar de mazo
   useEffect(() => {
@@ -1840,6 +1860,20 @@ function App() {
       setMode("written"); // Default
     }
   }, [activeDeck?.id]);
+
+
+
+  // Reset session stats and init cards when changing deck
+  useEffect(() => {
+    setSessionStats({ seen: 0, correct: 0, partial: 0, incorrect: 0 });
+    setSessionGrades({});
+    setIsSessionComplete(false);
+    if (activeDeck && activeDeck.cards) {
+      setSessionCards(shuffle([...activeDeck.cards]));
+    } else {
+      setSessionCards([]);
+    }
+  }, [activeDeckId]);
 
   // EFFECT: Persistence
   // --- PERSISTENCIA (OPTIMIZADA) ---
@@ -2270,6 +2304,26 @@ function App() {
 
   const handleGrade = useCallback((quality) => {
     handleGradeSession(quality);
+
+
+    // Update session stats
+    setSessionStats(prev => {
+      const isCorrect = quality >= 4;
+      const isPartial = quality === 3;
+      const isIncorrect = quality <= 2;
+      return {
+        seen: prev.seen + 1,
+        correct: prev.correct + (isCorrect ? 1 : 0),
+        partial: prev.partial + (isPartial ? 1 : 0),
+        incorrect: prev.incorrect + (isIncorrect ? 1 : 0)
+      };
+    });
+
+    // Track detailed grade for round logic
+    if (currentCard) {
+      setSessionGrades(prev => ({ ...prev, [currentCard.id]: quality }));
+    }
+
     if (quality === 5) {
       const celebrableModes = ["written", "cloze", "initials", "mental"];
       if (celebrableModes.includes(mode)) {
@@ -2281,6 +2335,48 @@ function App() {
     else if (quality <= 2) setAnswerFeedback("wrong");
     else setAnswerFeedback(null);
   }, [handleGradeSession, mode]);
+
+  // Custom Navigation Logic
+  const goToNextCard = useCallback(() => {
+    // Note: currentIndex comes from hook. We need to check if we are at end of current sessionCards.
+    if (currentIndex < sessionCards.length - 1) {
+      // Just advance
+      hookGoToNextCard(); // This does +1 % length. key is filtering earlier.
+      // Wait, hook logic is sequential. If we are at index N, we go to N+1.
+    } else {
+      // End of Round Detected
+      const nextRound = sessionCards.filter(c => {
+        const q = sessionGrades[c.id];
+        // If quality missing, assume keep it (unseen?)
+        // Keep if quality < 4 ("bien" is 4 or 5)
+        const isBad = q === undefined || q < 4;
+        // Exclude Data Cards from forcing a retry
+        return isBad && c.type !== "cartadato";
+      });
+
+      if (nextRound.length > 0) {
+        // Start Retries
+        setSessionCards(shuffle(nextRound));
+        setCurrentIndex(0); // Hook exposes this? Yes.
+        // Reset seen for new round so the counter makes sense (Seen 0 of N retries)
+        setSessionStats(prev => ({ ...prev, seen: 0 }));
+        // Optional: Toast "Ronda de Repaso: X cartas"
+        setAnswerFeedback(null);
+        setHasGradedCurrent(false);
+      } else {
+        // Victory
+        setIsSessionComplete(true);
+        setSessionCards([]); // Clear view
+      }
+    }
+  }, [currentIndex, sessionCards, sessionGrades, hookGoToNextCard, setCurrentIndex, setHasGradedCurrent]);
+
+  const handleCardViewedOrSkipped = useCallback(() => {
+    if (!hasGradedCurrent) {
+      setSessionStats(prev => ({ ...prev, seen: prev.seen + 1 }));
+    }
+    goToNextCard();
+  }, [goToNextCard, hasGradedCurrent]);
 
   const handleAddComment = useCallback((text) => {
     if (!currentCard) return;
@@ -2413,7 +2509,9 @@ function App() {
     setPopupUserAnswer("");
     setPopupKeywords([]);
     setPopupFeedbackDetails(null);
-    goToNextCard();
+    setPopupKeywords([]);
+    setPopupFeedbackDetails(null);
+    goToNextCard(); // Uses our custom logic
   };
 
   // --- Process Mode Helpers ---
@@ -3142,7 +3240,7 @@ function App() {
 
     if (currentCard.type === "cartadato") {
       // Data Cards: No grading, just content viewing.
-      checkHandlerForCard = goToNextCard; // Or create a specific wrapper if we want to log "viewed"
+      checkHandlerForCard = handleCardViewedOrSkipped; // Changed from goToNextCard
 
       questionNode = (
         <div style={questionBoxStyle}>
@@ -3159,7 +3257,10 @@ function App() {
           <button
             className="study-btn primary"
             style={getButtonStyle("primary")}
-            onClick={() => setShowDataCardPopup(true)}
+            onClick={() => {
+              if (!hasGradedCurrent) handleGrade(5);
+              setShowDataCardPopup(true);
+            }}
           >
             <BookOpen size={18} />
             Ver Contenido
@@ -3167,7 +3268,7 @@ function App() {
           <button
             className="study-btn secondary"
             style={getButtonStyle("secondary")}
-            onClick={goToNextCard}
+            onClick={handleCardViewedOrSkipped}
           >
             Siguiente
           </button>
@@ -3695,112 +3796,105 @@ function App() {
       <div style={layoutStyles.board}>
 
 
-        <header
-          style={{
-            marginBottom: "0.85rem",
-            paddingBottom: "0.35rem",
-            borderBottom: `1px solid ${colors.border}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "1rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <p
-              style={{
-                fontSize: "0.75rem",
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-                color: colors.muted,
-                marginBottom: "0.2rem",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                }}
-              >
-                <BookOpen size={16} />
-                Tablero de estudio
-              </span>
-            </p>
-
-            <h1
-              style={{
-                fontSize: "1.5rem",
-                color: colors.text,
-                margin: 0,
-                lineHeight: 1.2,
-              }}
-            >
-              GLEPMORY
-            </h1>
-          </div>
-
-          <div
+        {(!isMobile || (view !== "study" && !(view === "play" && playMode !== null))) && (
+          <header
             style={{
+              marginBottom: "2rem",
               display: "flex",
-              gap: "0.6rem",
               alignItems: "center",
+              justifyContent: "space-between",
+              gap: "1rem",
               flexWrap: "wrap",
-              marginLeft: "auto",
             }}
           >
-            <button
-              type="button"
-              className="study-btn"
-              style={getButtonStyle(view === "play" ? "primary" : "secondary")}
-              onClick={() => {
-                setView("play");
-                setPlayMode(null);
+            <div>
+              <p
+                style={{
+                  fontSize: "0.75rem",
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                  color: colors.muted,
+                  marginBottom: "0.2rem",
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                  }}
+                >
+                  <BookOpen size={16} />
+                  Tablero de estudio
+                </span>
+              </p>
+
+              <h1
+                style={{
+                  fontSize: "1.5rem",
+                  color: colors.text,
+                  margin: 0,
+                  lineHeight: 1.2,
+                }}
+              >
+                GLEPMORY
+              </h1>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "0.6rem",
+                alignItems: "center",
+                flexWrap: "wrap",
+                marginLeft: "auto",
               }}
             >
-              <Gamepad2 size={18} />
-              Play
-            </button>
-
-            <button
-              type="button"
-              className="study-btn"
-              style={getButtonStyle(view === "bank" ? "primary" : "secondary")}
-              onClick={() => setView("bank")}
-            >
-              <Database size={18} />
-              Base de preguntas
-            </button>
-
-
-
-            <button
-              type="button"
-              className="study-btn"
-              style={getButtonStyle(view === "binder" ? "primary" : "secondary")}
-              onClick={() => setView("binder")}
-            >
-              <Layers3 size={18} />
-              Card Binder
-            </button>
-
-            <button
-              type="button"
-              className="study-btn"
-              style={getButtonStyle(view === "repository" ? "primary" : "secondary")}
-              onClick={() => {
-                setView("repository");
-                setPlayMode(null);
-              }}
-            >
-              <Newspaper size={18} />
-              Repositorio
-            </button>
-
-
-          </div>
-        </header>
+              <button
+                type="button"
+                className="study-btn"
+                style={getButtonStyle(view === "play" ? "primary" : "secondary")}
+                onClick={() => {
+                  setView("play");
+                  setPlayMode(null);
+                }}
+              >
+                <Gamepad2 size={18} />
+                Play
+              </button>
+              <button
+                type="button"
+                className="study-btn"
+                style={getButtonStyle(view === "bank" ? "primary" : "secondary")}
+                onClick={() => setView("bank")}
+              >
+                <Database size={18} />
+                Base de preguntas
+              </button>
+              <button
+                type="button"
+                className="study-btn"
+                style={getButtonStyle(view === "binder" ? "primary" : "secondary")}
+                onClick={() => setView("binder")}
+              >
+                <Layers3 size={18} />
+                Card Binder
+              </button>
+              <button
+                type="button"
+                className="study-btn"
+                style={getButtonStyle(view === "repository" ? "primary" : "secondary")}
+                onClick={() => {
+                  setView("repository");
+                  setPlayMode(null);
+                }}
+              >
+                <Newspaper size={18} />
+                Repositorio
+              </button>
+            </div>
+          </header>
+        )}
 
         <React.Suspense fallback={<div className="app-loading">Cargando...</div>}>
           {view === "play" && playMode === null && (
@@ -3835,15 +3929,28 @@ function App() {
               )}
               <StudyView
                 isMobile={isMobile}
-                currentCard={currentCard}
+                currentCard={isSessionComplete ? null : currentCard}
                 currentIndex={currentIndex}
                 studyCardsLength={studyCardsLength}
                 reactionGifSrc={reactionGifSrc}
                 assetBase={assetBase}
                 reactionState={answerMood}
                 reactionMessage={reactionMessage}
-                questionNode={questionNode}
-                interactionNode={interactionNode}
+                questionNode={isSessionComplete ? (
+                  <div style={{ textAlign: "center", padding: "3rem" }}>
+                    <Trophy size={64} color="#f59e0b" />
+                    <h2>¡Sesión Completada!</h2>
+                    <p>Has dominado todas las cartas de esta sesión.</p>
+                    <button
+                      className="study-btn primary"
+                      style={getButtonStyle("primary")}
+                      onClick={() => setView("play")}
+                    >
+                      Volver al Menú
+                    </button>
+                  </div>
+                ) : questionNode}
+                interactionNode={isSessionComplete ? null : interactionNode}
                 answerFeedback={answerFeedback}
                 nachoModeEnabled={nachoModeEnabled}
                 onToggleNachoMode={() => setNachoModeEnabled((prev) => !prev)}
@@ -3865,12 +3972,13 @@ function App() {
                 activeTagFilter={activeTagFilter}
                 setActiveTagFilter={setActiveTagFilter}
                 availableTags={availableTags}
-                goToNextCard={goToNextCard}
+                goToNextCard={handleCardViewedOrSkipped}
                 mode={mode}
                 setMode={setMode}
                 modeOptions={STUDY_MODES}
                 showHint={showHint}
                 setShowHint={setShowHint}
+                sessionStats={sessionStats}
               />
             </div>
           )}
@@ -3893,14 +4001,53 @@ function App() {
           />
 
           {view === "bank" && (
-            <QuestionBank
-              decks={decks}
-              setDecks={setDecks}
-              activeDeckId={activeDeckId}
-              setActiveDeckId={setActiveDeckId}
-              setCurrentIndex={setCurrentIndex}
-              onOpenCreateCard={handleOpenCreateCardForDeck}
-            />
+            <div style={{ position: "relative", width: "100%", height: "100%" }}>
+              {activeDeck && (
+                <button
+                  onClick={async () => {
+                    const text = exportDeckToText(activeDeck);
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setCopiedBankDeck(true);
+                      setTimeout(() => setCopiedBankDeck(false), 2000);
+                    } catch (err) {
+                      console.error("Failed to copy", err);
+                    }
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: "1rem",
+                    right: "1rem", // Adjust if needed to not overlap
+                    zIndex: 50,
+                    backgroundColor: copiedBankDeck ? "#22c55e" : (colors.primary || "#6366f1"),
+                    color: "white",
+                    border: "none",
+                    borderRadius: "12px",
+                    padding: "0.6rem 1rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    fontWeight: 700,
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                    fontSize: "0.9rem",
+                    transition: "all 0.2s ease"
+                  }}
+                  title="Copiar todas las cartas como texto enriquecido"
+                >
+                  {copiedBankDeck ? <Check size={18} /> : <Copy size={18} />}
+                  {copiedBankDeck ? "¡Copiado!" : "Copiar Mazo (Texto)"}
+                </button>
+              )}
+              <QuestionBank
+                decks={decks}
+                setDecks={setDecks}
+                activeDeckId={activeDeckId}
+                setActiveDeckId={setActiveDeckId}
+                setCurrentIndex={setCurrentIndex}
+                onOpenCreateCard={handleOpenCreateCardForDeck}
+              />
+            </div>
           )}
 
           {view === "play" && playMode === "networks" && (
